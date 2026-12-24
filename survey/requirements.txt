@@ -1,0 +1,7 @@
+pycolmap==4.2.1
+opencv-python-headless==5.1.0.95
+numpy
+scipy
+requests
+pyarrow
+shapely

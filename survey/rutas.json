@@ -1,0 +1,15 @@
+[
+  {"nombre": "areco8", "lugar": "RN 8 llegando a San Antonio de Areco", "lat": -34.226439, "lon": -59.492505, "rumbo": 113},
+  {"nombre": "pilar8", "lugar": "RN 8 (Panamericana, ramal Pilar) llegando a Pilar", "lat": -34.453381, "lon": -58.94072, "rumbo": 96},
+  {"nombre": "mercedes5", "lugar": "RN 5 llegando a Mercedes", "lat": -34.680174, "lon": -59.429257, "rumbo": 57},
+  {"nombre": "chascomus2", "lugar": "RP 2 (autovía) a la altura de Chascomús", "lat": -35.552408, "lon": -57.983778, "rumbo": 172},
+  {"nombre": "dolores2", "lugar": "RP 2 llegando a Dolores", "lat": -36.331645, "lon": -57.694995, "rumbo": 6},
+  {"nombre": "campana9", "lugar": "RN 9 (Panamericana) en Campana", "lat": -34.173755, "lon": -58.982596, "rumbo": 120},
+  {"nombre": "junin7", "lugar": "RN 7 llegando a Junín", "lat": -34.594482, "lon": -60.983954, "rumbo": 93},
+  {"nombre": "tunuyan40", "lugar": "RN 40 llegando a Tunuyán (Mendoza)", "lat": -33.593264, "lon": -69.015314, "rumbo": 1},
+  {"nombre": "tresarroyos3", "lugar": "RN 3 en Tres Arroyos", "lat": -38.378084, "lon": -60.307935, "rumbo": 43},
+  {"nombre": "metan9", "lugar": "RN 9/34 llegando a Metán (Salta)", "lat": -25.481637, "lon": -64.977121, "rumbo": 186},
+  {"nombre": "peaje-solis8", "lugar": "Peaje Solís (RN 8, autopista Pilar-Pergamino)", "lat": -34.283733, "lon": -59.367211, "rumbo": 108},
+  {"nombre": "peaje-samborombon2", "lugar": "Peaje Samborombón (RP 2)", "lat": -35.304488, "lon": -58.054325, "rumbo": 171},
+  {"nombre": "peaje-espil7", "lugar": "Peaje Villa Espil (RN 7)", "lat": -34.518158, "lon": -59.312123, "rumbo": 123}
+]

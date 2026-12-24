@@ -1,0 +1,10 @@
+// Qué es cada casa que quedó adentro de una plaza: sus campos y si OSM la tiene.   node survey/plaza-quien.mjs lat,lon
+import { chromium } from "playwright";
+const [lat, lon] = process.argv[2].split(","), b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] }), p = await b.newPage({ viewport: { width: 240, height: 140 } });
+await p.addInitScript(() => { let r; Object.defineProperty(globalThis, "__renderer", { configurable: true, get: () => r, set(v) { r = v; v.render = () => {}; v.compile = () => new Set(); } }); });
+await p.goto(`http://localhost:5197/?lat=${lat}&lon=${lon}&calidad=baja&policia=0&trafico=0`, { waitUntil: "commit", timeout: 60000 }).catch(() => {});
+await p.waitForFunction(() => globalThis.__world && !__world.pending.size, undefined, { timeout: 45000 }).catch(() => {}); await p.waitForTimeout(1500);
+console.log(await p.evaluate(() => { const W = __world, en = (v, x, z) => { let c = false; for (let i = 0, j = v.length - 1; i < v.length; j = i++) if (v[i][1] > z !== v[j][1] > z && x < ((v[j][0] - v[i][0]) * (z - v[i][1])) / (v[j][1] - v[i][1]) + v[i][0]) c = !c; return c; }, area = (v) => Math.abs(v.reduce((s, [x, z], k) => s + x * v[(k + 1) % v.length][1] - z * v[(k + 1) % v.length][0], 0)) / 2, vistas = new Set(), por = {}, ej = [];
+  for (const [kt, t] of W.tiles) for (const r of t.plazas || []) for (const [ku, u] of W.tiles) for (const c of u.neighborhood?.cells.values() || []) for (const h of c.houses) if (!vistas.has(h) && en(r, h.x, h.z)) { vistas.add(h); const propia = (u.plazas || []).some((q) => en(q, h.x, h.z)), k = [propia ? "plaza en su tesela" : "plaza de OTRA tesela", h.osm ? "osm" : "", h.raw > 0 ? "satélite" : "inventada", area(r) > 2e5 ? "parque grande" : ""].join(" · "); por[k] = (por[k] || 0) + 1; if (ej.length < 4) ej.push(k + " " + Object.entries(h).filter(([, v]) => typeof v !== "object").map(([a, v]) => a + "=" + (v.toFixed?.(1) ?? v)).join(" ").slice(0, 260)); }
+  return JSON.stringify(por, null, 1) + "\n" + ej.join("\n"); }).catch((e) => e.message.slice(0, 200)));
+await b.close(); process.exit();

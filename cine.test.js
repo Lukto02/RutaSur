@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as T from "three";
+import { aplicaCine, cine, conCine } from "./cine.js";
+test("conCine: fuera de Ultra el programa es el de siempre, y dos materiales no comparten clave", () => {
+  const a = new T.MeshLambertMaterial(), b = new T.MeshLambertMaterial(), c = new T.MeshLambertMaterial();
+  a.onBeforeCompile = (s) => (s.x = 1);
+  b.customProgramCacheKey = () => "suelo";
+  const antes = [a, b, c].map((m) => m.customProgramCacheKey());
+  let n = 0;
+  for (const m of [a, b, c]) conCine(m, () => n++, "prueba");
+  cine.on = false;
+  assert.deepEqual([a, b, c].map((m) => m.customProgramCacheKey()), antes);
+  const s = {};
+  a.onBeforeCompile(s);
+  assert.deepEqual([s.x, n], [1, 0]);
+  const v = a.version, escena = new T.Scene().add(new T.Mesh(new T.BufferGeometry(), a));
+  aplicaCine(true, [escena]);
+  assert.equal(a.version, v + 1);
+  assert.equal(new Set([a, b, c].map((m) => m.customProgramCacheKey())).size, 3);
+  a.onBeforeCompile(s);
+  assert.equal(n, 1);
+  aplicaCine(false, [escena]);
+});

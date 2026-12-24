@@ -1,0 +1,154 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Animaciones</title>
+<style>body{margin:0;background:#9db7cc}canvas{display:block}</style>
+<script type="module">
+  // Lo que se mueve, suelto y en cuadros quietos, sin cargar el juego ni usar la placa (survey/animaciones.mjs las captura).
+  // ?v=paso|trote|poses|moto|pajaros|tren|carga|barrera|bici|biciAtras|perros|panos
+  import * as T from "three";
+  import { GenteDibujo } from "/gente-dibujo.js";
+  import { Gente } from "/gente.js";
+  const v = new URLSearchParams(location.search).get("v") || "paso",
+    r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  r.setSize(innerWidth, innerHeight);
+  r.shadowMap.enabled = true;
+  r.toneMapping = T.ACESFilmicToneMapping;
+  const errores = [];
+  r.debug.onShaderError = (gl, prog, vs, fs) => errores.push("ERROR " + gl.getShaderInfoLog(vs) + gl.getShaderInfoLog(fs) + gl.getProgramInfoLog(prog));
+  document.body.append(r.domElement);
+  const scene = new T.Scene(),
+    grande = ["tren", "carga", "barrera"].includes(v),
+    K = grande ? 26 : 9;
+  scene.background = new T.Color(0x9db7cc);
+  const sun = new T.DirectionalLight(0xfff1dc, 3);
+  sun.position.set(6 * 4, 11 * 4, 9 * 4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -K, right: K, top: K, bottom: -K });
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun, new T.HemisphereLight(0xbcd2ea, 0x8a8172, 1.3));
+  const piso = new T.Mesh(new T.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0x8f8a80 }));
+  piso.receiveShadow = true;
+  scene.add(piso);
+  const cam = new T.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 400),
+    mirar = (a, b, f = 30) => (cam.position.set(...a), cam.lookAt(...b), (cam.fov = f), cam.updateProjectionMatrix());
+  let s = 5;
+  const d = new GenteDibujo(scene, { max: 60 }),
+    g = new Gente({ random: () => (s = (s * 16807) % 2147483647) / 2147483647 });
+  g.mundo = { height: () => 0 };
+  g.grados = 20;
+  g.lluvia = 0;
+  const uno = (x, z, h, o = {}) => Object.assign(g.nuevo(x, z, h), { y: 0 }, o, o.pose ? { gesto: 1 } : {});
+  const L = Math.PI / 2;
+  if (v === "paso" || v === "trote") {
+    const w = v === "paso" ? 1.35 : 4.5;
+    // La misma persona, un ciclo en ocho cuadros.
+    const ropa = uno(0, 99, 0).ropa;
+    Object.assign(ropa, { pollera: false, abrigo: false, paraguas: false, bolsa: false, mochila: false, short: false, corta: true });
+    for (let k = 0; k < 8; k++) uno(-5.6 + k * 1.6, 0, L, { v: w, va: w, fase: (k / 8) * 6.283 }).ropa = ropa;
+    mirar([0, 1, 15], [0, 0.9, 0], 24);
+  } else if (v === "poses") {
+    const { vestirAgente } = await import("/agentes.js");
+    [0, 4, 5, 6, 7, 7, 8].forEach((pose, i) => {
+      const p = uno(-4.8 + i * 1.6, 0, Math.PI + 0.3, { pose });
+      if (pose >= 6 || !pose) vestirAgente(p);
+    });
+    d.reloj.value = 1.3;
+    mirar([0, 1.2, 15], [0, 1, 0], 24);
+  } else if (v === "panos") {
+    // La misma bandera con brisa y con temporal, y la que cuelga del asta.
+    const { panos } = await import("/panos.js"),
+      { vientoUniforms } = await import("/viento.js"),
+      w = +(new URLSearchParams(location.search).get("viento") || 0.75);
+    Object.assign(vientoUniforms.aire.value, { x: 3, y: w });
+    scene.add(panos([0, 1, 2, 3].map((i) => ({ p: [-6 + i * 2.6, 3, 0], w: 1.9, h: 1.2, u: [1, 0] })).concat([0, 1].map((i) => ({ p: [4.6 + i * 2.2, 2.3, 0], w: 1.48, h: 0.9, u: [1.14, 0.9, 0], cuelga: true })))));
+    mirar([0, 2.2, 15], [0, 2, 0], 28);
+  } else if (v === "puerta") {
+    // La puerta del patrullero, cerrada, a medio abrir y abierta, de los dos lados.
+    const { loadModels, loadedLod } = await import("/models.js"),
+      { Fleet } = await import("/fleet.js"),
+      { Puerta } = await import("/puerta-patrulla.js"),
+      { MOVILES, FUERZAS } = await import("/moviles.js");
+    await loadModels({ lod: true });
+    const F = new Fleet(scene), q = new URLSearchParams(location.search), casos = [["corolla", 1, 0], ["corolla", 1, 0.5], ["corolla", 1, 1], [q.get("movil") || "hilux", 1, 1], ["corolla", -1, 1]];
+    casos.forEach(([movil, lado, k], i) => {
+      const slot = F.add({ kind: MOVILES[movil].kind, color: 0xffffff, cop: true, movil, seed: 3 });
+      F.set(slot, -6.2 + i * 3.2, 0, 0, lado > 0 ? 0.95 : -0.95, 0, 0);
+      new Puerta(scene).update({ c: { slot }, lado, k });
+    });
+    F.flush?.();
+    mirar([0, 2.1, 17], [0, 0.7, 0], 17);
+  } else if (v === "ropa") {
+    // Tres sogas iguales: quieta, con brisa y con viento fuerte se ven cambiando ?viento= y ?reloj=.
+    const { Calcos } = await import("/grafitis.js"), { ropa } = await import("/calle-piezas.js"), { vientoUniforms } = await import("/viento.js"), q = new URLSearchParams(location.search), c = new Calcos();
+    Object.assign(vientoUniforms.aire.value, { x: +(q.get("reloj") || 3), y: +(q.get("viento") || 1) });
+    for (const k of [-1, 0, 1]) ropa(c, (a, b, h) => [a + k * 4.2, h, b], -1.9, 1.9, 0, 1.9, () => 0.4 + 0.2 * k, 0.85);
+    scene.add(c.mesh());
+    mirar([2.5, 1.9, 12], [0, 1.3, 0], 22);
+  } else if (v === "perros") {
+    const { PerrosDibujo } = await import("/perros-dibujo.js"),
+      Q = (o, i) => ({ x: -3.6 + (i % 5) * 1.8, z: i < 5 ? 0 : 1.5, y: 0, h: L, talla: 1, pelo: [0x9a6a3c, 0x2a2522, 0xd9c8a8, 0x6b4a30, 0xe6dfd2][i % 5], echado: 0, cola: 0, colaT: 1.5, cabeza: 0, trote: 0, fase: 0, ...o });
+    new PerrosDibujo(scene).update([{}, { trote: 0.25, fase: 1.5, cola: 0.8 }, { trote: 0.95, fase: 1.5 }, { cabeza: 1 }, { echado: 0.5 }, { echado: 1, cabeza: 0.75 }].map(Q));
+    mirar([0, 1.4, 9], [0, 0.35, 0.3], 24);
+  } else if (v.startsWith("bici")) {
+    const { CiclistasDibujo } = await import("/ciclistas-dibujo.js"),
+      D = new CiclistasDibujo(scene),
+      B = (o) => ({ y: 0, h: L, fase: 0, giro: 0, pie: 0, dobla: 0, mira: 0, queja: 0, rolido: 0, cabeceo: 0, talla: 1, remera: 0xb8322c, cuadro: 0x1f4f8c, pantalon: 0.2, ...o });
+    if (v === "bici") {
+      // Media vuelta de pedal en cuatro, y después: parado con el pie, puteando, doblando y con la caja.
+      const F = [{ fase: 0 }, { fase: 0.8 }, { fase: 1.6, casco: true }, { fase: 2.4, casco: true, canasto: true }, { pie: 1, rolido: 0.1, mira: 1 }, { pie: 1, rolido: 0.1, queja: 0.75, mira: 0.9, casco: true }, { dobla: 0.4, rolido: 0.25, fase: 1.2, caja: true }, { fase: 4, caja: true, casco: true, pantalon: 0.8 }];
+      D.update(F.map((o, i) => B({ x: -6.6 + (i % 4) * 4.4 * 1, z: i < 4 ? -1.6 : 1.6, remera: [0xb8322c, 0xe7e4da, 0x3c7a52, 0xe0a52a][i % 4], ...o })), cam.position);
+      mirar([0, 3.2, 17], [0, 0.75, 0], 32);
+    } else {
+      D.update([B({ x: -3, z: 0, h: 0.35, fase: 1, casco: true }), B({ x: -1, z: 0, h: 0.35, fase: 2.5, caja: true }), B({ x: 1, z: 0, h: Math.PI + 0.4, fase: 1, dobla: 0.35, canasto: true }), B({ x: 3, z: 0, h: Math.PI + 0.3, pie: 1, rolido: 0.1, queja: 0.75 })], cam.position);
+      mirar([0, 1.5, 9], [0, 0.85, 0], 30);
+    }
+  } else if (v === "moto") {
+    const { loadMotos } = await import("/motos.js"),
+      { Fleet } = await import("/fleet.js"),
+      m = await loadMotos();
+    const F = new Fleet(scene);
+    globalThis.__motos = m;
+    let i = 0;
+    for (const t of ["wave", "titan", "fz", "cub", "scooter"]) {
+      const M = m.get(t);
+      const { brakeGeometry } = await import("/models.js");
+      for (const pie of [0, 1]) {
+        const geo = brakeGeometry({ full: M.cerca }, 1),
+          k = new T.InstancedMesh(geo, M.material, 1);
+        geo.attributes.brake.setXYZW(0, 0, 0, 0, 1 + 0.4 * pie);
+        k.setMatrixAt(0, new T.Matrix4().makeRotationY(-0.5).setPosition(-4.9 + 2.45 * (i >> 1) + 0, 0, pie ? 0 : -3.2));
+        k.setColorAt(0, new T.Color(0x2b4f9a));
+        scene.add(k);
+        i++;
+      }
+    }
+    mirar([0, 1.9, 11], [0, 0.6, -1.2], 20);
+  } else if (v === "pajaros") {
+    const { Pajaros, PajarosDibujo, ESPECIES } = await import("/pajaros.js"),
+      D = new PajarosDibujo(scene),
+      lista = [];
+    for (let k = 0; k < 9; k++) lista.push({ x: -1.6 + k * 0.4, z: 0.25, y: 0, h: 0.8 + k, talla: 1, color: ESPECIES.paloma.colores[k % 5], pica: (k % 3) / 2, abre: 0, fase: 0 });
+    for (let k = 0; k < 7; k++) lista.push({ x: -1.6 + k * 0.53, z: 0, y: 0.6 + 0.05 * k, h: 1.2, talla: 1, color: ESPECIES.paloma.colores[k % 5], pica: 0, abre: 1, vuela: 1, cabeceo: 0.4, ladeo: 0, bate: 1, fase: (k / 7) * 6.283 });
+    D.update(lista, { x: 0, z: 0 });
+    mirar([0, 1.3, 5], [0, 0.45, 0], 28);
+  } else {
+    const { PasosNivel, enVia } = await import("/paso-nivel.js"),
+      { PasosNivelVista } = await import("/paso-nivel-vista.js"),
+      V = new PasosNivelVista(scene),
+      P = new PasosNivel({ random: () => 0.4 }),
+      ll = v === "carga" ? [-31, -62] : [-34.6, -58.5],
+      cara = 0,
+      brazos = [1, -1].map((k) => ({ x: 3.5 * k, z: 4.5 * k, y: 0, cara: k > 0 ? 0 : Math.PI, px: 3.9 * k, pz: 4.5 * k, lx: -k, lz: 0, len: 4, estorbo: {} })),
+      q = { x: 0, z: 0, barrera: true, brazos },
+      w = { ll: () => ll, height: () => 0, tiles: new Map([[0, { pasos: [q], barrio: { vias: [[[-600, 0], [600, 0]]] } }]]) };
+    P.proximo = 0;
+    const p = { x: 0, z: 60, h: 0, vx: 0, vz: 0, lift: 0 };
+    for (let t = 0; t < 60 && !(P.tren && (v === "barrera" ? q.baja > 0.5 : P.tren.s > 9)); t += 1 / 60) P.tick(1 / 60, { world: w, p });
+    V.update(P, { x: 0, z: 0 });
+    v === "barrera" ? mirar([3, 1.8, 14], [0, 1.3, 0], 40) : mirar([14, 4.5, 24], [-9, 1.6, 0], 42);
+  }
+  d.update(g.list, { x: cam.position.x, z: cam.position.z, fx: 0, fz: -1 }, 0.001);
+  r.render(scene, cam);
+  globalThis.__listo = { errores, dibujos: r.info.render.calls, tri: r.info.render.triangles };
+</script>

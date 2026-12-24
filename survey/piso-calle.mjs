@@ -1,0 +1,12 @@
+// Piso de cada tramo de una calle (nombre), antes y después de medir la foto aérea:
+//   PUERTO=5197 node survey/piso-calle.mjs lat,lon "Nombre" [segundos de espera]
+if (process.env.GPU) await import("./turno-gpu.mjs");
+const { chromium } = await import("playwright");
+const [pos, nombre, seg = 45] = process.argv.slice(2), [lat, lon] = pos.split(",");
+// VER=foto.jpg: dibujando (con GPU=1 pide turno), que es como llega la foto aérea; guarda una captura.
+const VER = process.env.VER, b = await chromium.launch({ args: process.env.GPU ? ["--use-angle=d3d11", "--enable-gpu"] : ["--enable-unsafe-swiftshader"], headless: true }), p = await b.newPage({ viewport: VER ? { width: 1100, height: 640 } : { width: 240, height: 140 } });
+if (!VER) await p.addInitScript(() => { let r; Object.defineProperty(globalThis, "__renderer", { configurable: true, get: () => r, set(v) { r = v; v.render = () => {}; v.compile = () => new Set(); } }); });
+await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=alta&hora=14&policia=0`, { waitUntil: "commit" });
+await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__car && globalThis.__world?.tile(__car.x, __car.z)?.roads, undefined, { timeout: 60000 });
+const lee = () => p.evaluate((nombre) => { const o = [], v = new Set(), re = new RegExp(nombre, "i"); for (const t of __world.tiles.values()) { let n = 0, d = 0; for (const r of t.roads || []) { if (r.dirt) d++; n++; if (!re.test(r.name || "") || v.has(r[0] + "," + r[1])) continue; v.add(r[0] + "," + r[1]); o.push(`${__world.ll((r[0] + r[2]) / 2, (r[1] + r[3]) / 2).map((q) => q.toFixed(5)).join(",")} ${r[5]} ${Math.hypot(r[2] - r[0], r[3] - r[1]).toFixed(0)} m ancho ${r[4].toFixed(1)} · osm ${r.surface || "-"}/${r.paving || "-"} · ${r.dirt ? "TIERRA" : "asfalto"} · color ${(r.color || []).map((c) => Math.round(c)).join("/") || "sin medir"}`); } o.unshift(`tesela con ${n} tramos, ${d} de tierra`); } return o.join("\n"); }, nombre);
+console.log("--- al cargar\n" + (await lee())); if (VER) console.log((await p.waitForFunction(() => __world.tile(__car.x, __car.z)?.ortho, undefined, { timeout: seg * 1000 }).catch(() => 0)) ? "foto: llegó" : "foto: NO llegó"), await p.waitForTimeout(4000), await p.screenshot({ path: VER, type: "jpeg", quality: 88 }); else await p.waitForTimeout(seg * 1000); console.log("--- con la foto\n" + (await lee())); await b.close();

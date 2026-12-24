@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import * as T from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+globalThis.__piezas = async (n, lod) => {
+  const { scene } = await new GLTFLoader().loadAsync(`/autos/${n}${lod ? "-lod" : ""}.glb`);
+  scene.updateMatrixWorld(true);
+  const all = new T.Box3().setFromObject(scene), S = all.getSize(new T.Vector3()), by = new Map();
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    g.computeBoundingBox();
+    const m = o.material, k = m.uuid;
+    if (!by.has(k)) by.set(k, { m, tri: 0, box: new T.Box3(), mallas: 0 });
+    const e = by.get(k);
+    e.tri += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    e.box.union(g.boundingBox);
+    e.mallas++;
+  });
+  const f = (v) => v.toFixed(2);
+  return "tamaño " + S.toArray().map(f) + "\n" + [...by.values()].map(({ m, tri, box, mallas }) => {
+    const r = (k) => f((box.min[k] - all.min[k]) / S[k]) + "–" + f((box.max[k] - all.min[k]) / S[k]);
+    return `${m.name} | ${m.color.toArray().map(f)} r${f(m.roughness)} m${f(m.metalness)}${m.transparent ? " α" + f(m.opacity) : ""}${m.map ? " tex" + m.map.image.width : ""} | ${tri} tri ${mallas} mallas | x ${r("x")} y ${r("y")} z ${r("z")}`;
+  }).join("\n");
+};
+</script>

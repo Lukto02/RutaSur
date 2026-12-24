@@ -1,0 +1,25 @@
+node_modules/
+dist/
+*.log
+game.jpg
+south.jpg
+map.jpg
+street.jpg
+skyline.jpg
+chase.jpg
+survey/cache/
+__pycache__/
+arrival.jpg
+side.jpg
+driving.jpg
+inspect.jpg
+ypf.jpg
+ypf-playa.jpg
+escobar.jpg
+escobar-aerea.jpg
+.env
+datos/cache/
+datos/.venv/
+
+# Captura suelta de una herramienta
+undefined/

@@ -1,0 +1,25 @@
+# Lugares de terreno distinto para probar que un arreglo del generador sirve en todos lados (nombre,lat,lon)
+mdp-barranca,-38.006078,-57.545228
+jujuy-quebrada,-24.182812,-65.302986
+cordoba-barranca,-31.4200,-64.1880
+rosario-barranca,-32.9450,-60.6330
+parana-barranca,-31.7270,-60.5290
+sanisidro-barranca,-34.4700,-58.5080
+bariloche-ladera,-41.1370,-71.3000
+sanmartin-andes,-40.1570,-71.3530
+ushuaia-ladera,-54.8060,-68.3080
+comodoro-cerro,-45.8640,-67.4820
+carlospaz-sierra,-31.4210,-64.4990
+lafalda-sierra,-31.0890,-64.4890
+tafi-valle,-26.8530,-65.7090
+humahuaca-puna,-23.2050,-65.3500
+iruya-extremo,-22.7910,-65.2160
+posadas-costa,-27.3640,-55.8930
+obera-lomas,-27.4870,-55.1200
+tandil-sierra,-37.3280,-59.1370
+salta-cerro,-24.7890,-65.4050
+mendoza-piedemonte,-32.8900,-68.8580
+pergamino-llano,-33.8900,-60.5730
+villa31-llano,-34.5850,-58.3790
+necochea-costa,-38.5730,-58.7170
+escobar-llano,-34.3487,-58.7953

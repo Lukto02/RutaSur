@@ -1,0 +1,14 @@
+// Corte a lo ancho de la calzada: qué mallas hay en cada punto, de arriba abajo.   node survey/perfil-empalme.mjs lat,lon rumbo [ancho]
+import { chromium } from "playwright";
+const [a, rumbo, ancho = 24] = process.argv.slice(2), [lat, lon] = a.split(",");
+const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] }), p = await b.newPage({ viewport: { width: 240, height: 140 } });
+await p.addInitScript(() => { let r; Object.defineProperty(globalThis, "__renderer", { configurable: true, get: () => r, set(v) { r = v; v.render = () => {}; v.compile = () => new Set(); } }); });
+await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&rumbo=${rumbo}&calidad=${process.env.CALIDAD || "ultra"}&policia=0&trafico=0`, { waitUntil: "commit", timeout: 60000 });
+await p.waitForFunction(() => globalThis.__world && !__world.pending.size, undefined, { timeout: 45000 }).catch(() => {}); await p.waitForTimeout(4000);
+console.log(await p.evaluate(([ancho]) => { const W = __world, T = __T, h = __car.h, out = [], ray = new T.Raycaster(), tiles = [...W.tiles.values()];
+  const near = tiles.flatMap((t) => (t.roads || []).map((r) => { const dx = r[2] - r[0], dz = r[3] - r[1], u = Math.max(0, Math.min(1, ((__car.x - r[0]) * dx + (__car.z - r[1]) * dz) / (dx * dx + dz * dz || 1))); return [Math.hypot(r[0] + dx * u - __car.x, r[1] + dz * u - __car.z), r]; })).filter((q) => q[0] < 25).sort((p, q) => p[0] - q[0]).slice(0, 10);
+  out.push(...near.map(([d, r]) => `calle a ${d.toFixed(1)} m: ${r[5]}${r.ramp ? "/rama" : ""} ancho ${r[4].toFixed(1)} mano ${r.oneway} carriles ${r.lanes ?? "?"} ${r.name || ""} rumbo ${(Math.atan2(r[2] - r[0], r[1] - r[3]) * 57.3).toFixed(0)} base ${!!r.base}`));
+  for (let o = -ancho; o <= ancho; o += 1) { const x = __car.x + Math.cos(h) * o, z = __car.z + Math.sin(h) * o, y = W.height(x, z), hits = []; ray.set(new T.Vector3(x, y + 2, z), new T.Vector3(0, -1, 0)); ray.far = 3.2; const t = W.tile(x, z);
+    t.group.traverse((m) => { if (!m.isMesh || m.isInstancedMesh || !m.visible) return; if (m.geometry.boundingSphere && Math.hypot(m.geometry.boundingSphere.center.x - x, m.geometry.boundingSphere.center.z - z) > m.geometry.boundingSphere.radius + 2) return; const k = [], M = m.material, s = M.side; M.side = 2; m.raycast(ray, k); M.side = s; if (k[0]) hits.push([k[0].point.y - y, `${M.map ? "SUELO" : "m"}${m.renderOrder}${M.polygonOffset ? "po" + M.polygonOffsetFactor : ""}${M.name ? ":" + M.name : ""}${m.geometry.attributes.color ? "#" + ["getX", "getY", "getZ"].map((g) => Math.round(255 * m.geometry.attributes.color[g](k[0].face.a) ** .45).toString(16)).join("") : ""}`]); });
+    out.push(`${o} m: ` + hits.sort((a, b) => b[0] - a[0]).slice(0, 5).map((q) => `${q[1]} ${(q[0] * 100).toFixed(0)}cm`).join(" | ")); }
+  return out.join("\n"); }, [+ancho]).catch((e) => e.message.slice(0, 500))); await b.close(); process.exit();

@@ -1,0 +1,10 @@
+// Ladeo de la vereda: a 0,6, 1,6 y 2,6 m del borde de cada calle asfaltada de la zona, cuánto se aparta el suelo de la calzada (m).
+//   PUERTO=5197 node survey/veredas-ladeo.mjs nombre,lat,lon ...    Da el % de puntos a más de 0,3 y 1 m.
+import { chromium } from "playwright";
+const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] }), l = process.argv.slice(2);
+await Promise.all(l.map(async (q) => { const [nombre, lat, lon] = q.split(","), p = await b.newPage({ viewport: { width: 240, height: 140 } });
+  await p.addInitScript(() => { let r; Object.defineProperty(globalThis, "__renderer", { configurable: true, get: () => r, set(v) { r = v; v.render = () => {}; v.compile = () => new Set(); } }); });
+  await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=baja&hora=14&policia=0&trafico=0`, { waitUntil: "commit" });
+  await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__world && !__world.pending.size, undefined, { timeout: 80000 }).catch(() => {}); await p.waitForTimeout(1500);
+  console.log(nombre.padEnd(10), await p.evaluate(() => { const W = __world, c = [0.6, 1.6, 2.6].map(() => [0, 0, 0]); for (const t of W.tiles.values()) for (const s of t.roads || []) { if (s.bridge || s.dirt || s.start > 0.05 || s.end > 0.05 || !["primary", "secondary", "tertiary", "minor"].includes(s[5])) continue; const L = Math.hypot(s[2] - s[0], s[3] - s[1]); if (L < 24) continue; const ux = (s[2] - s[0]) / L, uz = (s[3] - s[1]) / L; for (let a = 12; a < L - 11; a += 6) for (const k of [-1, 1]) { const x = s[0] + ux * a, z = s[1] + uz * a, h = W.height(x, z); [0.6, 1.6, 2.6].forEach((m, i) => { const o = k * (s[4] / 2 + m), d = Math.abs(W.height(x - uz * o, z + ux * o) - h); c[i][0]++; if (d > 0.3) c[i][1]++; if (d > 1) c[i][2]++; }); } } return c.map((q, i) => `a ${[0.6, 1.6, 2.6][i]} m: >0,3 ${(100 * q[1] / q[0]).toFixed(1)} %, >1 m ${(100 * q[2] / q[0]).toFixed(1)} %`).join("  |  "); })); await p.close(); }));
+await b.close(); process.exit();

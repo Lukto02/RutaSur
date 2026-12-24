@@ -1,0 +1,12 @@
+// Dónde el juego dibuja asfalto y el auto cree que es tierra: rayo hacia abajo contra lo dibujado y world.nearest/playa.   node survey/piso-tablero.mjs nombre,lat,lon[,radio] ...
+import { chromium } from "playwright";
+const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+for (const a of process.argv.slice(2)) { const [nombre, lat, lon, R = 24] = a.split(","), p = await b.newPage({ viewport: { width: 240, height: 140 } });
+  await p.addInitScript(() => { let r; Object.defineProperty(globalThis, "__renderer", { configurable: true, get: () => r, set(v) { r = v; v.render = () => {}; v.compile = () => new Set(); } }); });
+  await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=baja&policia=0&trafico=0`, { waitUntil: "commit", timeout: 60000 }).catch(() => {});
+  await p.waitForFunction(() => globalThis.__world && !__world.pending.size && document.querySelector("#coords")?.textContent, undefined, { timeout: 55000 }).catch(() => {}); await p.waitForTimeout(3000);
+  console.log(nombre, await p.evaluate((R) => { const W = __world, T = __T, c = __car, ray = new T.Raycaster(), por = {}, L = []; let n = 0;
+    const mallas = [], t0 = performance.now(); __scene.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible) { o.geometry.boundingSphere || o.geometry.computeBoundingSphere(); const s = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld); if (Math.hypot(s.center.x - c.x, s.center.z - c.z) < s.radius + R && !/hojas|copa|pasto|tree|centro|frente|casa/i.test(o.name)) mallas.push(o); } });
+    for (let i = -R; i <= R; i += 6) for (let j = -R; j <= R; j += 6) { if (performance.now() - t0 > 25000) break; const x = c.x + i, z = c.z + j, q = W.nearest(x, z, 12, 0), road = W.playa(x, z) > 0 || (q.kind !== "track" && (q.d < q.w / 2 || W.asfaltado(x, z))); ray.set(new T.Vector3(x, W.height(x, z) + 1.2, z), new T.Vector3(0, -1, 0)); ray.far = 3; const h = ray.intersectObjects(mallas, false)[0]; n++; if (!h) continue; const m = h.object.material, k = (road ? "calle " : "TIERRA ") + (h.object.name || (Array.isArray(m) ? m[h.face.materialIndex] : m).name || "?"); (por[k] ||= [0, W.ll(x, z).map((v) => v.toFixed(5)).join(",")])[0]++; }
+    const q = W.nearest(c.x, c.z, 12, 0); return JSON.stringify({ n, aca: [q.d, q.w, q.kind, W.playa(c.x, c.z)], por }, null, 1); }, +R).catch((e) => e.message.slice(0, 200))); await p.close(); }
+await b.close(); process.exit();

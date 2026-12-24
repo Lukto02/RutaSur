@@ -1,0 +1,2040 @@
+/* La interfaz de Ruta Sur. Todo sale de estas variables: si hace falta un color, un tamaño o un tiempo nuevo, se agrega acá. */
+@font-face {
+  /* Archivo, de Omnibus-Type (Buenos Aires). SIL OFL 1.1: public/fuente/OFL.txt */
+  font-family: Archivo;
+  src: url("/fuente/archivo.woff2") format("woff2");
+  font-weight: 400 800;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Logo";
+  src: url("/fuente/archivo-logo.woff2") format("woff2");
+  font-display: block;
+}
+:root {
+  /* Toda la interfaz crece con el alto de la pantalla: 16 px a 1080. */
+  font-size: clamp(14px, 1.48vh, 28px);
+
+  /* Texto. Seis tamaños y tres pesos. */
+  --letra: Archivo, "Segoe UI", system-ui, sans-serif;
+  --t-chico: 0.8125rem;
+  --t-base: 0.9375rem;
+  --t-medio: 1.125rem;
+  --t-grande: 1.5rem;
+  --t-titulo: 2.25rem;
+  --t-enorme: 4rem;
+  --normal: 450;
+  --fuerte: 600;
+  --negra: 750;
+
+  /* Espacios, de a 4 */
+  --e1: 0.25rem;
+  --e2: 0.5rem;
+  --e3: 0.75rem;
+  --e4: 1rem;
+  --e5: 1.5rem;
+  --e6: 2rem;
+  --e7: 3rem;
+  --edge: clamp(14px, 2.2vw, 48px);
+
+  /* Superficies: asfalto, sin tinte. */
+  --negro: #0c0d0e;
+  --panel: #141617;
+  --alto: #1f2223;
+  --placa: #0c0d0ed9;
+  --linea: #ffffff1f;
+
+  /* Texto: blanco de pintura vial. */
+  --texto: #f4f3ee;
+  --tenue: #aab0ae;
+
+  /* Colores con función. El verde lima es una sola cosa: dónde estás. En el menú, el cursor; en el mapa, vos y tu camino. */
+  --foco: #d5fa48;
+  --sobre-foco: #14170a;
+  --bien: #7fd694;
+  --mal: #ff8a76;
+  --alerta: #ffb43a;
+  --peligro: #f4473d;
+  --policia: #5a92ff;
+
+  /* Movimiento: entra rápido y frena; nada rebota. */
+  --d1: 90ms;
+  --d2: 180ms;
+  --d3: 340ms;
+  --curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --sombra: 0 1px 2px #000c, 0 0 10px #0008;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  user-select: none;
+  color: var(--texto);
+  background: var(--negro);
+  font: var(--normal) var(--t-base) / 1.4 var(--letra);
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] {
+  display: none !important;
+}
+#view {
+  display: block;
+  /* Sin post.js las hojas (alphaToCoverage) dejan alfa menor que 1 en el lienzo: el fondo de la página se sumaba en los bordes. */
+  background: #000;
+  width: 100vw;
+  height: 100dvh;
+}
+a {
+  color: inherit;
+}
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  padding: 0 0.4em;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font: var(--fuerte) 0.8em/1 var(--letra);
+}
+body[data-usa="mando"] .solo-teclado,
+body:not([data-usa="mando"]) .solo-mando {
+  display: none !important;
+}
+/* Lo que se lee y se escribe pero no se muestra. */
+.fuera,
+.nativo {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font: 1.35rem/1 "Archivo Logo", var(--letra);
+  letter-spacing: 0.01em;
+}
+.logo svg {
+  width: 1.75em;
+  height: auto;
+}
+.logo path {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* ---------- Componentes ---------- */
+/* Botón suelto. Uno solo por pantalla es el principal. */
+.boton {
+  padding: 0.7em 1.1em;
+  text-align: center;
+  font-weight: var(--fuerte);
+  background: var(--alto);
+}
+.boton.principal {
+  color: var(--negro);
+  background: var(--texto);
+}
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2);
+}
+.acciones .principal {
+  flex: 1 1 auto;
+}
+.boton kbd {
+  margin-left: var(--e2);
+}
+/* El cursor: el mismo en botones, listas y filas. */
+#menu :is(.boton, .lista button, .fila, .opciones button, #pausaMenu button, .tira button):focus {
+  outline: 0;
+  color: var(--sobre-foco);
+  background: var(--foco);
+}
+:is(.boton):hover {
+  background: #33383a;
+}
+.boton.principal:hover {
+  background: #fff;
+}
+/* Una lista para elegir uno. */
+.lista {
+  display: flex;
+  flex-direction: column;
+}
+.lista button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--e3);
+  width: 100%;
+  padding: 0.62em var(--e4);
+  text-align: left;
+  font-weight: var(--fuerte);
+  border-bottom: 1px solid var(--linea);
+}
+.lista button > span {
+  flex: 1;
+  min-width: 0;
+}
+.lista small {
+  flex: none;
+  font-size: var(--t-chico);
+  font-weight: var(--normal);
+  color: var(--tenue);
+}
+.lista span small {
+  display: block;
+  line-height: 1.35;
+}
+.lista button:focus small {
+  color: inherit;
+}
+/* El que está puesto: una marca a la izquierda, no otro color. */
+.lista button[aria-pressed="true"] {
+  box-shadow: inset 3px 0 0 var(--texto);
+}
+.lista button[aria-pressed="true"]:focus {
+  box-shadow: inset 3px 0 0 var(--sobre-foco);
+}
+/* Dos o tres a la vista. */
+.opciones {
+  display: flex;
+  background: var(--panel);
+}
+.opciones button {
+  padding: 0.6em 1.1em;
+  font-weight: var(--fuerte);
+  color: var(--tenue);
+}
+.opciones button[aria-pressed="true"] {
+  color: var(--texto);
+  box-shadow: inset 0 -2px 0 var(--texto);
+}
+.opciones button:focus {
+  box-shadow: none;
+}
+/* Una fila de ajuste (ui.js, selector y deslizador). */
+.fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12.5rem, 52%);
+  align-items: center;
+  column-gap: var(--e3);
+  min-height: 3rem;
+  padding: var(--e1) var(--e4);
+  border-bottom: 1px solid var(--linea);
+  cursor: pointer;
+}
+.fila-nombre {
+  font-weight: var(--fuerte);
+}
+.fila-nombre small,
+.extremos small {
+  display: block;
+  font-size: var(--t-chico);
+  font-weight: var(--normal);
+  line-height: 1.3;
+  color: var(--tenue);
+}
+.fila:focus small {
+  color: inherit;
+}
+.fila-control {
+  display: grid;
+  grid-template-columns: 2rem 1fr 2rem;
+  align-items: center;
+}
+.fila-caja {
+  display: grid;
+  justify-items: center;
+  overflow: hidden;
+  text-align: center;
+}
+.fila-valor {
+  font-weight: var(--fuerte);
+  line-height: 1.25;
+}
+.flecha {
+  display: grid;
+  place-items: center;
+  height: 2.2rem;
+  opacity: 0.55;
+}
+.flecha::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+}
+.flecha.iz::before {
+  rotate: -135deg;
+}
+.fila:focus .flecha,
+.flecha:hover {
+  opacity: 1;
+}
+.marcas {
+  display: flex;
+  gap: 3px;
+  margin-top: 4px;
+}
+.marcas:empty {
+  display: none;
+}
+.marcas i {
+  width: 0.7rem;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.28;
+}
+.marcas .va {
+  opacity: 1;
+}
+.deslizador .fila-control {
+  grid-template-columns: 5.4rem 1fr;
+  gap: var(--e3);
+}
+.deslizador .fila-valor {
+  text-align: right;
+  font-size: var(--t-chico);
+  font-variant-numeric: tabular-nums;
+}
+.riel {
+  position: relative;
+  height: 2rem;
+  touch-action: none;
+}
+.riel::before,
+.riel i {
+  content: "";
+  position: absolute;
+  top: calc(50% - 2px);
+  height: 4px;
+}
+.riel::before {
+  inset-inline: 0;
+  background: currentColor;
+  opacity: 0.25;
+}
+.riel i {
+  left: calc(100% * min(var(--k), var(--o)));
+  width: calc(100% * (max(var(--k), var(--o)) - min(var(--k), var(--o))));
+  background: currentColor;
+}
+.riel::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.55rem);
+  left: calc(100% * var(--k) - 3px);
+  width: 6px;
+  height: 1.1rem;
+  background: currentColor;
+}
+/* Con textos en las puntas, el riel usa el renglón de abajo entero. */
+.deslizador.ancho {
+  grid-template-columns: 1fr auto;
+  padding-block: var(--e2);
+}
+.ancho .fila-control {
+  display: contents;
+}
+.ancho .riel {
+  grid-column: 1 / -1;
+  height: 1.6rem;
+}
+.extremos {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  margin-top: -0.2rem;
+}
+/* Muestras de color. */
+.muestras {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr));
+  gap: var(--e2);
+  padding: var(--e4);
+}
+.muestra {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.25;
+  padding: 0;
+  border: 1px solid #ffffff38;
+  background: var(--color);
+}
+.muestra[aria-pressed="true"]::after,
+input.muestra.va {
+  box-shadow: inset 0 0 0 2px var(--panel);
+}
+.muestra[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--texto);
+}
+#menu .muestra:focus {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+input.muestra {
+  background: conic-gradient(#d33, #dd3, #3d3, #3dd, #33d, #d3d, #d33);
+  cursor: pointer;
+}
+input.muestra::-webkit-color-swatch-wrapper {
+  padding: 32%;
+}
+input.muestra::-webkit-color-swatch {
+  border: 2px solid white;
+  border-radius: 0;
+}
+/* La ficha: el valor, el de antes tachado y la barra con lo que se ganó o se perdió. */
+.ficha-fila {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--e1) var(--e3);
+  padding: var(--e2) 0;
+  color: var(--tenue);
+}
+.ficha-fila b {
+  font-weight: var(--fuerte);
+  font-variant-numeric: tabular-nums;
+  color: var(--texto);
+}
+.ficha-fila s {
+  margin-right: 0.6em;
+  font-weight: var(--normal);
+  color: var(--tenue);
+}
+.ficha-fila i {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 4px;
+  background: #ffffff24;
+}
+.ficha-fila i::before,
+.ficha-fila i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transition: transform var(--d3) var(--curva);
+}
+.ficha-fila i::before {
+  background: transparent;
+  transform: scaleX(var(--b));
+}
+.ficha-fila i::after {
+  background: var(--texto);
+  transform: scaleX(var(--a));
+}
+.sube b {
+  color: var(--bien);
+}
+.sube i::before {
+  background: var(--bien);
+}
+.baja b {
+  color: var(--mal);
+}
+.baja i::before {
+  background: var(--mal);
+}
+/* La tira de grupos de una columna. */
+.tira {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--e1);
+  flex: none;
+  padding: 0 var(--e4);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--linea);
+}
+.tira kbd {
+  flex: none;
+  color: var(--tenue);
+}
+.tira button {
+  flex: none;
+  padding: 0.75em 0.65em;
+  font-weight: var(--fuerte);
+  color: var(--tenue);
+}
+.tira button:hover {
+  color: var(--texto);
+}
+.tira button[aria-selected="true"] {
+  color: var(--texto);
+  box-shadow: inset 0 -2px 0 var(--texto);
+}
+.tira kbd:last-of-type {
+  margin-left: auto;
+}
+/* Con muchas solapas (el taller) la tira corre por abajo de las teclas, que quedan en las puntas. */
+.tira kbd {
+  position: sticky;
+  left: var(--e1);
+  z-index: 1;
+  background: var(--panel);
+  box-shadow: -1rem 0 0 0.5rem var(--panel);
+}
+.tira kbd ~ button ~ kbd {
+  left: auto;
+  right: var(--e1);
+  box-shadow: 1rem 0 0 0.5rem var(--panel);
+}
+.barra {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  background: #ffffff33;
+}
+.barra u {
+  display: block;
+  height: 100%;
+  background: var(--texto);
+  transform: scaleX(var(--k, 0));
+  transform-origin: left;
+}
+
+/* ---------- Manejando ---------- */
+#hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: aparece var(--d3) ease-out;
+}
+@keyframes aparece {
+  from {
+    opacity: 0;
+  }
+}
+/* Dos sombras fijas en las esquinas de abajo: los números se leen sobre un piso claro sin ponerles una caja. */
+#hud::before,
+#hud::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: 0;
+  width: 26rem;
+  height: 15rem;
+}
+#hud::before {
+  right: 0;
+  background: radial-gradient(farthest-side at 100% 100%, #000a, #0005 55%, #0000);
+}
+#hud::after {
+  left: 0;
+  background: radial-gradient(farthest-side at 0 100%, #0009, #0004 55%, #0000);
+}
+body:is(.flying, .cargando, .menu, .foto, .escena, .minimal, .photographic) #hud,
+body:is(.flying, .cargando, .menu, .foto, .escena, .minimal) #botones,
+body:is(.flying, .cargando, .menu, .escena) :is(#notice, footer, #touch),
+body.foto #touch {
+  display: none;
+}
+.placa {
+  padding: var(--e3) var(--e4);
+  background: var(--placa);
+}
+/* La hora y el tiempo: al llegar, cuando cambian y nada más. */
+#sky {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  display: flex;
+  align-items: baseline;
+  gap: var(--e3);
+  text-shadow: var(--sombra);
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+#sky.va {
+  opacity: 1;
+}
+#clock {
+  font-size: var(--t-grande);
+  font-weight: var(--fuerte);
+  font-variant-numeric: tabular-nums;
+}
+#botones {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  display: flex;
+  background: var(--placa);
+  opacity: 0;
+  transition: opacity var(--d2);
+}
+body.raton #botones,
+#botones:focus-within {
+  opacity: 1;
+}
+body.raton #sky {
+  opacity: 0;
+}
+#botones button {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.7rem;
+}
+#botones button:hover {
+  background: #ffffff26;
+}
+#audio:not(.active) {
+  color: var(--tenue);
+  background: linear-gradient(135deg, #0000 48.5%, currentColor 48.5% 51.5%, #0000 51.5%) center / 60% 60% no-repeat;
+}
+#botones svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Abajo a la izquierda: por dónde. */
+#gps {
+  position: absolute;
+  left: var(--edge);
+  bottom: calc(var(--edge) + 1rem);
+  width: clamp(11rem, 19vw, 18.5rem);
+}
+#mini {
+  display: block;
+  width: 100%;
+  background: #17191a;
+}
+#place {
+  display: block;
+  overflow: hidden;
+  padding: 0.35em 0.7em 0.4em;
+  font-size: var(--t-chico);
+  font-weight: var(--fuerte);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--placa);
+}
+#route {
+  display: flex;
+  align-items: center;
+  gap: var(--e3);
+  padding: var(--e2) var(--e3);
+  background: var(--placa);
+}
+#route b,
+#route small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#route div {
+  min-width: 0;
+}
+/* La calle de la próxima curva se lee entera: hasta dos renglones. */
+#route b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  line-height: 1.25;
+  font-weight: var(--fuerte);
+}
+#route small {
+  font-size: var(--t-chico);
+  color: var(--tenue);
+}
+#turnArrow {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--foco);
+  clip-path: polygon(50% 0, 92% 46%, 62% 46%, 62% 100%, 38% 100%, 38% 46%, 8% 46%);
+  transition: transform var(--d2);
+}
+.medidor {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--e2);
+  padding: 0.3em 0.7em;
+  font-size: var(--t-chico);
+  border-top: 1px solid var(--linea);
+  background: var(--placa);
+}
+.medidor span {
+  color: var(--tenue);
+}
+.medidor b {
+  font-weight: var(--fuerte);
+  font-variant-numeric: tabular-nums;
+}
+.medidor.poco u {
+  background: var(--alerta);
+}
+.medidor.nada u {
+  background: var(--peligro);
+}
+
+/* Abajo a la derecha: el auto. */
+#dash {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(var(--edge) + 1rem);
+  width: 14.5rem;
+  text-shadow: var(--sombra);
+}
+#numbers {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--e3);
+}
+#speed {
+  font-size: 5.25rem;
+  font-weight: 650;
+  font-stretch: 88%;
+  line-height: 0.76;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+#numbers span {
+  display: grid;
+  width: 2.4rem;
+}
+#gear {
+  font-size: var(--t-grande);
+  font-weight: 650;
+  line-height: 1;
+}
+#numbers small {
+  font-size: var(--t-chico);
+  line-height: 1.1;
+}
+/* Las vueltas: una regla con la zona roja al final. */
+#rpm {
+  position: relative;
+  height: 0.55rem;
+  margin-top: var(--e3);
+  overflow: hidden;
+  background: linear-gradient(90deg, #0000 84%, #f4473d99 84%), #0c0d0e99;
+}
+#rpm i {
+  position: absolute;
+  inset: 0;
+  background: var(--texto);
+  transform: translateX(calc((var(--power, 0) - 1) * 100%));
+}
+#rpm.red i {
+  background: var(--peligro);
+}
+#rpm::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, #0000 0 calc(12.5% - 2px), #0c0d0e calc(12.5% - 2px) 12.5%);
+}
+/* La máxima, como el cartel. Aparece al cambiar y si te pasás. */
+#limit {
+  position: absolute;
+  right: calc(100% + var(--e2));
+  bottom: 0;
+  display: grid;
+  place-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 0.42rem solid #cf2027;
+  border-radius: 50%;
+  color: #111;
+  background: white;
+  font-size: 1.35rem;
+  font-weight: var(--negra);
+  font-stretch: 85%;
+  text-shadow: none;
+  opacity: 0;
+  transition: opacity var(--d3);
+}
+#limit.va {
+  opacity: 1;
+}
+#limit.over {
+  color: white;
+  background: #cf2027;
+}
+
+/* Arriba al medio: lo que está pasando. */
+#situacion {
+  position: absolute;
+  top: var(--edge);
+  left: 50%;
+  display: grid;
+  gap: var(--e2);
+  justify-items: center;
+  width: max-content;
+  max-width: min(34rem, 64vw);
+  transform: translateX(-50%);
+}
+#wanted {
+  position: relative;
+  min-width: 19rem;
+  padding-top: 0.9rem;
+}
+#wanted::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--policia);
+}
+/* Te ven: el borde de arriba, partido, cambia de lado como una baliza. */
+#wanted.seen::before {
+  background: linear-gradient(90deg, var(--policia) 50%, var(--peligro) 50%);
+  animation: baliza 0.8s steps(1) infinite;
+}
+@keyframes baliza {
+  50% {
+    transform: scaleX(-1);
+  }
+}
+.wanted-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--e3);
+}
+#stars {
+  display: flex;
+  gap: 4px;
+}
+#stars i {
+  width: 1rem;
+  height: 1rem;
+  background: #ffffff40;
+  clip-path: polygon(50% 0, 62% 35%, 100% 38%, 70% 61%, 81% 98%, 50% 77%, 19% 98%, 30% 61%, 0 38%, 38% 35%);
+}
+#wanted[data-nivel="1"] #stars i:nth-child(-n + 1),
+#wanted[data-nivel="2"] #stars i:nth-child(-n + 2),
+#wanted[data-nivel="3"] #stars i {
+  background: var(--texto);
+}
+#wanted .barra {
+  margin-top: var(--e2);
+}
+#wanted.seen:not(.agarra) .barra {
+  visibility: hidden;
+}
+#wanted.agarra u {
+  background: var(--peligro);
+}
+#radio {
+  display: block;
+  max-width: 24rem;
+  margin-top: var(--e2);
+  font-size: var(--t-chico);
+  color: var(--tenue);
+}
+#radio:empty {
+  display: none;
+}
+#picada {
+  min-width: 18rem;
+  text-align: center;
+}
+#picada > :is(b, span, small) {
+  display: block;
+}
+#picada > :empty {
+  display: none;
+}
+#raceText {
+  font-size: var(--t-medio);
+  font-weight: var(--fuerte);
+}
+#raceNumbers {
+  font-weight: var(--fuerte);
+  font-variant-numeric: tabular-nums;
+}
+#raceMore,
+#raceBest {
+  font-size: var(--t-chico);
+  color: var(--tenue);
+}
+#raceLights {
+  display: flex;
+  justify-content: center;
+  gap: var(--e2);
+  margin-bottom: var(--e2);
+}
+#raceLights i {
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: #ffffff24;
+}
+#raceLights i.on:nth-child(1) {
+  background: #ff3b2b;
+}
+#raceLights i.on:nth-child(2) {
+  background: #ffc23a;
+}
+#raceLights i.on:nth-child(3) {
+  background: #35d07f;
+}
+/* La vuelta en un autódromo. */
+#lap {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  min-width: 14rem;
+  font-variant-numeric: tabular-nums;
+}
+#lap small {
+  display: block;
+  font-size: var(--t-chico);
+  color: var(--tenue);
+}
+#lap small:empty {
+  display: none;
+}
+#lap:not([hidden]) ~ #sky,
+#hud:has(#lap:not([hidden])) #sky {
+  display: none;
+}
+body.raton #lap {
+  top: calc(var(--edge) + 3.2rem);
+}
+#lapTime {
+  font-size: 1.9rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+#lapDelta {
+  margin-left: var(--e3);
+  font-weight: var(--fuerte);
+}
+#lapDelta.gana {
+  color: var(--bien);
+}
+#lapDelta.pierde,
+#lap.mal #lapDelta {
+  color: var(--mal);
+}
+#lap.mal #lapTime {
+  color: var(--tenue);
+}
+/* Al llegar a una parada de un viaje. */
+#parada {
+  position: absolute;
+  top: var(--edge);
+  left: var(--edge);
+  width: min(21rem, 60vw);
+  animation: entra var(--d3) var(--curva) both;
+}
+#parada small {
+  font-size: var(--t-chico);
+  color: var(--tenue);
+}
+#parada b {
+  display: block;
+  font-size: var(--t-medio);
+  font-weight: var(--fuerte);
+  line-height: 1.25;
+}
+#parada p {
+  margin-top: var(--e1);
+}
+@keyframes entra {
+  from {
+    opacity: 0;
+    transform: translateX(-1rem);
+  }
+}
+
+/* Abajo al medio: los avisos, siempre a la misma altura, y debajo lo que se puede hacer. */
+#notice {
+  position: absolute;
+  bottom: calc(var(--edge) + 6.6rem);
+  left: 50%;
+  max-width: min(44rem, 78vw);
+  padding: 0.55em 1em;
+  text-align: center;
+  font-size: var(--t-medio);
+  line-height: 1.3;
+  background: var(--placa);
+  box-shadow: inset 3px 0 0 var(--marca, var(--texto));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#notice:empty {
+  display: none;
+}
+#notice b {
+  font-weight: var(--fuerte);
+}
+#notice span {
+  margin-left: 0.35em;
+  color: #d3d6d2;
+}
+#notice[data-tipo="juego"] {
+  font-size: var(--t-base);
+  box-shadow: none;
+}
+#notice[data-tipo="policia"] {
+  --marca: var(--policia);
+}
+#notice:is([data-tipo="ruta"], [data-tipo="auto"]) {
+  --marca: var(--alerta);
+}
+#notice[data-tipo="peligro"] {
+  --marca: var(--peligro);
+}
+#notice[data-tipo="viaje"] {
+  --marca: var(--foco);
+}
+#abajo {
+  position: absolute;
+  bottom: calc(var(--edge) + 1rem);
+  left: 50%;
+  display: grid;
+  gap: var(--e2);
+  justify-items: center;
+  width: max-content;
+  transform: translateX(-50%);
+}
+#prompt {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.6em 1em;
+  font-size: var(--t-medio);
+  font-weight: var(--fuerte);
+  background: var(--placa);
+  pointer-events: auto;
+}
+#prompt kbd {
+  color: var(--negro);
+  border-color: var(--texto);
+  background: var(--texto);
+}
+#vida {
+  min-width: 15rem;
+  padding: 0.6em 1em 0.8em;
+  text-align: center;
+  background: var(--placa);
+}
+#vida i {
+  margin-top: var(--e2);
+}
+#keys {
+  display: flex;
+  gap: var(--e5);
+  padding: 0.6em 1.1em;
+  white-space: nowrap;
+  font-size: var(--t-chico);
+  background: var(--placa);
+  transition: opacity 0.8s;
+}
+#keys span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+#keys kbd:last-of-type {
+  margin-right: 0.45em;
+}
+#keys i {
+  font-style: normal;
+}
+#keys.off,
+#prompt:not([hidden]) ~ #keys,
+#vida:not([hidden]) ~ #keys {
+  display: none;
+}
+#fps {
+  position: fixed;
+  z-index: 6;
+  top: 4px;
+  left: 50%;
+  padding: 1px 8px;
+  translate: -50% 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: var(--placa);
+  pointer-events: none;
+}
+footer {
+  position: absolute;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: 0.35rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.6875rem;
+  text-shadow: 0 0 2px #000, 0 1px 3px #000;
+  opacity: 0.8;
+}
+footer a {
+  text-decoration: none;
+}
+footer button {
+  padding: 0;
+  text-decoration: underline;
+}
+#flash {
+  position: absolute;
+  inset: 0;
+  background: white;
+  opacity: 0;
+  pointer-events: none;
+}
+#touch {
+  display: none;
+}
+
+/* ---------- Menú ---------- */
+#menu {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  color: inherit;
+  background: var(--negro);
+  opacity: 0;
+  transition:
+    opacity var(--d2) ease-out,
+    display var(--d2) allow-discrete,
+    overlay var(--d2) allow-discrete;
+}
+#menu::backdrop {
+  background: none;
+}
+#menu[open] {
+  display: block;
+  opacity: 1;
+}
+@starting-style {
+  #menu[open] {
+    opacity: 0;
+  }
+}
+#menu.live {
+  background: none;
+}
+#menu > section {
+  position: absolute;
+  inset: 0;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+}
+.panel > * {
+  flex: none;
+}
+.panel > .cuerpo {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cuerpo {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  border: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff40 transparent;
+}
+.panel > header,
+.hoja > header {
+  padding: var(--e5) var(--e4) var(--e3);
+}
+#menu h1 {
+  font-size: var(--t-titulo);
+  font-weight: var(--negra);
+  font-stretch: 112%;
+  line-height: 1;
+  letter-spacing: -0.015em;
+}
+#menu h2 {
+  font-size: var(--t-grande);
+  font-weight: var(--negra);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+#menu p {
+  color: var(--tenue);
+}
+/* Lo que hace cada tecla, abajo a la derecha. */
+#ayuda {
+  position: absolute;
+  z-index: 3;
+  right: var(--edge);
+  bottom: var(--e4);
+  display: flex;
+  gap: var(--e4);
+  padding: 0.5em 0.9em;
+  font-size: var(--t-chico);
+  background: var(--placa);
+  pointer-events: none;
+}
+#ayuda span {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+/* Cada pantalla entra con un paso corto. Sólo opacidad y transform. */
+#menu .panel,
+.pausa-lista {
+  animation: entra var(--d2) var(--curva) both;
+}
+#menu .panel.lado,
+#card {
+  animation-name: entraDer;
+}
+@keyframes entraDer {
+  from {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+
+/* Pausa */
+[data-pane="pausa"] {
+  display: flex;
+  background: linear-gradient(90deg, #0c0d0ef2, #0c0d0ed9 26rem, #0c0d0e73 46rem, #0c0d0e59);
+}
+.pausa-lista {
+  display: flex;
+  flex-direction: column;
+  width: min(27rem, 100vw);
+  padding: var(--e6) 0 var(--e5) var(--edge);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+#menu #pausaDonde {
+  margin: var(--e4) 0 var(--e5);
+  color: var(--texto);
+}
+#pausaDonde small {
+  display: block;
+  font-size: var(--t-chico);
+  color: var(--tenue);
+}
+#pausaMenu {
+  display: grid;
+  margin-block: auto;
+}
+#pausaMenu button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--e4);
+  margin-left: calc(-1 * var(--e4));
+  padding: 0.36em var(--e4);
+  text-align: left;
+  font-size: var(--t-grande);
+  font-weight: var(--fuerte);
+  line-height: 1.25;
+}
+#pausaMenu small {
+  overflow: hidden;
+  font-size: var(--t-chico);
+  font-weight: var(--normal);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--tenue);
+}
+#pausaMenu button:focus small {
+  color: inherit;
+}
+#pausaMenu .sep {
+  height: 1px;
+  margin: var(--e3) 0;
+  background: var(--linea);
+}
+#pausaMenu .menor {
+  font-size: var(--t-medio);
+}
+
+/* Columna a la izquierda y ficha a la derecha, con el auto en el medio. */
+.columna {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 27rem;
+  padding-left: calc(var(--edge) - var(--e4));
+}
+[data-pane="ajustes"] .columna {
+  width: 38rem;
+}
+.columna > .cuerpo {
+  padding-bottom: var(--e5);
+}
+.lado {
+  position: absolute;
+  right: var(--edge);
+  bottom: 4.2rem;
+  width: 20rem;
+  padding: var(--e4) var(--e4) var(--e3);
+}
+.lado > p {
+  font-size: var(--t-chico);
+}
+.lado > p:empty {
+  display: none;
+}
+.lado .ficha {
+  margin-top: var(--e2);
+}
+#shop:disabled {
+  display: none;
+}
+#shopFar {
+  padding: 0 var(--e4);
+}
+#shopFar p {
+  margin-bottom: var(--e4);
+}
+[data-pane="taller"]:has(#shop:disabled) .tira {
+  display: none;
+}
+.nota {
+  padding: var(--e3) var(--e4);
+  font-size: var(--t-chico);
+}
+#menu .nota.alerta {
+  color: var(--alerta);
+}
+
+/* Mapa */
+#map {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: #0d1a2b;
+}
+#mira {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  display: none;
+  width: 2rem;
+  height: 2rem;
+  translate: -50% -50%;
+  background:
+    linear-gradient(var(--foco), var(--foco)) center / 2px 100% no-repeat,
+    linear-gradient(var(--foco), var(--foco)) center / 100% 2px no-repeat;
+  pointer-events: none;
+}
+body[data-usa="mando"] #mira {
+  display: block;
+}
+#finder,
+#viajes,
+#tramos {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 0;
+  width: 25rem;
+  padding-left: calc(var(--edge) - var(--e4));
+}
+#menu :is(#viajes, #tramos),
+#menu:is(.viajando, .corriendo) :is(#finder, #card, .pin, .shopPin) {
+  display: none;
+}
+#menu.viajando #viajes,
+#menu.corriendo #tramos {
+  display: flex;
+}
+#search {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+  margin: 0 var(--e4) var(--e3);
+  padding: 0 var(--e3);
+  background: var(--alto);
+}
+#search:focus-within {
+  outline: 2px solid var(--foco);
+}
+#search svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+#query {
+  flex: 1;
+  min-width: 0;
+  padding: 0.75em 0;
+  border: 0;
+  outline: 0;
+  background: none;
+}
+#query::placeholder {
+  color: var(--tenue);
+}
+#results p {
+  padding: var(--e2) var(--e4);
+}
+#lucky {
+  margin: var(--e3) var(--e4) var(--e4);
+}
+#layers {
+  position: absolute;
+  z-index: 1;
+  top: var(--edge);
+  right: var(--edge);
+}
+#card {
+  position: absolute;
+  z-index: 1;
+  right: var(--edge);
+  bottom: 4.2rem;
+  width: 24rem;
+  padding: var(--e4);
+}
+#point {
+  width: 100%;
+  margin: var(--e1) 0 var(--e3);
+  padding: 0.2em 0;
+  border: 0;
+  border-bottom: 1px solid var(--linea);
+  font-size: var(--t-chico);
+  font-variant-numeric: tabular-nums;
+  color: var(--tenue);
+  background: none;
+}
+.pin {
+  /* Adentro del marcador de Leaflet: en el mismo elemento, este giro le rotaba también la posición en el mapa. */
+  display: block;
+  width: 20px;
+  height: 20px;
+  border: 5px solid var(--negro);
+  border-radius: 50% 50% 50% 0;
+  background: var(--texto);
+  box-shadow: 0 0 0 2px var(--texto);
+  transform-origin: 0 100%;
+  rotate: -45deg;
+}
+.me svg {
+  fill: var(--foco);
+  stroke: var(--negro);
+  filter: drop-shadow(0 1px 4px #000);
+}
+/* Con #menu: si no, .leaflet-marker-icon les saca la grilla y la letra queda en la punta. */
+#menu .shopPin {
+  display: grid;
+  place-content: center;
+  border: 2px solid var(--negro);
+  color: var(--negro);
+  background: var(--texto);
+  font: var(--negra) 12px var(--letra);
+}
+#menu .paradaPin {
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--negro);
+  border-radius: 50%;
+  color: var(--texto);
+  background: var(--negro);
+  font: var(--negra) 13px var(--letra);
+  box-shadow: 0 0 0 1px var(--texto);
+}
+#menu .paradaPin.esta {
+  color: var(--sobre-foco);
+  background: var(--foco);
+}
+/* Con #menu: leaflet.css entra después y con la misma fuerza ganaba. */
+#menu .leaflet-container {
+  font: inherit;
+}
+#menu .leaflet-top.leaflet-right {
+  top: calc(var(--edge) + 2.9rem);
+  right: calc(var(--edge) - 10px);
+}
+#menu .leaflet-container .leaflet-control-attribution {
+  font-size: 11px;
+  color: #dfe2de;
+  background: #0c0d0eb0;
+}
+#menu .leaflet-container .leaflet-control-attribution a {
+  color: inherit;
+}
+#menu .leaflet-touch .leaflet-bar,
+#menu .leaflet-bar {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+#menu .leaflet-bar a,
+#menu .leaflet-bar a:hover,
+#menu .leaflet-bar a:first-child,
+#menu .leaflet-bar a:last-child {
+  border-color: var(--linea);
+  border-radius: 0;
+  color: var(--texto);
+  background: var(--panel);
+}
+#menu .leaflet-tooltip {
+  border: 0;
+  border-radius: 0;
+  color: var(--texto);
+  background: var(--panel);
+  box-shadow: none;
+}
+#menu .leaflet-tooltip::before {
+  display: none;
+}
+
+/* Viajes y rally: el panel de la izquierda sobre el mapa (viajes-panel.js, rally-panel.js). */
+:is(#viajes, #tramos) .texto {
+  padding: 0 var(--e4) var(--e3);
+}
+:is(#viajes, #tramos) h2 {
+  padding: 0 var(--e4);
+}
+:is(#viajes, #tramos) .datos {
+  padding: var(--e1) var(--e4) var(--e3);
+  font-size: var(--t-chico);
+  color: var(--tenue);
+}
+:is(#viajes, #tramos) ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:is(#viajes, #tramos) .pie {
+  display: grid;
+  gap: var(--e2);
+  padding: var(--e3) var(--e4) var(--e4);
+  border-top: 1px solid var(--linea);
+}
+#viajes ol button::before {
+  content: attr(data-n);
+  flex: none;
+  width: 1.4em;
+  font-weight: var(--negra);
+}
+.curso {
+  margin: 0 var(--e4) var(--e3);
+  padding: var(--e3);
+  background: var(--alto);
+}
+.curso .boton:not(.principal) {
+  background: #33383a;
+}
+.curso small {
+  display: block;
+  font-size: var(--t-chico);
+  color: var(--tenue);
+}
+.curso b {
+  display: block;
+  margin-bottom: var(--e3);
+  font-weight: var(--fuerte);
+}
+
+/* Controles y créditos: una hoja para leer. */
+.hoja {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--edge);
+  background: var(--panel);
+}
+.hoja > header {
+  padding-inline: 0;
+}
+.hoja .cuerpo {
+  flex: 1;
+  outline: 0;
+  padding-bottom: 5rem;
+}
+.hoja h2 {
+  margin: var(--e4) 0 var(--e2);
+  font-size: var(--t-medio) !important;
+}
+#binds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
+  align-content: start;
+  gap: 0 var(--e7);
+}
+.atajo {
+  display: grid;
+  grid-template-columns: 1fr 9rem 5.5rem;
+  align-items: center;
+  gap: var(--e3);
+  min-height: 2.35rem;
+  border-bottom: 1px solid var(--linea);
+}
+.atajo span {
+  display: flex;
+  gap: 4px;
+}
+.atajo.cabeza {
+  min-height: 1.8rem;
+  font-size: var(--t-chico);
+  color: var(--tenue);
+}
+.hoja dl div {
+  display: grid;
+  grid-template-columns: minmax(10rem, 22rem) minmax(0, 48rem);
+  gap: var(--e4);
+  padding: var(--e2) 0;
+  border-bottom: 1px solid var(--linea);
+}
+.hoja dt {
+  font-weight: var(--fuerte);
+}
+.hoja dd {
+  color: var(--tenue);
+}
+.hoja a:focus {
+  outline: 0;
+  color: var(--sobre-foco);
+  background: var(--foco);
+}
+
+/* ---------- La carga y el viaje por satélite ---------- */
+#flight {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  visibility: hidden;
+  background: var(--negro);
+}
+/* La fundida la mueve swoop.js (Web Animations): sigue pareja con el hilo principal ocupado. */
+#flight.on {
+  visibility: visible;
+}
+#swoop {
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.5s;
+}
+#flight:is(.arranque, .tapa) #swoop {
+  opacity: 0;
+}
+#flight::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 60vh;
+  background: linear-gradient(#0c0d0e00, #0c0d0eb3);
+  transition: opacity 0.45s;
+}
+#flightCard {
+  position: absolute;
+  z-index: 1;
+  inset: var(--e6) var(--edge) calc(var(--edge) + var(--e5));
+  display: flex;
+  flex-direction: column;
+  transition: opacity 0.45s;
+}
+#flight.landing :is(#flightCard, #flightCredit),
+#flight.landing::after {
+  opacity: 0;
+}
+#flightTitle {
+  max-width: 14em;
+  margin-top: auto;
+  font-size: clamp(2.25rem, 5vw, var(--t-enorme));
+  font-weight: var(--negra);
+  font-stretch: 112%;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+#flightSub {
+  min-height: 1.4em;
+  margin: var(--e2) 0 var(--e5);
+  font-size: var(--t-medio);
+}
+#flightCard .bar {
+  height: 3px;
+  overflow: hidden;
+  background: #ffffff38;
+}
+#flightCard .bar u {
+  display: block;
+  height: 100%;
+  background: var(--texto);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.5s;
+}
+#flightStep {
+  min-height: 1.4em;
+  margin-top: var(--e2);
+  color: #d3d6d2;
+}
+#flightCard .acciones {
+  position: absolute;
+  right: 0;
+  bottom: 3.4rem;
+}
+#flight:not(.free) #flightCard .acciones {
+  visibility: hidden;
+}
+#flightCard .boton {
+  background: var(--placa);
+}
+#flightCard .boton:hover {
+  background: #33383a;
+}
+#flightCard .boton.principal {
+  background: var(--texto);
+}
+#flightCredit {
+  position: absolute;
+  z-index: 1;
+  right: var(--edge);
+  bottom: 0.6rem;
+  max-width: 90vw;
+  text-align: right;
+  font-size: 0.6875rem;
+  opacity: 0.8;
+}
+#flight:is(.arranque, .tapa) #flightCredit {
+  opacity: 0;
+}
+
+/* ---------- Fotos de calle ---------- */
+#street,
+#picture,
+#picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#street {
+  background: var(--negro);
+}
+#film,
+#credit {
+  position: absolute;
+  background: var(--placa);
+}
+#credit {
+  bottom: 0;
+  padding: 5px 9px;
+  font-size: 11px;
+}
+#film {
+  bottom: 6%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+  padding: var(--e2);
+  text-align: center;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+#film div {
+  padding: 0 var(--e4);
+}
+#film button {
+  padding: 0.7em 1.1em;
+  font-weight: var(--fuerte);
+  background: var(--alto);
+  touch-action: none;
+}
+#film button:hover {
+  background: #33383a;
+}
+#photoInfo {
+  display: block;
+  font-size: var(--t-chico);
+  color: var(--tenue);
+}
+body.photographic :is(footer, #botones) {
+  display: none;
+}
+
+/* ---------- Editor de fachadas (facades.js) ---------- */
+#fronts[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e3);
+  width: min(95vw, 60rem);
+  max-height: 94dvh;
+  margin: auto;
+  padding: var(--e5);
+  overflow: auto;
+  border: 0;
+  color: inherit;
+  background: var(--panel);
+}
+#fronts::backdrop {
+  background: #0c0d0ea6;
+}
+#fronts canvas {
+  max-width: 100%;
+  max-height: 57dvh;
+  align-self: center;
+  cursor: crosshair;
+}
+#fronts strong {
+  font-size: var(--t-grande);
+  font-weight: var(--negra);
+}
+#fronts button {
+  padding: 0.7em 1.1em;
+  font-weight: var(--fuerte);
+  background: var(--alto);
+}
+#fronts button:disabled {
+  opacity: 0.44;
+}
+#fronts [data-save] {
+  color: var(--negro);
+  background: var(--texto);
+}
+
+/* ---------- La escena del taller (garage.js) ---------- */
+#fundido {
+  position: absolute;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  opacity: 0;
+  pointer-events: none;
+}
+body::before,
+body::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  height: 7vh;
+  background: #050607;
+  pointer-events: none;
+  transition: transform 0.45s cubic-bezier(0.3, 0, 0.2, 1);
+}
+body::before {
+  top: 0;
+  transform: translateY(-101%);
+}
+body::after {
+  bottom: 0;
+  transform: translateY(101%);
+}
+body.escena::before,
+body.escena::after {
+  transform: none;
+}
+body.adentro #menu .panel {
+  animation-duration: 0.45s;
+}
+
+/* ---------- Pantallas chicas y dedos ---------- */
+@media (max-width: 1100px) {
+  /* Cámara y Mapa: no entran al lado del velocímetro. */
+  #keys span:nth-child(3),
+  #keys span:nth-child(4) {
+    display: none;
+  }
+  .columna {
+    width: 23rem;
+  }
+  #finder,
+  #viajes,
+  #tramos {
+    width: 22rem;
+  }
+  .lado {
+    width: 16rem;
+  }
+}
+@media (max-height: 520px) {
+  :root {
+    font-size: 12px;
+  }
+  .panel > header,
+  .hoja > header {
+    padding-block: var(--e3) var(--e2);
+  }
+  #menu h1 {
+    font-size: var(--t-grande);
+  }
+  .fila {
+    min-height: 2.7rem;
+  }
+  .pausa-lista {
+    padding-block: var(--e4);
+  }
+  #menu #pausaDonde {
+    margin-block: var(--e2);
+  }
+  #pausaMenu button {
+    padding-block: 0.22em;
+    font-size: var(--t-medio);
+  }
+  #pausaMenu .menor {
+    font-size: var(--t-base);
+  }
+  #pausaMenu .sep {
+    margin-block: var(--e1);
+  }
+  #speed {
+    font-size: 4rem;
+  }
+  #viajes .texto {
+    display: none;
+  }
+  #card,
+  .lado {
+    bottom: 3.4rem;
+  }
+}
+@media (pointer: coarse), (max-width: 760px) {
+  #botones {
+    opacity: 1;
+  }
+  #sky,
+  #keys,
+  #ayuda,
+  .tira kbd {
+    display: none !important;
+  }
+  #gps,
+  #dash {
+    bottom: 6.2rem;
+  }
+  #gps {
+    width: 12rem;
+  }
+  #notice {
+    bottom: 11rem;
+  }
+  #abajo {
+    bottom: 6.4rem;
+  }
+  #touch {
+    position: absolute;
+    bottom: 1.6rem;
+    display: flex;
+    gap: var(--e1);
+    width: 100%;
+    padding: 0 10px;
+    touch-action: none;
+  }
+  #touch button {
+    flex: 1;
+    height: 4.2rem;
+    padding: 0;
+    font-weight: var(--fuerte);
+    background: var(--placa);
+  }
+  #touch button:nth-child(3) {
+    margin-left: 8vw;
+  }
+  footer {
+    font-size: 8.5px;
+  }
+  #lap,
+  body.raton #lap {
+    top: calc(var(--edge) + 3.2rem);
+  }
+}
+/* Teléfono parado */
+@media (max-width: 600px) {
+  .columna,
+  #finder,
+  #viajes,
+  #tramos,
+  [data-pane="ajustes"] .columna {
+    inset: auto 0 0;
+    width: auto;
+    max-height: 62dvh;
+    padding-left: 0;
+  }
+  #finder {
+    inset: 0 0 auto;
+    max-height: 7.5rem;
+  }
+  #finder:focus-within {
+    max-height: 60dvh;
+  }
+  #card {
+    inset: auto 0 0;
+    width: auto;
+  }
+  #layers {
+    top: 8rem;
+  }
+  #menu .leaflet-top.leaflet-right {
+    top: 11rem;
+  }
+  .lado {
+    display: none;
+  }
+  #binds {
+    grid-template-columns: 1fr;
+  }
+  .hoja dl div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

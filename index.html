@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+    <meta name="theme-color" content="#0c0d0e" />
+    <link rel="preload" href="/fuente/archivo.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <title>Ruta Sur · Argentina</title>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7 9 4zm0 0v13m6-10v13" /></symbol>
+      <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 7h11v10H3zm11 4 7-4v10l-7-4" /></symbol>
+      <symbol id="i-photo" viewBox="0 0 24 24"><path d="M4 7h4l1.5-2.5h5L16 7h4v12H4zm8 2.8a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z" /></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6m2.500-8.500a7.800 7.800 0 0 1 0 11" /></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+      <symbol id="i-find" viewBox="0 0 24 24"><path d="M10.500 4.500a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm4.500 10.500 5 5" /></symbol>
+      <symbol id="i-dice" viewBox="0 0 24 24"><path d="M5 5h14v14H5zM9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01" /></symbol>
+    </svg>
+    <canvas id="view"></canvas>
+    <section id="street" hidden>
+      <div id="picture"></div>
+      <div id="film">
+        <button id="prev">Atrás</button>
+        <div><b>Foto real</b><small id="photoInfo"></small></div>
+        <button id="next">Avanzar</button>
+        <button id="photoExit">Volver a manejar</button>
+      </div>
+      <div id="credit">
+        <a id="photoSource" target="_blank">© Colaboradores de KartaView</a> ·
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank">CC BY-SA 4.0</a>
+      </div>
+    </section>
+
+    <!-- El tablero. Cada cosa tiene su lugar: lo que está pasando, arriba al medio; navegación, abajo a la izquierda; el auto, abajo a la derecha. -->
+    <div id="hud">
+      <div id="sky"><b id="clock"></b><span id="skyName"></span></div>
+      <div id="situacion">
+        <div id="wanted" class="placa" hidden>
+          <div class="wanted-fila"><span id="stars" aria-hidden="true"><i></i><i></i><i></i></span><b id="wantedText"></b></div>
+          <i class="barra"><u id="wantedBar"></u></i>
+          <small id="radio"></small>
+        </div>
+        <div id="picada" class="placa" hidden>
+          <div id="raceLights"><i></i><i></i><i></i></div>
+          <b id="raceText"></b>
+          <span id="raceMore"></span>
+          <span id="raceNumbers"></span>
+          <small id="raceBest"></small>
+        </div>
+        <div id="rally" class="placa" hidden></div>
+      </div>
+      <div id="lap" class="placa" hidden>
+        <small id="lapName"></small>
+        <div><b id="lapTime"></b><span id="lapDelta"></span></div>
+        <small id="lapSplits"></small>
+        <small id="lapBest"></small>
+        <small id="lapLast"></small>
+      </div>
+      <div id="parada" class="placa" hidden></div>
+      <div id="gps">
+        <div id="route" hidden>
+          <i id="turnArrow"></i>
+          <div><b id="turnText"></b><small id="turnLeft"></small></div>
+        </div>
+        <canvas id="mini" width="560" height="360"></canvas>
+        <b id="place"></b>
+        <div id="motor" class="medidor" hidden><span>Motor</span><i class="barra"><u id="healthBar"></u></i><b id="healthText"></b></div>
+        <div id="tank" class="medidor" hidden><span>Nafta</span><i class="barra"><u id="tankBar"></u></i><b id="tankText"></b></div>
+      </div>
+      <div id="abajo">
+        <button id="prompt" hidden><kbd class="solo-teclado">E</kbd><kbd class="solo-mando cruz">&#8593;</kbd><span id="promptText"></span></button>
+        <div id="vida" hidden><span id="vidaText"></span><i class="barra"><u id="vidaBar"></u></i></div>
+        <div id="keys">
+          <span class="solo-teclado"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>Manejar</span>
+          <span class="solo-teclado"><kbd>Espacio</kbd><i class="handLabel">Freno de mano</i></span>
+          <span class="solo-teclado"><kbd>C</kbd>Cámara</span>
+          <span class="solo-teclado"><kbd>M</kbd>Mapa</span>
+          <span class="solo-teclado"><kbd>Esc</kbd>Pausa</span>
+          <span class="solo-mando"><kbd>RT</kbd><kbd>LT</kbd>Acelerar y frenar</span>
+          <span class="solo-mando"><kbd>A</kbd><i class="handLabel">Freno de mano</i></span>
+          <span class="solo-mando"><kbd>Y</kbd>Cámara</span>
+          <span class="solo-mando"><kbd>Start</kbd>Pausa</span>
+        </div>
+      </div>
+      <div id="dash">
+        <div id="limit" hidden></div>
+        <div id="numbers"><b id="speed">0</b><span><strong id="gear">N</strong><small>km/h</small></span></div>
+        <div id="rpm"><i></i></div>
+      </div>
+      <!-- No se ven manejando: los usan el menú, las fotos de la calle y las pruebas. -->
+      <div class="fuera"><span id="coords"></span><span id="surface"></span><span id="distance"></span><button id="real" tabindex="-1"></button></div>
+    </div>
+    <nav id="botones">
+      <button id="open" title="Mapa (M)" aria-label="Mapa"><svg><use href="#i-map" /></svg></button
+      ><button id="camera" title="Cambiar cámara (C)" aria-label="Cambiar cámara"><svg><use href="#i-cam" /></svg></button
+      ><button id="audio" title="Sonido" aria-label="Sonido"><svg><use href="#i-sound" /></svg></button
+      ><button id="tune" title="Pausa (Esc)" aria-label="Pausa"><svg><use href="#i-menu" /></svg></button>
+    </nav>
+    <div id="notice" role="status"></div>
+    <div id="fps" hidden></div>
+    <footer>
+      <span id="panocredit"></span>
+      <a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> © <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a> · ©
+      <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> ·
+      <a href="https://s2maps.eu/" target="_blank">Sentinel-2 cloudless by EOX</a> · <a href="https://www.ign.gob.ar/" target="_blank">IGN</a> ·
+      <a href="https://mapterhorn.com/attribution" target="_blank">Mapterhorn</a> · <a href="https://esa-worldcover.org/" target="_blank">ESA WorldCover</a> ·
+      <button id="credits">Créditos</button>
+    </footer>
+    <div id="flash"></div>
+    <div id="touch">
+      <button data-k="KeyA">◀</button><button data-k="KeyD">▶</button><button data-k="Space">F. mano</button><button data-k="KeyS">▼</button><button data-k="KeyW">▲</button>
+    </div>
+
+    <dialog id="menu" aria-label="Menú">
+      <section data-pane="pausa" data-vuelta aria-label="Pausa">
+        <div class="pausa-lista">
+          <div class="logo"><svg viewBox="0 0 41 32" aria-hidden="true"><path d="M0 29 16 3h8L8 29zm13 0L29 3h9L22 29zm14 0 7-12 7 12z" /></svg><span>RUTA SUR</span></div>
+          <p id="pausaDonde"></p>
+          <div id="pausaMenu"></div>
+        </div>
+      </section>
+
+      <section data-pane="mapa" aria-label="Mapa">
+        <div id="map"></div>
+        <i id="mira" aria-hidden="true"></i>
+        <aside id="finder" class="panel">
+          <header><h1>Mapa</h1></header>
+          <form id="search">
+            <svg><use href="#i-find" /></svg>
+            <input id="query" type="search" placeholder="Ciudad, o calle y altura, ciudad" autocomplete="off" aria-label="Buscar un lugar" />
+          </form>
+          <div class="cuerpo">
+            <div id="results" class="lista" hidden></div>
+            <div id="spots" class="lista"></div>
+          </div>
+          <button id="lucky" class="boton">Ir a un lugar al azar</button>
+        </aside>
+        <aside id="viajes" class="panel" aria-label="Viajes"></aside>
+        <aside id="tramos" class="panel" aria-label="Rally"></aside>
+        <div id="layers" class="opciones" role="group" aria-label="Tipo de mapa"><button data-layer="satelite">Satélite</button><button data-layer="calles">Calles</button></div>
+        <div id="card" class="panel">
+          <h2 id="cardName">Elegí un punto en el mapa</h2>
+          <p id="cardSub"></p>
+          <input id="point" aria-label="Latitud, longitud" spellcheck="false" />
+          <div class="acciones">
+            <button id="go" class="boton principal">Aparecer acá</button>
+            <button id="mark" class="boton">Marcar ruta</button>
+            <button id="photoGo" class="boton">Ver fotos de la calle</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-pane="garaje" class="columna-y-ficha" aria-label="Garaje">
+        <div class="panel columna">
+          <header><h1>Garaje</h1></header>
+          <div class="cuerpo">
+            <div data-grupo="Auto"><div id="cars" class="lista"></div></div>
+            <div data-grupo="Color" id="colors"></div>
+          </div>
+        </div>
+        <aside class="panel lado"><h2 id="specsCar"></h2><p id="specsVs"></p><div id="specs"></div></aside>
+      </section>
+
+      <section data-pane="taller" class="columna-y-ficha" aria-label="Taller">
+        <div class="panel columna">
+          <header><h1 id="shopName">Taller</h1></header>
+          <div id="shopFar" hidden>
+            <p id="shopWhere"></p>
+            <div class="acciones">
+              <button id="shopGo" class="boton principal">Llevar el auto</button>
+              <button id="shopMark" class="boton">Marcar ruta</button>
+            </div>
+          </div>
+          <fieldset id="shop" class="cuerpo">
+            <div data-grupo="Armado"><div id="presets" class="lista"></div></div>
+            <div data-grupo="Mecánica" id="parts"></div>
+            <div data-grupo="Chasis" id="sliders"></div>
+            <div data-grupo="Pintura" id="paints"></div>
+          </fieldset>
+        </div>
+        <aside class="panel lado"><h2 id="shopCar"></h2><p id="shopVs"></p><div id="shopSpecs"></div></aside>
+      </section>
+
+      <section data-pane="ajustes" aria-label="Ajustes">
+        <div class="panel columna">
+          <header><h1>Ajustes</h1></header>
+          <div class="cuerpo">
+            <div data-grupo="Gráficos">
+              <div id="graficos"></div>
+              <label>Desenfoque <input id="setBlur" type="range" min="0" max="1" step="0.1" /></label>
+            </div>
+            <div data-grupo="Cámara">
+              <label>Sacudida de cámara <input id="setShake" type="checkbox" /></label>
+              <label data-nota="En los choques fuertes">Cámara lenta <input id="setLenta" type="checkbox" /></label>
+              <label data-nota="Al ir de un lugar a otro">Viaje por satélite <input id="setVuelo" type="checkbox" /></label>
+            </div>
+            <div data-grupo="Mundo">
+              <label>Clima <select id="setClima"></select></label>
+              <label>Mes <select id="setMes"><option value="0">El de hoy</option><option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option><option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option><option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select></label>
+              <label>Hora <output id="outHora"></output><input id="setHora" type="range" min="0" max="23.9" step="0.1" data-paso="0.5" /></label>
+              <label>Pasan las horas <input id="setReloj" type="checkbox" /></label>
+              <label>Policía <input id="setPoli" type="checkbox" /></label>
+            </div>
+            <div data-grupo="Ruta">
+              <label>Nafta <select id="setNafta"><option value="no">No se gasta</option><option value="real">Consumo real</option><option value="rapida">Se gasta rápido</option></select></label>
+              <label>Pinchaduras <select id="setGomas"><option value="no">No</option><option value="golpes">Por golpes y ripio</option><option value="todo">También por azar</option></select></label>
+              <label>Peajes <input id="setPeajes" type="checkbox" /></label>
+              <label data-nota="Se pasa sin parar">Telepase <input id="setTelepase" type="checkbox" /></label>
+              <label>Controles policiales <input id="setControles" type="checkbox" /></label>
+            </div>
+            <div data-grupo="Manejo">
+              <div id="setMode"></div>
+              <label>Daño en los choques <input id="setDano" type="checkbox" /></label>
+              <label>Desgaste de las gomas <input id="setDesgaste" type="checkbox" /></label>
+              <button id="mode" class="fuera" tabindex="-1" aria-hidden="true"><span>Normal</span></button>
+            </div>
+            <div data-grupo="Sonido">
+              <div id="setSonido"></div>
+              <label>Voz del copiloto <input id="setCopiloto" type="checkbox" /></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section data-pane="controles" class="hoja" aria-label="Controles">
+        <header><h1>Controles</h1></header>
+        <div class="cuerpo" id="binds"></div>
+      </section>
+
+      <section data-pane="creditos" class="hoja" aria-label="Créditos">
+        <header><h1>Créditos</h1></header>
+        <div class="cuerpo" tabindex="0">
+          <h2>Mapas y calles</h2>
+          <dl>
+            <div><dt>Calles y lugares</dt><dd><a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> © <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors</dd></div>
+            <div><dt>Satélite</dt><dd><a href="https://s2maps.eu/" target="_blank">Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020)</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a></dd></div>
+            <div id="orthoCredit"><dt>Ortofotos y mapa base</dt><dd><a href="https://www.ign.gob.ar/" target="_blank">© Instituto Geográfico Nacional de la República Argentina</a></dd></div>
+            <div><dt>Recorridos de los viajes</dt><dd>calles de OpenFreeMap y trazado calculado con <a href="https://project-osrm.org/" target="_blank">OSRM</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank">© colaboradores de OpenStreetMap</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank">ODbL</a></dd></div>
+            <div><dt>Buscador</dt><dd><a href="https://datosgobar.github.io/georef-ar-api/" target="_blank">API Georef, datos.gob.ar</a></dd></div>
+          </dl>
+          <h2>Terreno y clima</h2>
+          <dl>
+            <div><dt>Relieve</dt><dd><a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">Mapzen Terrain</a>; <a href="https://mapterhorn.com/attribution" target="_blank">© Mapterhorn · Copernicus DEM GLO-30 © DLR e.V. 2010-2014, Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA</a></dd></div>
+            <div><dt>Cobertura del suelo</dt><dd><a href="https://esa-worldcover.org/" target="_blank">© ESA WorldCover 2021 · CC BY 4.0</a></dd></div>
+            <div><dt>Estrellas</dt><dd><a href="http://tdc-www.harvard.edu/catalogs/bsc5.html" target="_blank">Yale Bright Star Catalogue, 5.ª ed.</a></dd></div>
+            <div><dt>Clima de cada región</dt><dd>informes METAR 2021-2025 del <a href="https://mesonet.agron.iastate.edu/request/download.phtml" target="_blank">Iowa Environmental Mesonet</a> y, en la montaña, ERA5 (información modificada de Copernicus Climate Change Service) por <a href="https://open-meteo.com/" target="_blank">Open-Meteo · CC BY 4.0</a></dd></div>
+          </dl>
+          <h2>Ciudades y rutas</h2>
+          <dl>
+            <div><dt>Personas por hogar</dt><dd><a href="https://catalogo.datos.gba.gob.ar/dataset/radios-censales" target="_blank">Radios censales 2010, Provincia de Buenos Aires · CC BY 4.0</a></dd></div>
+            <div><dt>Alturas de la Ciudad de Buenos Aires</dt><dd><a href="https://data.buenosaires.gob.ar/dataset/tejido-urbano" target="_blank">Tejido urbano, Gobierno de la Ciudad · CC BY 2.5 AR</a></dd></div>
+            <div id="cityCredit"><dt>Edificios</dt><dd><a href="/nueve/creditos.txt" target="_blank">GlobalBuildingAtlas · CC BY-NC</a></dd></div>
+            <div id="overtureCredit"><dt>Edificios</dt><dd><a href="https://docs.overturemaps.org/attribution/#buildings" target="_blank">© OpenStreetMap contributors, Overture Maps Foundation · ODbL</a></dd></div>
+            <div id="surveyCredit"><dt>Plaza de la República relevada de fotos de calle</dt><dd><a href="/nueve/creditos.txt" target="_blank">© KartaView · CC BY-SA 4.0</a></dd></div>
+            <div><dt>Autódromos (trazados, boxes, tribunas y defensas)</dt><dd><a href="https://www.openstreetmap.org/copyright" target="_blank">© colaboradores de OpenStreetMap</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank">ODbL</a></dd></div>
+            <div><dt>Invernaderos, viñedos y montes frutales, parques eólicos y solares</dt><dd><a href="https://www.openstreetmap.org/copyright" target="_blank">© colaboradores de OpenStreetMap</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank">ODbL</a></dd></div>
+            <div><dt>Aeropuertos (pistas, plataformas, terminales y hangares)</dt><dd><a href="https://www.openstreetmap.org/copyright" target="_blank">© colaboradores de OpenStreetMap</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank">ODbL</a></dd></div>
+            <div><dt>Peajes</dt><dd><a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors · ODbL</a></dd></div>
+          </dl>
+          <h2>Autos, sonido y letra</h2>
+          <dl>
+            <div><dt>Autos</dt><dd><a href="/autos/creditos.html" target="_blank">modelos 3D de Sketchfab · CC BY</a></dd></div>
+            <div><dt>Motores</dt><dd><a href="/sonido/creditos.html" target="_blank">grabaciones de Wikimedia Commons y Zenodo · CC BY</a></dd></div>
+            <div><dt>Tipografía</dt><dd><a href="/fuente/OFL.txt" target="_blank">Archivo, de Omnibus-Type (Buenos Aires) · SIL Open Font License 1.1</a></dd></div>
+            <div><dt>Motor gráfico y mapa</dt><dd><a href="https://threejs.org/" target="_blank">three.js</a> · <a href="https://leafletjs.com/" target="_blank">Leaflet</a></dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <div id="ayuda" aria-hidden="true"></div>
+    </dialog>
+
+    <!-- La carga: está desde el primer cuadro de la página; el satélite aparece atrás cuando empieza a dibujarse (swoop.js). -->
+    <div id="flight" class="on arranque" aria-live="polite">
+      <canvas id="swoop"></canvas>
+      <div id="flightCard">
+        <div class="logo"><svg viewBox="0 0 41 32" aria-hidden="true"><path d="M0 29 16 3h8L8 29zm13 0L29 3h9L22 29zm14 0 7-12 7 12z" /></svg><span>RUTA SUR</span></div>
+        <h1 id="flightTitle"></h1>
+        <p id="flightSub"></p>
+        <div class="bar"><u id="flightBar"></u></div>
+        <small id="flightStep">Iniciando</small>
+        <div class="acciones"><button id="flightRetry" class="boton principal" hidden>Reintentar</button><button id="flightMap" class="boton">Otro destino <kbd>M</kbd></button><button id="flightBack" class="boton" hidden>Volver <kbd>Esc</kbd></button></div>
+      </div>
+      <small id="flightCredit">Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020) · Ortofotos © IGN</small>
+    </div>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

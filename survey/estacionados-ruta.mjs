@@ -1,0 +1,9 @@
+// Autos y motos estacionados sobre rutas y calles principales: de qué calle son y si es campo.   node survey/estacionados-ruta.mjs nombre,lat,lon ...
+import { chromium } from "playwright";
+const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+for (const a of process.argv.slice(2)) { const [nombre, lat, lon] = a.split(","), p = await b.newPage({ viewport: { width: 240, height: 140 } });
+  await p.addInitScript(() => { let r; Object.defineProperty(globalThis, "__renderer", { configurable: true, get: () => r, set(v) { r = v; v.render = () => {}; v.compile = () => new Set(); } }); });
+  await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=baja&policia=0&trafico=0`, { waitUntil: "commit", timeout: 60000 }).catch(() => {});
+  await p.waitForFunction(() => globalThis.__world && !__world.pending.size, undefined, { timeout: 40000 }).catch(() => {}); await p.waitForTimeout(3500);
+  console.log(nombre, await p.evaluate(() => { const W = __world, T = __T, m = new T.Matrix4(), v = new T.Vector3(), por = {}, vistos = new Set(); __scene.traverse((o) => { if (!o.userData?.parked) return; o.traverse((q) => { if (!q.isMesh) return; for (let i = 0; i < (q.isInstancedMesh ? q.count : 1); i++) { v.setFromMatrixPosition(q.isInstancedMesh ? (q.getMatrixAt(i, m), m.premultiply(q.matrixWorld)) : q.matrixWorld); const id = v.x.toFixed(1) + "," + v.z.toFixed(1); if (vistos.has(id)) continue; vistos.add(id); const n = W.nearest(v.x, v.z, 12, 0); if (!n.seg) continue; const casas = []; const k = `${n.kind} campo=${(n.seg.campo ?? 0) > 0.5 ? 1 : 0} ${n.d < n.w / 2 ? "en la calzada" : "afuera"}`; (por[k] ||= [0, W.ll(v.x, v.z).map((z) => z.toFixed(5)).join(",")])[0]++; } }); }); return JSON.stringify(por); }).catch((e) => e.message.slice(0, 200))); await p.close(); }
+await b.close(); process.exit();

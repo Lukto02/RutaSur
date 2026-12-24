@@ -1,0 +1,38 @@
+Ruta Sur · Plaza de la República, Buenos Aires
+
+Fotos originales © colaborador 14453 de KartaView, secuencia 1264371, 11 de julio de 2018.
+https://kartaview.org/details/1264371/380
+https://api.kartaview.org/2.0/sequence/1264371
+
+Archivos derivados bajo CC BY-SA 4.0
+https://creativecommons.org/licenses/by-sa/4.0/
+Las ocho texturas WebP y la reconstrucción de las fachadas en survey/walls.json se derivan de la secuencia. Se seleccionaron encuadres, estimaron cámaras y puntos, corrigió perspectiva y combinaron vistas. La textura de ventanas también se repite en edificios de ambientación. No implica aval del autor. Las imágenes muestran el estado de la zona en 2018.
+
+Materiales ambientales CC0 de Poly Haven
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/grass_path_2
+https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky
+https://polyhaven.com/a/asphalt_04 (public/tex/asfalto.jpg, asfalto_nr.jpg: normal en RG, aspereza en B)
+https://polyhaven.com/a/concrete_tiles (public/tex/baldosa.jpg, baldosa_nr.jpg)
+https://polyhaven.com/a/bark_platanus (public/tex/corteza.jpg)
+https://polyhaven.com/a/red_brick (public/tex/ladrillo.jpg)
+https://polyhaven.com/a/grey_plaster_02 (public/tex/revoque.jpg, en gris: se usa como luminancia)
+El cielo y los materiales de suelo son de ambientación.
+
+Edificios del centro porteño
+GlobalBuildingAtlas LoD1, Zhu et al., 2025, TUM.
+https://doi.org/10.5194/essd-17-6647-2025
+https://mediatum.ub.tum.de/1782307
+Distribución GeoParquet de Taylor Geospatial en Source Cooperative.
+https://source.coop/tge-labs/globalbuildingatlas-lod1
+Geometrías de origen Google Open Buildings y Microsoft Building Footprints.
+Obras derivadas blocks.json y horizon.png bajo licencia de uso no comercial CC BY-NC 4.0.
+https://creativecommons.org/licenses/by-nc/4.0/
+Se recortaron y simplificaron polígonos, se transformaron coordenadas, se limitaron alturas y se calculó una textura de sombra y oclusión. Los datos no representan un relevamiento catastral.
+
+Escobar y alrededores
+Los archivos escobar/*.bin son una adaptación local y cuantizada de GlobalBuildingAtlas LoD1 con la misma atribución y licencia CC BY-NC 4.0 indicada arriba.
+La base escobar/fuel.json deriva de OpenStreetMap, © colaboradores de OpenStreetMap, ODbL 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Consulta del 18 de diciembre de 2026. Se estimaron medidas, poses y orientación a partir de objetos cercanos. Las marcas identifican lugares del mapa, sin implicar patrocinio.

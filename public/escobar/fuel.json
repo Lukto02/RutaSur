@@ -1,0 +1,1262 @@
+[
+ {
+  "yard": [],
+  "id": 272165963,
+  "brand": "YPF",
+  "street": "Colectora Acceso Norte Ramal Pilar",
+  "ll": [
+   -34.4562245,
+   -58.723002
+  ],
+  "angle": -2.7722,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 272165990,
+  "brand": "YPF",
+  "street": "Colectora Este",
+  "ll": [
+   -34.4074106,
+   -58.7298067
+  ],
+  "angle": -2.5021,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 272168183,
+  "brand": "YPF",
+  "street": "Avenida San Martín",
+  "ll": [
+   -34.340194,
+   -58.7841973
+  ],
+  "angle": 2.5123,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 930188103,
+  "brand": "YPF",
+  "street": "Bernardo de Irigoyen",
+  "ll": [
+   -34.350823,
+   -58.7979998
+  ],
+  "angle": -2.4118,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 1888491800,
+  "brand": "YPF",
+  "street": "Avenida Doctor Honorio Pueyrredón",
+  "ll": [
+   -34.4468026,
+   -58.903209
+  ],
+  "angle": -0.9906,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 1888540699,
+  "brand": "Axion",
+  "street": "12 de Octubre",
+  "ll": [
+   -34.4503873,
+   -58.9059029
+  ],
+  "angle": 2.1196,
+  "w": 39.0,
+  "d": 22.2,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 1890127223,
+  "brand": "YPF",
+  "street": "Avenida Tratado del Pilar",
+  "ll": [
+   -34.4539906,
+   -58.9086311
+  ],
+  "angle": 1.2368,
+  "w": 44.6,
+  "d": 36.4,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 2114684630,
+  "brand": "YPF",
+  "street": "Colectora Oeste",
+  "ll": [
+   -34.3819803,
+   -58.7514215
+  ],
+  "angle": 2.0276,
+  "w": 25.4,
+  "d": 13.1,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 2114712664,
+  "brand": "Axion",
+  "street": "Avenida Benito Villanueva",
+  "ll": [
+   -34.3946621,
+   -58.739681
+  ],
+  "angle": -2.9519,
+  "w": 36.1,
+  "d": 10.2,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 2378599336,
+  "brand": "YPF",
+  "street": "Intendente Larghi",
+  "ll": [
+   -34.3564512,
+   -58.7967688
+  ],
+  "angle": -2.4001,
+  "w": 47.8,
+  "d": 14.8,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 2378599337,
+  "brand": "YPF",
+  "street": "Avenida Domingo Faustino Sarmiento",
+  "ll": [
+   -34.3583514,
+   -58.7996759
+  ],
+  "angle": 2.257,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 2614470354,
+  "brand": "YPF",
+  "street": "Las Magnolias",
+  "ll": [
+   -34.4456155,
+   -58.8710386
+  ],
+  "angle": 1.0406,
+  "w": 37.3,
+  "d": 22.9,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 2625489058,
+  "brand": "Shell",
+  "street": "Avenida General Juan Domingo Perón",
+  "ll": [
+   -34.4135896,
+   -58.7013803
+  ],
+  "angle": -2.2655,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 2625489075,
+  "brand": "Shell",
+  "street": "Avenida General Juan Domingo Perón",
+  "ll": [
+   -34.4139856,
+   -58.7019088
+  ],
+  "angle": 1.0038,
+  "w": 62.5,
+  "d": 41.9,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 2702058092,
+  "brand": "YPF",
+  "street": "12 de Octubre",
+  "ll": [
+   -34.4414957,
+   -58.782607
+  ],
+  "angle": 0.2139,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 3315665536,
+  "brand": "Shell",
+  "street": "Alberdi",
+  "ll": [
+   -34.3537439,
+   -58.7956629
+  ],
+  "angle": 0.7048,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 3419805351,
+  "brand": "Puma",
+  "street": "Avenida Presidente Arturo Umberto Illia",
+  "ll": [
+   -34.4558652,
+   -58.8976839
+  ],
+  "angle": -0.2446,
+  "w": 25.5,
+  "d": 10.0,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 3419805351,
+  "brand": "Puma",
+  "street": "Avenida Presidente Arturo Umberto Illia",
+  "ll": [
+   -34.4558026,
+   -58.8974148
+  ],
+  "angle": 2.895,
+  "w": 16.7,
+  "d": 10.0,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 3419805352,
+  "brand": "Axion",
+  "street": "Avenida Sargento Mayor Cayetano Beliera",
+  "ll": [
+   -34.450444,
+   -58.8704284
+  ],
+  "angle": 1.409,
+  "w": 38.2,
+  "d": 8.1,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 3796366135,
+  "brand": "Axion",
+  "street": "Avenida Domingo Faustino Sarmiento",
+  "ll": [
+   -34.3753314,
+   -58.815709
+  ],
+  "angle": -0.7615,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 3802538408,
+  "brand": "Petrobras",
+  "street": "Avenida Doctor René Favaloro",
+  "ll": [
+   -34.4054692,
+   -58.7700146
+  ],
+  "angle": 0.9999,
+  "w": 24.1,
+  "d": 20.1,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 3802538408,
+  "brand": "Petrobras",
+  "street": "Avenida Doctor René Favaloro",
+  "ll": [
+   -34.4051924,
+   -58.7698715
+  ],
+  "angle": 0.9848,
+  "w": 22.5,
+  "d": 10.3,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 3802538410,
+  "brand": "Gulf",
+  "street": "Raúl Soldi",
+  "ll": [
+   -34.459976,
+   -58.7440737
+  ],
+  "angle": 1.672,
+  "w": 32.3,
+  "d": 17.2,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 4040729180,
+  "brand": "Shell",
+  "street": "Las Magnolias",
+  "ll": [
+   -34.449383,
+   -58.8680312
+  ],
+  "angle": 1.8137,
+  "w": 31.0,
+  "d": 20.0,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 4040754586,
+  "brand": "Shell",
+  "street": "Avenida Hipólito Yrigoyen",
+  "ll": [
+   -34.3869045,
+   -58.8300754
+  ],
+  "angle": -0.5574,
+  "w": 25.3,
+  "d": 18.7,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 4136685627,
+  "brand": "Axion",
+  "street": "Avenida General Juan Domingo Perón",
+  "ll": [
+   -34.4087685,
+   -58.7254308
+  ],
+  "angle": 0.2429,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 4136685629,
+  "brand": "Bandera Blanca",
+  "street": "Avenida Fructuoso Díaz",
+  "ll": [
+   -34.4229505,
+   -58.743638
+  ],
+  "angle": 2.5543,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 4136685630,
+  "brand": "Shell",
+  "street": "12 de Octubre",
+  "ll": [
+   -34.4400192,
+   -58.782872
+  ],
+  "angle": 1.7711,
+  "w": 26.2,
+  "d": 18.2,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 4136685631,
+  "brand": "Bandera Blanca",
+  "street": "12 de Octubre",
+  "ll": [
+   -34.4402964,
+   -58.7818285
+  ],
+  "angle": -2.9115,
+  "w": 31.1,
+  "d": 10.8,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 4359519948,
+  "brand": "Bandera Blanca",
+  "street": "Colectora Oeste Panamericana",
+  "ll": [
+   -34.4481232,
+   -58.7006557
+  ],
+  "angle": 0.9864,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 4687359753,
+  "brand": "Puma",
+  "street": "Avenida de los Constituyentes",
+  "ll": [
+   -34.4543782,
+   -58.7325745
+  ],
+  "angle": -0.5594,
+  "w": 39.9,
+  "d": 21.4,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 5192213816,
+  "brand": "Petrobras",
+  "street": "Avenida Belgrano",
+  "ll": [
+   -34.4174556,
+   -58.7245434
+  ],
+  "angle": 2.5554,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 8907949975,
+  "brand": "YPF",
+  "street": "12 de Octubre",
+  "ll": [
+   -34.4489254,
+   -58.896459
+  ],
+  "angle": -1.8367,
+  "w": 39.6,
+  "d": 11.7,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 215294049,
+  "brand": "Shell",
+  "street": "Colectora Este",
+  "ll": [
+   -34.3310068,
+   -58.8318265
+  ],
+  "angle": -2.6411,
+  "w": 76.1,
+  "d": 35.2,
+  "source": "roof"
+ },
+ {
+  "yard": [
+   [
+    41.68,
+    36.73
+   ],
+   [
+    41.98,
+    -20.89
+   ],
+   [
+    -21.63,
+    -19.8
+   ],
+   [
+    -20.4,
+    35.57
+   ]
+  ],
+  "id": 300173653,
+  "brand": "YPF",
+  "street": "Santiago del Estero",
+  "ll": [
+   -34.4090679,
+   -58.7304667
+  ],
+  "angle": 2.5731,
+  "w": 53.3,
+  "d": 16.3,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 464797777,
+  "brand": "YPF",
+  "street": "Autopista Pedro Eugenio Aramburu",
+  "ll": [
+   -34.4399045,
+   -58.7063979
+  ],
+  "angle": -0.6209,
+  "w": 33.2,
+  "d": 29.3,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 464797779,
+  "brand": "YPF",
+  "street": "Autopista Pedro Eugenio Aramburu",
+  "ll": [
+   -34.4396995,
+   -58.7056511
+  ],
+  "angle": 2.503,
+  "w": 31.2,
+  "d": 28.1,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 470781281,
+  "brand": "YPF",
+  "street": "Acceso Norte Ramal Pilar",
+  "ll": [
+   -34.4565131,
+   -58.724121
+  ],
+  "angle": 0.3738,
+  "w": 29.3,
+  "d": 28.9,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 470817384,
+  "brand": "Shell",
+  "street": "Colectora Este Panamericana",
+  "ll": [
+   -34.4478796,
+   -58.6985417
+  ],
+  "angle": -1.9925,
+  "w": 41.8,
+  "d": 23.6,
+  "source": "roof"
+ },
+ {
+  "yard": [
+   [
+    72.27,
+    -9.45
+   ],
+   [
+    71.98,
+    31.74
+   ],
+   [
+    -71.29,
+    6.89
+   ],
+   [
+    -67.41,
+    -14.12
+   ]
+  ],
+  "id": 484830000,
+  "brand": "Shell",
+  "street": "El Jacarandá",
+  "ll": [
+   -34.2814325,
+   -58.8944046
+  ],
+  "angle": -2.0651,
+  "w": 30.3,
+  "d": 8.5,
+  "source": "estimated"
+ },
+ {
+  "yard": [],
+  "id": 490134475,
+  "brand": "Agira",
+  "street": "Avenida Constitución",
+  "ll": [
+   -34.4372836,
+   -58.7813236
+  ],
+  "angle": 1.806,
+  "w": 30.9,
+  "d": 10.0,
+  "source": "estimated"
+ },
+ {
+  "yard": [
+   [
+    -7.72,
+    -19.85
+   ],
+   [
+    19.6,
+    -20.55
+   ],
+   [
+    21.26,
+    16.59
+   ],
+   [
+    -25.7,
+    16.71
+   ],
+   [
+    -27.42,
+    8.46
+   ]
+  ],
+  "id": 490155859,
+  "brand": "Shell",
+  "street": "Manuel Luis de Oliden",
+  "ll": [
+   -34.4389114,
+   -58.7996435
+  ],
+  "angle": 0.9864,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [
+   [
+    -19.86,
+    -5.89
+   ],
+   [
+    20.9,
+    -32.25
+   ],
+   [
+    26.77,
+    -35.65
+   ],
+   [
+    28.76,
+    -34.8
+   ],
+   [
+    30.0,
+    -29.5
+   ],
+   [
+    25.33,
+    23.41
+   ],
+   [
+    -17.97,
+    20.61
+   ]
+  ],
+  "id": 491355316,
+  "brand": "Shell",
+  "street": "Colectora Acceso Norte Ramal Pilar",
+  "ll": [
+   -34.4540457,
+   -58.7333129
+  ],
+  "angle": 0.9368,
+  "w": 16.1,
+  "d": 6.2,
+  "source": "roof"
+ },
+ {
+  "yard": [
+   [
+    -0.61,
+    33.79
+   ],
+   [
+    -29.08,
+    -5.52
+   ],
+   [
+    -32.79,
+    -11.2
+   ],
+   [
+    -32.04,
+    -13.23
+   ],
+   [
+    -26.81,
+    -14.75
+   ],
+   [
+    26.27,
+    -12.88
+   ],
+   [
+    25.76,
+    30.51
+   ]
+  ],
+  "id": 491355316,
+  "brand": "Shell",
+  "street": "Colectora Acceso Norte Ramal Pilar",
+  "ll": [
+   -34.4541273,
+   -58.733193
+  ],
+  "angle": 2.5604,
+  "w": 38.7,
+  "d": 12.1,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 496942505,
+  "brand": "Petrobras",
+  "street": "Colectora Este",
+  "ll": [
+   -34.3805383,
+   -58.7500257
+  ],
+  "angle": -0.5767,
+  "w": 41.8,
+  "d": 21.1,
+  "source": "roof"
+ },
+ {
+  "yard": [
+   [
+    -23.33,
+    -31.98
+   ],
+   [
+    29.39,
+    -15.17
+   ],
+   [
+    24.33,
+    51.14
+   ],
+   [
+    -24.32,
+    48.97
+   ]
+  ],
+  "id": 519649719,
+  "brand": "Shell",
+  "street": "General José Tomás Guido",
+  "ll": [
+   -34.4547369,
+   -58.8922151
+  ],
+  "angle": -0.5622,
+  "w": 42.9,
+  "d": 22.1,
+  "source": "roof"
+ },
+ {
+  "yard": [
+   [
+    -40.43,
+    -3.75
+   ],
+   [
+    21.93,
+    -39.26
+   ],
+   [
+    22.43,
+    24.55
+   ],
+   [
+    -19.06,
+    26.63
+   ],
+   [
+    -25.4,
+    23.99
+   ],
+   [
+    -27.55,
+    21.47
+   ]
+  ],
+  "id": 616477422,
+  "brand": "Axion",
+  "street": "José Verdi",
+  "ll": [
+   -34.4415302,
+   -58.8570338
+  ],
+  "angle": -0.027,
+  "w": 39.4,
+  "d": 27.1,
+  "source": "estimated"
+ },
+ {
+  "yard": [
+   [
+    -15.93,
+    -8.64
+   ],
+   [
+    11.59,
+    -8.95
+   ],
+   [
+    11.59,
+    15.56
+   ],
+   [
+    -16.82,
+    -1.01
+   ]
+  ],
+  "id": 626246631,
+  "brand": "Sol",
+  "street": "Cayetano Bourdet",
+  "ll": [
+   -34.4232031,
+   -58.7348559
+  ],
+  "angle": 0.4794,
+  "w": 28.4,
+  "d": 24.5,
+  "source": "estimated"
+ },
+ {
+  "yard": [
+   [
+    -13.07,
+    10.76
+   ],
+   [
+    13.08,
+    10.77
+   ],
+   [
+    13.07,
+    -10.77
+   ],
+   [
+    -13.08,
+    -10.77
+   ]
+  ],
+  "id": 712144668,
+  "brand": "Bandera Blanca",
+  "street": "Avenida Doctor Honorio Pueyrredón",
+  "ll": [
+   -34.4214959,
+   -58.8711068
+  ],
+  "angle": -0.4102,
+  "w": 26.2,
+  "d": 21.5,
+  "source": "estimated"
+ },
+ {
+  "yard": [
+   [
+    29.26,
+    12.48
+   ],
+   [
+    29.29,
+    -1.63
+   ],
+   [
+    28.56,
+    -49.08
+   ],
+   [
+    -26.81,
+    -49.57
+   ],
+   [
+    -27.89,
+    7.39
+   ],
+   [
+    -20.64,
+    12.97
+   ]
+  ],
+  "id": 755963315,
+  "brand": "Axion",
+  "street": "Avenida El Callao",
+  "ll": [
+   -34.4638824,
+   -58.7444496
+  ],
+  "angle": 2.5665,
+  "w": 49.6,
+  "d": 10.3,
+  "source": "roof"
+ },
+ {
+  "yard": [],
+  "id": 782238955,
+  "brand": "Shell",
+  "street": "Boulevard Deán Funes",
+  "ll": [
+   -34.3913882,
+   -58.7152163
+  ],
+  "angle": -0.3224,
+  "w": 51.9,
+  "d": 29.5,
+  "source": "estimated"
+ },
+ {
+  "yard": [
+   [
+    26.05,
+    -41.65
+   ],
+   [
+    10.59,
+    -41.2
+   ],
+   [
+    1.34,
+    -63.0
+   ],
+   [
+    -35.11,
+    40.64
+   ],
+   [
+    -3.59,
+    55.73
+   ],
+   [
+    25.63,
+    54.39
+   ]
+  ],
+  "id": 1169188226,
+  "brand": "YPF",
+  "street": "Sarmiento",
+  "ll": [
+   -34.4225315,
+   -58.8739664
+  ],
+  "angle": -2.412,
+  "w": 22.3,
+  "d": 21.3,
+  "source": "roof"
+ },
+ {
+  "yard": [
+   [
+    38.12,
+    -78.22
+   ],
+   [
+    22.65,
+    -77.94
+   ],
+   [
+    13.65,
+    -99.83
+   ],
+   [
+    -23.93,
+    3.4
+   ],
+   [
+    7.42,
+    18.83
+   ],
+   [
+    36.66,
+    17.81
+   ]
+  ],
+  "id": 1169188226,
+  "brand": "YPF",
+  "street": "Sarmiento",
+  "ll": [
+   -34.422351,
+   -58.8736072
+  ],
+  "angle": -2.4228,
+  "w": 25.1,
+  "d": 11.7,
+  "source": "roof"
+ },
+ {
+  "yard": [
+   [
+    -44.57,
+    20.72
+   ],
+   [
+    -45.09,
+    -19.61
+   ],
+   [
+    44.57,
+    -20.72
+   ],
+   [
+    45.09,
+    19.61
+   ]
+  ],
+  "id": 1246911225,
+  "brand": "Shell",
+  "street": "",
+  "ll": [
+   -34.3218756,
+   -58.7465412
+  ],
+  "angle": 1.0192,
+  "w": 19,
+  "d": 13,
+  "source": "estimated"
+ },
+ {
+  "yard": [
+   [
+    33.83,
+    46.91
+   ],
+   [
+    13.29,
+    -22.39
+   ],
+   [
+    11.0,
+    -27.54
+   ],
+   [
+    7.65,
+    -31.45
+   ],
+   [
+    4.5,
+    -33.39
+   ],
+   [
+    0.26,
+    -35.37
+   ],
+   [
+    -1.82,
+    -36.15
+   ],
+   [
+    -17.69,
+    -20.36
+   ],
+   [
+    -25.64,
+    -9.77
+   ],
+   [
+    -28.79,
+    -2.25
+   ],
+   [
+    -31.22,
+    9.42
+   ],
+   [
+    -31.8,
+    22.3
+   ],
+   [
+    -31.12,
+    32.15
+   ],
+   [
+    -29.35,
+    39.34
+   ],
+   [
+    -24.58,
+    45.52
+   ],
+   [
+    -21.5,
+    47.27
+   ]
+  ],
+  "id": 1246920166,
+  "brand": "Shell",
+  "street": "Avenida de Los Lagos",
+  "ll": [
+   -34.3699363,
+   -58.7600077
+  ],
+  "angle": -0.9133,
+  "w": 29.1,
+  "d": 8.7,
+  "source": "roof"
+ },
+ {
+  "yard": [
+   [
+    -34.38,
+    -25.21
+   ],
+   [
+    -35.64,
+    -21.5
+   ],
+   [
+    -8.38,
+    8.99
+   ],
+   [
+    24.71,
+    8.82
+   ],
+   [
+    23.87,
+    -25.09
+   ]
+  ],
+  "id": 1387661213,
+  "brand": "Axion",
+  "street": "Viamonte",
+  "ll": [
+   -34.4557496,
+   -58.816342
+  ],
+  "angle": -0.5514,
+  "w": 16.8,
+  "d": 7.7,
+  "source": "estimated"
+ },
+ {
+  "yard": [
+   [
+    5.48,
+    36.95
+   ],
+   [
+    25.97,
+    18.23
+   ],
+   [
+    25.08,
+    -10.99
+   ],
+   [
+    -46.75,
+    -11.56
+   ]
+  ],
+  "id": 1387661254,
+  "brand": "YPF",
+  "street": "Presidente Derqui",
+  "ll": [
+   -34.4543566,
+   -58.8393969
+  ],
+  "angle": 0.2255,
+  "w": 31.4,
+  "d": 10.0,
+  "source": "roof"
+ },
+ {
+  "yard": [
+   [
+    16.77,
+    9.6
+   ],
+   [
+    14.7,
+    14.34
+   ],
+   [
+    -34.89,
+    13.74
+   ],
+   [
+    -34.12,
+    -53.45
+   ],
+   [
+    18.28,
+    -40.88
+   ]
+  ],
+  "id": 1464220352,
+  "brand": "Shell",
+  "street": "Colectora Oeste",
+  "ll": [
+   -34.3521309,
+   -58.8040411
+  ],
+  "angle": -0.8549,
+  "w": 34.1,
+  "d": 19.4,
+  "source": "roof"
+ },
+ {
+  "yard": [
+   [
+    64.82,
+    -25.4
+   ],
+   [
+    54.28,
+    -37.44
+   ],
+   [
+    22.52,
+    -48.26
+   ],
+   [
+    -12.22,
+    -48.41
+   ],
+   [
+    -37.6,
+    -36.58
+   ],
+   [
+    -26.89,
+    48.22
+   ],
+   [
+    2.46,
+    47.93
+   ]
+  ],
+  "id": 1543904313,
+  "brand": "YPF",
+  "street": "Avenida Henry Ford",
+  "ll": [
+   -34.4459861,
+   -58.6769301
+  ],
+  "angle": -1.2801,
+  "w": 43.7,
+  "d": 25.8,
+  "source": "roof"
+ }
+]
