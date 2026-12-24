@@ -10,8 +10,8 @@
 //   adel      adelantamientos entre ellos por la mano contraria; prohib: los que empezaron donde la línea no deja
 import { pathToFileURL } from "node:url";
 const de = (f) => (process.env.MUNDO ? pathToFileURL(process.env.MUNDO + "/" + f).href : new URL("../" + f, import.meta.url).href);
-const { City } = await import(de("city.js")), { nearestEdge } = await import(de("patrulla.js")), { cargar } = await import("./transito-real.mjs");
-import { noPasar, ladoMixto } from "../rutas-detalle-plan.js";
+const { City } = await import(de("src/transito/city.js")), { nearestEdge } = await import(de("src/policia/patrulla.js")), { cargar } = await import("./transito-real.mjs");
+import { noPasar, ladoMixto } from "../src/rutas/rutas-detalle-plan.js";
 const lista = process.argv.slice(2), S = +process.env.SEMILLAS || 3, T = +process.env.SEGUNDOS || 150, HORA = +(process.env.HORA || 14.5), AUTOS = +process.env.AUTOS || 42;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** La calzada de punta a punta desde el nudo en que arranca: puntos cada 4 m con su ancho, mano y si se puede pasar. */

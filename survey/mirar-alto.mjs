@@ -13,7 +13,7 @@ for (const l of L) {
   // Hasta que ande el cuadro normal y el cartel de carga haya bajado (con la PC cargada tarda).
   await p.waitForFunction(() => globalThis.__noche?.fase !== undefined && !/Barrios, árboles/.test([...document.querySelectorAll("body *")].filter((e) => !e.children.length && e.checkVisibility?.({ opacityProperty: true })).map((e) => e.textContent).join()), undefined, { timeout: 30000, polling: 500 }).catch(() => console.log(n, "seguía cargando"));
   // Calor al máximo: el espejismo, sin depender del clima que toque.
-  await p.evaluate(async () => { const q = (await import("/clima-vista.js")).climaUniforms.pisoClima.value; globalThis.__forzado = "antes " + q.x.toFixed(2); q.set = function () { this.x = 1; this.y = 0; return this; }; q.set(); });
+  await p.evaluate(async () => { const q = (await import("/src/cielo/clima-vista.js")).climaUniforms.pisoClima.value; globalThis.__forzado = "antes " + q.x.toFixed(2); q.set = function () { this.x = 1; this.y = 0; return this; }; q.set(); });
   console.log(n, "uniformes forzados", await p.evaluate(() => __forzado));
   await p.waitForTimeout(cal === "ultra" ? 9000 : 6000);
   console.log(n, await p.evaluate(() => { const q = globalThis.__noche, v = q?.u.luna.value; return q?.fase !== undefined && `luna rumbo ${((Math.atan2(v.x, -v.z) * 180) / Math.PI + 360) % 360 | 0} alto ${(Math.asin(v.y) * 180) / Math.PI | 0} fase ${q.fase.toFixed(2)} luz ${q.luz.toFixed(2)} ciudad ${q.u.ciudad.value.toFixed(2)}`; }));

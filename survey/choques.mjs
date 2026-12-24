@@ -8,9 +8,9 @@ import * as T from "three";
 import { auto } from "./autos-nodo.mjs";
 const base = process.env.BASE ? pathToFileURL(path.resolve(process.env.BASE) + "/").href : new URL("../", import.meta.url).href,
   de = (f) => import(base + f);
-const [{ vehicle, specFor }, { drive, place, attitude, body, pose }, { resolve, pair, contact, hueco, blando = (p, b) => b }, { City }, dano] = await Promise.all(["physics.js", "rigid.js", "collide.js", "city.js", "damage.js"].map(de));
+const [{ vehicle, specFor }, { drive, place, attitude, body, pose }, { resolve, pair, contact, hueco, blando = (p, b) => b }, { City }, dano] = await Promise.all(["src/fisica/physics.js", "src/fisica/rigid.js", "src/fisica/collide.js", "src/transito/city.js", "src/choques/damage.js"].map(de));
 const { damage } = dano,
-  nueva = dano.chapaDe && { ...dano, ...(await de("chapa.js")) };
+  nueva = dano.chapaDe && { ...dano, ...(await de("src/choques/chapa.js")) };
 const [nombre = "gol", filtro = ""] = process.argv.slice(2),
   C = specFor(nombre),
   modelo = await auto(nombre),

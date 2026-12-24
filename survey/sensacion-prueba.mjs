@@ -1,5 +1,5 @@
 // Barrido de `contra` de fábrica sobre las maniobras que terminan en trompo.
-import { specFor } from "../physics.js";
+import { specFor } from "../src/fisica/physics.js";
 import { medir, AUTOS } from "./sensacion.mjs";
 for (const c of process.argv[2].split(",").map(Number)) {
   for (const n of AUTOS) specFor(n).contra = c;

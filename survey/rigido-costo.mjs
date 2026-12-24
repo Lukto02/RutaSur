@@ -1,6 +1,6 @@
 // Costo de un paso de rigid.js (sin el piso del mundo).
-import { vehicle, specFor } from "../physics.js";
-import { drive, place } from "../rigid.js";
+import { vehicle, specFor } from "../src/fisica/physics.js";
+import { drive, place } from "../src/fisica/rigid.js";
 const p = vehicle(0, 0, 0, false, specFor("gol"));
 place(p, () => 0);
 const t0 = performance.now();

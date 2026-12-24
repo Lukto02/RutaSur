@@ -1,5 +1,5 @@
 // Pares de calzadas que se pisan a distinta altura en una red volcada: node survey/red-pegadas.mjs red.json [recalcular]
-import { readFileSync } from "node:fs"; import { gradeRoads, rise } from "../rasante.js";
+import { readFileSync } from "node:fs"; import { gradeRoads, rise } from "../src/calles/rasante.js";
 const d = JSON.parse(readFileSync(process.argv[2])), R = d.r.map((o) => Object.assign([...o.p], o.k));
 if (process.argv[3]) { for (const r of R) for (const k of ["corr", "kA", "kB", "dA", "dB", "gA", "gB", "lisa"]) delete r[k]; gradeRoads(R); }
 const S = [];

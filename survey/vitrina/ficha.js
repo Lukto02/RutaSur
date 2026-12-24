@@ -4,11 +4,11 @@
 import * as T from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { NIGHT, MODELS, fullGeometry, impostorGeometry, impostorMaterial, brakeGeometry, loadModels, loadedLod, loaded, modelMaterial } from "../../models.js";
-import { AMBIENT, daylight } from "../../daylight.js";
-import { Post, makeSun } from "../../post.js";
-import { shared, vehicleGeometry, vehicleMaterial } from "../../vehicles.js";
-import { makeCar } from "../../car.js";
+import { NIGHT, MODELS, fullGeometry, impostorGeometry, impostorMaterial, brakeGeometry, loadModels, loadedLod, loaded, modelMaterial } from "../../src/vehiculos/models.js";
+import { AMBIENT, daylight } from "../../src/cielo/daylight.js";
+import { Post, makeSun } from "../../src/graficos/post.js";
+import { shared, vehicleGeometry, vehicleMaterial } from "../../src/vehiculos/vehicles.js";
+import { makeCar } from "../../src/vehiculos/car.js";
 
 const q = new URLSearchParams(location.search);
 const names = (q.get("m") || Object.keys(MODELS).join(",")).split(","),

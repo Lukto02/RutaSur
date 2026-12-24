@@ -16,7 +16,7 @@ if (sal === "resumen") {
 await import("./turno-gpu.mjs"); const { chromium } = await import("playwright");
 const b = await chromium.launch({ args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] }), todo = [];
 const medir = async () => {
-  const { deckAt } = await import("/bridges.js"), W = __world, c = __coche.position, R = 380, CEL = 2, D = [], K = (a, b) => a * 100003 + b;
+  const { deckAt } = await import("/src/calles/bridges.js"), W = __world, c = __coche.position, R = 380, CEL = 2, D = [], K = (a, b) => a * 100003 + b;
   let hechos = 0;
   const pav = new Map(), suelo = new Map();
   const pintar = (o, G, alto) => {

@@ -1,6 +1,6 @@
 // Los livianos de models.js en dos filas (costado y tres cuartos de atrás), con su material y el sol del juego.
 import * as T from "three";
-import { loadModels, fullGeometry, modelMaterial } from "../../models.js";
+import { loadModels, fullGeometry, modelMaterial } from "../../src/vehiculos/models.js";
 const names = new URLSearchParams(location.search).get("m").split(",");
 const r = new T.WebGLRenderer({ antialias: true });
 r.setSize(innerWidth, innerHeight);

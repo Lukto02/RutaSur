@@ -2,7 +2,7 @@
 //   node survey/manejo.mjs
 // 0-100 km/h, frenada de 100 a 0 (metros), aceleración lateral máxima sin derrapar a 30, 50 y
 // 80 km/h con el volante a fondo, y el radio de giro a paso de hombre.
-import { step, vehicle } from "../physics.js";
+import { step, vehicle } from "../src/fisica/physics.js";
 
 const H = 1 / 120;
 const speed = (p) => Math.hypot(p.vx, p.vz);

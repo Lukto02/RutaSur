@@ -1,6 +1,6 @@
 // ¿Se puede pasar? Un conductor de prueba quiere ir a `quiere` km/h por la autopista del campo: elige carril, frena si no hay lugar.
 // Dice a cuánto pudo ir y cuánto tiempo quedó encerrado (los dos carriles tapados a menos de 25 m).   node survey/filtrar-pasa.mjs
-import { City } from "../city.js";
+import { City } from "../src/transito/city.js";
 const S = 1000, seg = (x, z, u, v) => { const r = [x, z, u, v, 7.5, "motorway", Math.min(x, u), Math.max(x, u), Math.min(z, v), Math.max(z, v)]; r.oneway = 1; return r; };
 const w = { tiles: new Map(), obstacles: () => [], height: () => 0, bump: () => null, clock: 0, size: S };
 for (let k = -26; k <= 2; k++) w.tiles.set("0," + k, { roads: Array.from({ length: 10 }, (_, a) => seg(8, k * S + a * 100 + 100, 8, k * S + a * 100)), signals: [], mx: 0, mz: k * S, X: -500, Z: k * S });

@@ -13,7 +13,7 @@ await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${l
 await p.waitForFunction(() => document.querySelector("#coords").textContent && !document.body.classList.contains("flying"), undefined, { timeout: 60000 });
 await p.waitForTimeout(4000);
 const posts = await p.evaluate(async (n) => {
-  const { pieces } = await import("/knock.js");
+  const { pieces } = await import("/src/choques/knock.js");
   const out = [];
   for (const t of __world.tiles.values())
     for (const cell of t.posts?.values() || [])

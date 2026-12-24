@@ -61,7 +61,7 @@ for (const n of cuales.split(",")) {
     C.lookAt(u, W.height(u, v) + (V.ay ?? 0), v);
     C.fov = V.fov; C.far = 6000; C.updateProjectionMatrix(); C.updateMatrixWorld(true);
     // Las luces de la calle siguen a la cámara en el bucle del juego (nearLamps de main.js), que acá está quieto.
-    const { nightUniforms: N } = await import("/daylight.js"), P = N.lampPos.value, L = [];
+    const { nightUniforms: N } = await import("/src/cielo/daylight.js"), P = N.lampPos.value, L = [];
     for (const t of W.tiles.values()) for (let i = 0; i < (t.lamps?.length || 0); i += 3) { const [a, y, c] = [t.lamps[i], t.lamps[i + 1], t.lamps[i + 2]]; L.push([Math.hypot(a - x, c - z), a, y, c]); }
     L.sort((a, b) => a[0] - b[0]);
     P.forEach((q, i) => L[i]?.[0] < 160 ? (q.set(L[i][1], L[i][2] - 0.4, L[i][3], 1 - L[i][0] / 160), (q.alto = L[i][2] - 0.4 - W.height(L[i][1], L[i][3]))) : q.set(0, -1e5, 0, 0));

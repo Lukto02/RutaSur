@@ -147,7 +147,7 @@ if (do_("persecucion")) {
   await back();
   await p.waitForTimeout(300);
   const datos = await p.evaluate(async () => {
-    const { route, smooth, clear, nearestEdge } = await import("/police.js");
+    const { route, smooth, clear, nearestEdge } = await import("/src/policia/police.js");
     const g = __traffic.graph, C = __car;
     __police.on = true;
     // Destino: la calle más lejana dentro de 700 m a la que se llega.

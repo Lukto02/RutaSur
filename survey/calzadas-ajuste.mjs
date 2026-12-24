@@ -3,8 +3,8 @@
 // tesela sola y con los de todas las teselas del mismo vuelo, dejando afuera un tramo por vez.
 // Uso: node survey/calzadas-ajuste.mjs [survey/cache/calzadas.json]
 import fs from "node:fs";
-import { classifySurface, calibrateSurfaces, SURFACE } from "../ortho-analysis.js";
-import { orthoLayers } from "../ortho.js";
+import { classifySurface, calibrateSurfaces, SURFACE } from "../src/mapa/ortho-analysis.js";
+import { orthoLayers } from "../src/mapa/ortho.js";
 
 const data = JSON.parse(fs.readFileSync(process.argv[2] || "survey/cache/calzadas.json", "utf8"));
 const empty = () => ({ tp: 0, fp: 0, fn: 0, tn: 0 });

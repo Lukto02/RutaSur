@@ -10,7 +10,7 @@ for (const l of L) {
   await p.waitForFunction(() => globalThis.__noche?.fase !== undefined, undefined, { timeout: 40000 }).catch(() => {});
   await p.addStyleTag({ content: "body>*:not(canvas):not(:has(canvas)){visibility:hidden!important}" });
   console.log(n, await p.evaluate(async ([lat, lon, alto]) => {
-    const { deckAt } = await import("/bridges.js"), { closest } = await import("/physics.js"), c = __coche.position, [a0, o0] = __world.ll(c.x, c.z);
+    const { deckAt } = await import("/src/calles/bridges.js"), { closest } = await import("/src/fisica/physics.js"), c = __coche.position, [a0, o0] = __world.ll(c.x, c.z);
     const x = c.x + (lon - o0) * 111320 * Math.cos(lat * Math.PI / 180), z = c.z - (lat - a0) * 111320; let S, best = 1e9;
     for (const t of __world.tiles.values()) for (const r of t.roads || []) if (["motorway", "trunk"].includes(r[5]) && r.partner && !r.ramp) { const q = closest(x, z, r).d; if (q < best) (best = q), (S = r); }
     if (!S) return "sin autopista";

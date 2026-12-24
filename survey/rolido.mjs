@@ -8,8 +8,8 @@
 //    varios períodos: muestra si hay resonancia con el rolido.
 // Imprime rolido máximo, g de costado máximo y la relación (°/g). Uso:
 //   node survey/rolido.mjs [modelo=gol] [km/h=60] [volante 0-1 = 0.8]
-import { vehicle, specFor } from "../physics.js";
-import { drive, place, attitude } from "../rigid.js";
+import { vehicle, specFor } from "../src/fisica/physics.js";
+import { drive, place, attitude } from "../src/fisica/rigid.js";
 
 const H = 1 / 120,
   deg = (x) => (x * 180) / Math.PI;

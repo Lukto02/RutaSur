@@ -30,7 +30,7 @@ for (const name of names) {
   const b64 = readFileSync(name.includes("/") ? name : `survey/cache/comparar/${name}.jpg`).toString("base64");
   const result = await page.evaluate(
     async ({ b64, CLASSES }) => {
-      const { segment } = await import("/segments-client.js");
+      const { segment } = await import("/src/fotos/segments-client.js");
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const both = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
       const half = (both.height - 4) / 2;

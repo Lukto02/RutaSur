@@ -2,7 +2,7 @@
 // o a la izquierda en una de doble mano. Imprime cada 0,2 s posición, velocidad, rumbo y de qué
 // lado del eje anda.
 //   node survey/vuelta-sim.mjs [derecha|izquierda] [ancho de la calle nueva=9]
-import { City } from "../city.js";
+import { City } from "../src/transito/city.js";
 
 const [way = "derecha", width = 9] = process.argv.slice(2);
 function road(x, z, u, v, kind = "minor", w = 9, oneway = 0) {

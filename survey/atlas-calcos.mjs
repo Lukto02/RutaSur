@@ -7,7 +7,7 @@ p.on("pageerror", (e) => console.error(e.message));
 await p.route("**/vacia-calcos", (r) => r.fulfill({ contentType: "text/html", body: "<body style='margin:0;background:#9a8f80'></body>" }));
 await p.goto(`http://localhost:${puerto}/vacia-calcos`);
 await p.evaluate(async () => {
-  const m = await import("/grafitis.js");
+  const m = await import("/src/barrios/grafitis.js");
   document.body.append(m.materialCalcos().map.image);
 });
 await p.screenshot({ path: salida, type: "jpeg", quality: 85 });

@@ -75,7 +75,7 @@ const cebra = new T.ShaderMaterial({
 const sonda = new C.Sonda(R, scene);
 /** toma: { auto, color, vista, altura (mm), tope (0 a 1), giro, noche, freno, golpe, ultra, lat } */
 let liviano = null;
-const moto = async (n) => (await import("../../motos.js")).loadMotos().then((m) => m.get(n));
+const moto = async (n) => (await import("../../src/vehiculos/motos.js")).loadMotos().then((m) => m.get(n));
 globalThis.__foto = async (t, w, h) => {
   if (liviano) scene.remove(liviano), liviano.geometry.dispose(), (liviano = null);
   car.visible = !t.liviano;
@@ -93,7 +93,7 @@ globalThis.__foto = async (t, w, h) => {
   } else model = await choose(t.auto, t.color ?? 0x8e1c1e);
   // El tuneo del taller (estetica.js): { llanta: 2, vinilo: 1... }; sin nada, de fábrica.
   if (!t.liviano && car.userData.viste) {
-    const { FABRICA, JUEGOS } = await import("../../estetica.js");
+    const { FABRICA, JUEGOS } = await import("../../src/taller/estetica.js");
     car.userData.viste({ ...(JUEGOS[t.juego] || FABRICA), color: t.color ?? 0x8e1c1e, patente: "", ...t.estetica });
   }
   repair(car);

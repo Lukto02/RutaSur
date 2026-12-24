@@ -1,9 +1,9 @@
 // Un lugar hecho a mano, solo, sobre un piso liso: seis vistas (frente, tres cuartos, atrás, de arriba, de lejos y de noche).
 // Al lado va una persona de 1,75 m y un auto de 4,4 × 1,5 m (cajas naranjas) para la escala. En celeste, la huella; en rojo, los choques.
 import * as T from "three";
-import { HITOS, Hito } from "../hitos.js";
-import { nuevoKit } from "../hitos-kit.js";
-import { NIGHT } from "../models.js";
+import { HITOS, Hito } from "../src/hitos/hitos.js";
+import { nuevoKit } from "../src/hitos/hitos-kit.js";
+import { NIGHT } from "../src/vehiculos/models.js";
 const q = new URLSearchParams(location.search),
   f = HITOS.find((f) => f.id === q.get("id")),
   W = 640,
@@ -13,7 +13,7 @@ r.setSize(W * 3, H * 2);
 r.shadowMap.enabled = true;
 r.toneMapping = T.ACESFilmicToneMapping;
 document.body.append(r.domElement);
-const M = (await import(`../hitos/${f.zona}-modelos.js`)).default,
+const M = (await import(`../src/hitos/${f.zona}-modelos.js`)).default,
   h = new Hito({ ...f, rumbo: 0 }, { x: 0, z: 0 }),
   k = nuevoKit(h);
 for (const _ of M[f.id](k));

@@ -112,8 +112,8 @@ try {
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("console", (m) => /warning|error/.test(m.type()) && problems.length < 15 && problems.push(m.text().slice(0, 200)));
   if (old)
-    await page.route(/localhost:\d+\/[\w-]+\.js(\?|$)/, (r) => {
-      const f = path.join(old, path.basename(new URL(r.request().url()).pathname));
+    await page.route(/localhost:\d+\/src\/[\w\/.-]+\.js(\?|$)/, (r) => {
+      const f = path.join(old, new URL(r.request().url()).pathname);
       return existsSync(f) ? r.fulfill({ contentType: "text/javascript", body: readFileSync(f, "utf8") }) : r.continue();
     });
   await page.addInitScript(probe);

@@ -6,15 +6,15 @@
 import { readFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import Pbf from "pbf";
-import { Graph } from "../city.js";
-import { WIDTHS, carriageway } from "../carriageway.js";
-import { girosDe, lector } from "../giros.js";
+import { Graph } from "../src/transito/city.js";
+import { WIDTHS, carriageway } from "../src/calles/carriageway.js";
+import { girosDe, lector } from "../src/calles/giros.js";
 // Los pasos bajo nivel, como el juego (RAIZ: otra copia del proyecto, para probar antes de volcar).
 const raiz = process.env.RAIZ ? `file:///${process.env.RAIZ}/` : new URL("../", import.meta.url).href, disco = process.env.RAIZ || ".";
-const { admitidos, partir, marcar } = await import(raiz + "bajonivel.js"), { osmDetails } = await import(raiz + "osm-details.js");
+const { admitidos, partir, marcar } = await import(raiz + "src/calles/bajonivel.js"), { osmDetails } = await import(raiz + "src/mapa/osm-details.js");
 const red = globalThis.fetch;
 globalThis.fetch = (u, o) => typeof u === "string" && u.startsWith("/osm/") ? Promise.resolve({ ok: true, json: async () => leer(`${disco}/public${u}`) }) : red(u, o);
-const { camino } = await import(process.env.CAMINO ? new URL(process.env.CAMINO, `file:///${process.cwd()}/`).href : "../camino.js");
+const { camino } = await import(process.env.CAMINO ? new URL(process.env.CAMINO, `file:///${process.cwd()}/`).href : "../src/transito/camino.js");
 const leer = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return null; } };
 lector.leer = (key) => leer(`public/osm-giros/${key}.json`);
 const osm = JSON.parse(readFileSync("survey/cache/osm-manos.json", "utf8")), N = 16384;

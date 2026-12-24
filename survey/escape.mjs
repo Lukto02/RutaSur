@@ -13,7 +13,7 @@ await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=-34.57992&lon=
 await p.waitForFunction(() => document.querySelector("#coords").textContent && !document.body.classList.contains("flying"), undefined, { timeout: 60000 });
 await p.waitForTimeout(3000);
 await p.evaluate(async (n) => {
-  const { PRESETS, setTune } = await import("/tune.js");
+  const { PRESETS, setTune } = await import("/src/taller/tune.js");
   setTune("gol", PRESETS[n]);
   // Cada llamarada congela una copia del lienzo en el mismo cuadro.
   window.__flames = [];

@@ -3,7 +3,7 @@
 // ?cam=frente|atras|lado
 import * as T from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { NIGHT, fullGeometry, loadModels, modelMaterial } from "../../models.js";
+import { NIGHT, fullGeometry, loadModels, modelMaterial } from "../../src/vehiculos/models.js";
 
 const q = new URLSearchParams(location.search);
 const renderer = new T.WebGLRenderer({ antialias: true });

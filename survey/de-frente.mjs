@@ -17,7 +17,7 @@ await intentos(page, `http://localhost:${port}/?lat=${lat}&lon=${lon}&rumbo=${ru
   await page.evaluate(() => (globalThis.__renderer.render = () => {}));
   // Lo sólido a menos de 9 m por delante del auto recién aparecido (estacionados, postes, árboles).
   const solid = await page.evaluate(async () => {
-    const { contact } = await import("/collide.js");
+    const { contact } = await import("/src/fisica/collide.js");
     const me = globalThis.__car,
       fx = Math.sin(me.h),
       fz = -Math.cos(me.h);

@@ -8,7 +8,7 @@ try {
   await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=baja&policia=0&trafico=0`, { waitUntil: "commit", timeout: 40000 });
   await p.waitForFunction(() => globalThis.__world && __world.tile(0, 0), undefined, { timeout: 70000 });
   console.log(await p.evaluate(async ([W, PASO]) => {
-    const { closest } = await import("/physics.js"), w = __world, t = w.tile(0, 0), out = [];
+    const { closest } = await import("/src/fisica/physics.js"), w = __world, t = w.tile(0, 0), out = [];
     let m = null;
     for (const r of t.roads) { const q = closest(0, 0, r); if (r[5] !== "service" && (!m || q.d < m.q.d)) m = { r, q }; }
     const r = m.r, L = Math.hypot(r[2] - r[0], r[3] - r[1]), dx = (r[2] - r[0]) / L, dz = (r[3] - r[1]) / L;

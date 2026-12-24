@@ -11,7 +11,7 @@ for (const l of L) {
   await p.waitForFunction(() => globalThis.__noche?.fase !== undefined, undefined, { timeout: 40000 }).catch(() => {});
   await p.addStyleTag({ content: "body>*:not(canvas):not(:has(canvas)),body *:not(canvas):not(:has(canvas)){visibility:hidden!important}" });
   const poner = (modo) => p.evaluate(async ([lat, lon, nombre, modo]) => {
-    const { deckAt } = await import("/bridges.js"), { closest } = await import("/physics.js"), c = __coche.position, [a0, o0] = __world.ll(c.x, c.z), k = __camera;
+    const { deckAt } = await import("/src/calles/bridges.js"), { closest } = await import("/src/fisica/physics.js"), c = __coche.position, [a0, o0] = __world.ll(c.x, c.z), k = __camera;
     const x = c.x + (lon - o0) * 111320 * Math.cos(lat * Math.PI / 180), z = c.z - (lat - a0) * 111320, S = [];
     for (const t of __world.tiles.values()) for (const r of t.roads || []) if (r[5] === "motorway" && !r.ramp && (!nombre || (r.name || "").includes(nombre))) S.push([closest(x, z, r).d, r]);
     S.sort((a, b) => a[0] - b[0]); if (!S.length) return "sin autopista";

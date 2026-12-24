@@ -28,7 +28,7 @@ const fotos = [],
   };
 if (process.env.MOVILES) {
   console.log(await p.evaluate(async () => {
-    const { MOVILES, FUERZAS } = await import("/moviles.js"), c = __car, s = Math.sin(c.h), k = -Math.cos(c.h), q = __police.city, r = [...q.graph.near(c.x, c.z, 60)][0], out = [];
+    const { MOVILES, FUERZAS } = await import("/src/policia/moviles.js"), c = __car, s = Math.sin(c.h), k = -Math.cos(c.h), q = __police.city, r = [...q.graph.near(c.x, c.z, 60)][0], out = [];
     for (const [i, m] of Object.keys(MOVILES).entries()) {
       const v = q.spawn({ e: r, dir: 1, lane: 0, t0: 0, t1: r.len }, 5, { x: c.x, z: c.z, fx: s, fz: k }, MOVILES[m].kind, { movil: m, quien: Object.keys(FUERZAS)[i] });
       const f = 11, l = (i - 1) * 3.4;

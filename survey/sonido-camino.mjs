@@ -14,7 +14,7 @@ try {
     if (sin) await p.addInitScript(() => Object.defineProperty(BaseAudioContext.prototype, "audioWorklet", { value: undefined }));
     await p.goto(base + "sonido/creditos.html");
     const r = await p.evaluate(async () => {
-      const m = await import("/sound.js"),
+      const m = await import("/src/sonido/sound.js"),
         o = new m.Sonido(document.body);
       // Para saber cuándo llegó lo grabado.
       let llego;

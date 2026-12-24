@@ -2,8 +2,8 @@
 // 0-60 (s), g doblando a 50, 60-0 (m), pendiente que sube arrancando parado (°), cruzado peor (°) doblando a fondo de acelerador a 40, ídem al
 // soltar en curva a 60, y si vuelca en un minuto de teclas al azar.
 import { auto, correr, deriva } from "./sensacion.mjs";
-import { SURFACES } from "../surface.js";
-import { drive } from "../rigid.js";
+import { SURFACES } from "../src/fisica/surface.js";
+import { drive } from "../src/fisica/rigid.js";
 const M = (process.argv[2] || "hilux,gol,corolla,p504").split(","), P = (process.argv[3] || "tosca,tierra,ripio,pasto,barro").split(","), flat = () => 0, vel = (p) => Math.hypot(p.vx, p.vz) * 3.6, deg = (x) => (x * 180) / Math.PI;
 console.log("piso    auto       0-60  g a 50  60-0 m  sube °  cruce gas  cruce suelta  vuelca");
 for (const n of P) for (const a of M) {

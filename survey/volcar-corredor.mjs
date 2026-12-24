@@ -14,7 +14,7 @@ for (const punto of process.argv.slice(2)) {
     await p.waitForFunction(() => globalThis.__world?.tile(0, 0) && document.querySelector("#coords").textContent, undefined, { timeout: 90000 });
     await p.waitForTimeout(6000);
     await p.evaluate(async () => {
-      const w = globalThis.__world, { deckAt } = await import("/rasante.js"), vistas = (globalThis.__v = new Map()), solidos = (globalThis.__s = new Map()), hechas = new Set();
+      const w = globalThis.__world, { deckAt } = await import("/src/calles/rasante.js"), vistas = (globalThis.__v = new Map()), solidos = (globalThis.__s = new Map()), hechas = new Set();
       globalThis.__junta = () => {
         for (const [key, t] of w.tiles) if (!vistas.has(key) && t.roads?.length) {
           const ids = new Map(t.roads.map((r, i) => [r, i])), simple = (r) => { const o = { p: r.slice(0, 10) }; for (const k in r) if (!/^\d+$/.test(k) && r[k] != null && (typeof r[k] !== "object" || k === "sinPaso" || k === "mixta") && typeof r[k] !== "function") o[k] = r[k]; return o; };
@@ -35,7 +35,7 @@ for (const punto of process.argv.slice(2)) {
       };
       // El punto a d metros por la misma calzada.
       globalThis.__sigue = async (d) => {
-        const { nearestEdge } = await import("/patrulla.js"), c = globalThis.__car, g = globalThis.__traffic.graph, q = nearestEdge(g, c.x, c.z, 60, c.lift || 0);
+        const { nearestEdge } = await import("/src/policia/patrulla.js"), c = globalThis.__car, g = globalThis.__traffic.graph, q = nearestEdge(g, c.x, c.z, 60, c.lift || 0);
         if (!q) return null;
         const va = Math.sin(c.h) * q.e.ux - Math.cos(c.h) * q.e.uz < 0 ? -1 : 1, yo = { e: q.e, dir: q.e.oneway || va, t: (q.e.oneway || va) > 0 ? q.t * q.e.len : (1 - q.t) * q.e.len };
         let e = yo.e, dir = yo.dir, t = yo.t, falta = d;

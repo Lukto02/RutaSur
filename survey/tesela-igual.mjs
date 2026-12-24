@@ -15,8 +15,8 @@ const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] })
 async function run(port, old) {
   const page = await browser.newPage({ viewport: { width: 160, height: 90 } });
   if (old)
-    await page.route(/localhost:\d+\/[\w-]+\.js(\?|$)/, (r) => {
-      const f = path.join(old, path.basename(new URL(r.request().url()).pathname));
+    await page.route(/localhost:\d+\/src\/[\w\/.-]+\.js(\?|$)/, (r) => {
+      const f = path.join(old, new URL(r.request().url()).pathname);
       return existsSync(f) ? r.fulfill({ contentType: "text/javascript", body: readFileSync(f, "utf8") }) : r.continue();
     });
   page.on("pageerror", (e) => console.error(port, "error:", e.message));

@@ -1,7 +1,7 @@
 // De qué son las casas de los barrios populares de Buenos Aires según los sorteos de villa.js, y los barrios más grandes para mirar.
 //   node survey/villas-material.mjs
 import fs from "node:fs";
-import { KINDS, finishes, lotFloors, casillaDe } from "../villa.js";
+import { KINDS, finishes, lotFloors, casillaDe } from "../src/barrios/villa.js";
 const B = new Map();
 for (const f of fs.readdirSync("public/villa")) {
   const m = f.match(/^(\d+)-(\d+)\.json$/); if (!m) continue;

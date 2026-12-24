@@ -10,7 +10,7 @@ const uno = async (q) => {
     await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__world && !__world.pending.size, undefined, { timeout: 75000 }).catch(() => {});
     await p.waitForTimeout(1500);
     const r = await p.evaluate(async () => {
-      const { deckAt } = await import("/bridges.js"), W = __world, grupos = new Map(), seen = new Set();
+      const { deckAt } = await import("/src/calles/bridges.js"), W = __world, grupos = new Map(), seen = new Set();
       for (const t of W.tiles.values()) for (const s of t.roads || []) {
         const L = Math.hypot(s[2] - s[0], s[3] - s[1]), k = s.slice(0, 4).map((v) => v.toFixed(1)).join(); if (L < 1 || seen.has(k)) continue; seen.add(k);
         const n = Math.max(1, Math.ceil(L / 3)); let prev = null, moja = false; const tr = [];

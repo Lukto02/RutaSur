@@ -2,7 +2,7 @@
 // las calles, asfalto sólo en avenidas y rutas). Datos de survey/calzadas-check.mjs.
 // Uso: node survey/hormigon-ajuste.mjs [survey/cache/calzadas-osm.json]
 import fs from "node:fs";
-import { classifySurface, pavedReference, SURFACE, SURFACE_RULE } from "../ortho-analysis.js";
+import { classifySurface, pavedReference, SURFACE, SURFACE_RULE } from "../src/mapa/ortho-analysis.js";
 
 const data = JSON.parse(fs.readFileSync(process.argv[2] || "survey/cache/calzadas-osm.json", "utf8"));
 const AVENUES = new Set(["trunk", "primary", "secondary", "tertiary"]);

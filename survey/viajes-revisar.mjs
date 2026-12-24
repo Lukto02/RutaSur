@@ -3,9 +3,9 @@
 // el GPS mande por el mismo lado y nunca de contramano, y que cada parada se anuncie una vez y en orden.
 //   node survey/viajes-revisar.mjs [id ...]
 import fs from "node:fs";
-import { Graph } from "../city.js";
-import { Gps } from "../gps.js";
-import { VIAJES, Viajes } from "../viajes.js";
+import { Graph } from "../src/transito/city.js";
+import { Gps } from "../src/viajes/gps.js";
+import { VIAJES, Viajes } from "../src/viajes/viajes.js";
 import { bajar, Mundo } from "./viajes-red.mjs";
 const DIR = process.env.SALIDA || new URL("../public/viajes", import.meta.url).pathname.replace(/^\/(\w:)/, "$1"),
   PASO = 15,

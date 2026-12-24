@@ -13,7 +13,7 @@ for (const q of cal) {
   const r = await p.evaluate(async () => {
     globalThis.requestAnimationFrame = () => 0;
     await new Promise((r) => setTimeout(r, 300));
-    const { climaUniforms: u } = await import("/clima-vista.js"),
+    const { climaUniforms: u } = await import("/src/cielo/clima-vista.js"),
       C = globalThis.__clima, R = __renderer, g = R.getContext(), px = new Uint8Array(4), L = __camera, P = globalThis.__car;
     R.shadowMap.autoUpdate = false;
     R.setRenderTarget(null);

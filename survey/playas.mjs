@@ -3,9 +3,9 @@
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import Pbf from "pbf";
-import { placeTolls, juntar } from "../peaje.js";
-import { carriageway, WIDTHS } from "../carriageway.js";
-import { applyLanes } from "../osm-details.js";
+import { placeTolls, juntar } from "../src/calles/peaje.js";
+import { carriageway, WIDTHS } from "../src/calles/carriageway.js";
+import { applyLanes } from "../src/mapa/osm-details.js";
 const N = 16384,
   dir = "survey/cache/peajes/teselas/";
 mkdirSync(dir, { recursive: true });

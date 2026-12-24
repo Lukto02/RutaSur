@@ -1,8 +1,8 @@
 // Acelerar derecho sin tocar el volante, arrancando en lugares distintos (los pozos y el serrucho cambian): cuánto se corre y cuánto
 // se cruza en 8 s.   node survey/derecho.mjs [arranques]
 import { auto, correr, deriva, AUTOS } from "./sensacion.mjs";
-import { SURFACES } from "../surface.js";
-import { place } from "../rigid.js";
+import { SURFACES } from "../src/fisica/surface.js";
+import { place } from "../src/fisica/rigid.js";
 const N = +(process.argv[2] || 12), deg = (x) => (x * 180) / Math.PI;
 console.log("auto     piso      corre med/peor m   rumbo peor °   cruzado peor °   km/h   sacudón g (rms)");
 for (const piso of ["asfalto", "tosca", "tierra", "ripio"]) for (const n of AUTOS) {

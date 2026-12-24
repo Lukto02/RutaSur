@@ -4,8 +4,8 @@
 // pendiente máxima en 10 m, quiebre (cambio de pendiente cada 10 m), metros "en el aire" a 100/50 km/h,
 // inclinación de costado de la calzada y puntos donde la malla del suelo queda por encima de la calzada.
 import { readFileSync } from "node:fs";
-import { conditionDem, demOptions, sampleDem } from "../dem.js";
-import { Relief } from "../relieve.js";
+import { conditionDem, demOptions, sampleDem } from "../src/terreno/dem.js";
+import { Relief } from "../src/terreno/relieve.js";
 
 const name = process.argv[2];
 const dir = new URL("../datos/cache/teselas/", import.meta.url);

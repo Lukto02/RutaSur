@@ -11,7 +11,7 @@
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { gameWait, intentos } from "./juego.mjs";
-import { encendido } from "../sound.js";
+import { encendido } from "../src/sonido/sound.js";
 
 const args = process.argv.slice(2),
   ip = args.indexOf("--puerto"),

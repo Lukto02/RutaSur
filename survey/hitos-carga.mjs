@@ -1,7 +1,7 @@
 // ¿Se arman en el juego los lugares hechos a mano? Abre cada uno, por software y en chico, y dice cuánto tardó.
 //   [PUERTO=5197] node survey/hitos-carga.mjs id id ...
 import { chromium } from "playwright";
-import { HITOS } from "../hitos.js";
+import { HITOS } from "../src/hitos/hitos.js";
 const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 await Promise.all(process.argv.slice(2).map(async (id) => {
   const h = HITOS.find((q) => q.id === id), [lat, lon] = h.lat != null ? [h.lat, h.lon] : h.en || h.ll, p = await b.newPage({ viewport: { width: 240, height: 136 } }), t0 = Date.now(), avisos = [];

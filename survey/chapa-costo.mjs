@@ -1,7 +1,7 @@
 // Cuánto cuesta cada parte de romper la chapa, en node: la propia (completa) y la de uno del tránsito.   node survey/chapa-costo.mjs [modelo=gol]
 import * as T from "three";
 import { auto } from "./autos-nodo.mjs";
-import { Chapa, medir, piezasDe, segun, suelda, tesela } from "../chapa.js";
+import { Chapa, medir, piezasDe, segun, suelda, tesela } from "../src/choques/chapa.js";
 const ms = (n, f, k = 1) => { const t = performance.now(); let r; for (let i = 0; i < k; i++) r = f(); console.log("  " + n.padEnd(34), ((performance.now() - t) / k).toFixed(2), "ms"); return r; };
 const m = await auto(process.argv[2] || "gol");
 for (const quien of ["propio", "copia"]) {

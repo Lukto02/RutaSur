@@ -7,7 +7,7 @@
 export function conductor(page) {
   const preparar = () => page.evaluate(async () => {
     if (globalThis.__carril) return;
-    const { ubicar, recta } = await import("/picadas.js");
+    const { ubicar, recta } = await import("/src/modos/picadas.js");
     let ult = null, n = null;
     globalThis.__carril = (L) => {
       const yo = ubicar(__police.city.graph, __car.x, __car.z, __car.h, __car.lift || 0) || ult;

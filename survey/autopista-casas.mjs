@@ -9,7 +9,7 @@ for (const l of process.argv.slice(2)) {
   await p.waitForFunction(() => globalThis.__world && globalThis.__coche && [...__world.tiles.values()].some((t) => t.stations && t.group), undefined, { timeout: 60000 }).catch(() => console.log(n, "sin calles"));
   await p.waitForTimeout(9000).catch(() => {});
   console.log(n, JSON.stringify(await p.evaluate(async () => {
-    const { deckAt } = await import("/bridges.js"), { closest } = await import("/world.js").then((m) => m.closest ? m : import("/roads.js")).catch(() => ({}));
+    const { deckAt } = await import("/src/calles/bridges.js"), { closest } = await import("/src/mapa/world.js").then((m) => m.closest ? m : import("/roads.js")).catch(() => ({}));
     const cerca = closest || ((x, z, r) => { const dx = r[2] - r[0], dz = r[3] - r[1], t = Math.max(0, Math.min(1, ((x - r[0]) * dx + (z - r[1]) * dz) / (dx * dx + dz * dz || 1))); return { d: Math.hypot(x - r[0] - t * dx, z - r[1] - t * dz), x: r[0] + t * dx, z: r[1] + t * dz }; });
     const out = { teselas: 0, casas: 0, asoman: 0, bajo: 0, ej: [], autopista: 0, conPareja: 0, enPuente: 0, sinNada: 0, sinEj: [] };
     for (const t of __world.tiles.values()) {

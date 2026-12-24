@@ -68,11 +68,11 @@ for (const [g, grupo] of grupos.join(" ").split(" + ").entries()) {
       const [m, color] = q.split(":");
       await p.evaluate(([m, c]) => __elegir(m, c), [m, color ? Number(color) : undefined]);
       await p.waitForTimeout(1200);
-      if (E.CABINA) console.log(m, await p.evaluate(async (m) => JSON.stringify((await import("/models.js")).loaded.get(m)?.cabina, (k, v) => (typeof v === "number" ? +v.toFixed(2) : v)), m));
+      if (E.CABINA) console.log(m, await p.evaluate(async (m) => JSON.stringify((await import("/src/vehiculos/models.js")).loaded.get(m)?.cabina, (k, v) => (typeof v === "number" ? +v.toFixed(2) : v)), m));
       // De trompa contra una esquina, a 45 km/h.
       if (con("GOLPE"))
         await p.evaluate(async () => {
-          const { damage } = await import("/damage.js"),
+          const { damage } = await import("/src/choques/damage.js"),
             a = new __T.Vector3(-0.5, 0, -1.9).applyMatrix4(__coche.matrixWorld),
             n = new __T.Vector3(0.25, 0, 1).transformDirection(__coche.matrixWorld);
           damage(__car, __coche, { v: 12.5, at: [a.x, a.z], n: [n.x, n.z] });

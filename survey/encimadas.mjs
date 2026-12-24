@@ -10,7 +10,7 @@ for (const q of process.argv.slice(2)) {
   const ok = await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__world?.tile(__car.x, __car.z)?.roads, undefined, { timeout: 150000 }).catch(() => 0);
   if (!ok) { console.log(n, "SIN MEDIR"); await p.close(); continue; }
   console.log(n, await p.evaluate(async () => {
-    const { deckAt } = await import("/rasante.js"), H = {}, peor = [], vistos = new Set();
+    const { deckAt } = await import("/src/calles/rasante.js"), H = {}, peor = [], vistos = new Set();
     for (const t of new Set([__world.tile(__car.x, __car.z)])) for (const r of t.roads) {
       const L = r.lengthM || Math.hypot(r[2] - r[0], r[3] - r[1]), dx = (r[2] - r[0]) / L, dz = (r[3] - r[1]) / L;
       for (let s = 1; s < L; s += 2) for (const e of [-1, 1]) {

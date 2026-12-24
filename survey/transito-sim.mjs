@@ -3,8 +3,8 @@
 // hay, la velocidad media, cuántos están parados, los toques entre ellos y los que andan del lado
 // equivocado (con detalle).
 //   node survey/transito-sim.mjs [segundos=60] [autos=30]
-import { City } from "../city.js";
-import { pair } from "../collide.js";
+import { City } from "../src/transito/city.js";
+import { pair } from "../src/fisica/collide.js";
 
 const [secs = 60, count = 30] = process.argv.slice(2).map(Number);
 function road(x, z, u, v, kind = "minor", w = 9, oneway = 0) {

@@ -9,12 +9,12 @@ import Pbf from "pbf";
 const nada = () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : /Gradient/.test(k) ? () => ({ addColorStop() {} }) : k === "getImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : k === "measureText" ? () => ({ width: 10 }) : () => {}), set: (t, k, v) => ((t[k] = v), true) });
 globalThis.document ??= { createElement: () => { const c = { width: 0, height: 0 }, x = nada(); x.canvas = c; c.getContext = () => x; return c; }, createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
 const base = pathToFileURL(path.resolve(process.env.BASE || ".") + "/"),
-  { houses } = await import(new URL("fondo.js", base)).catch(() => ({})),
-  gba = houses ? null : await import(new URL("gba.js", base)),
-  { closest } = await import(new URL("physics.js", base)),
-  sub = await import(new URL("suburb.js", base)),
-  lin = await import(process.env.LINEA ? pathToFileURL(path.resolve(process.env.LINEA)) : new URL("linea.js", base));
-const huellas = gba?.gbaFootprints || (await import(new URL("gba.js", base))).gbaFootprints;
+  { houses } = await import(new URL("src/mapa/fondo.js", base)).catch(() => ({})),
+  gba = houses ? null : await import(new URL("src/mapa/gba.js", base)),
+  { closest } = await import(new URL("src/fisica/physics.js", base)),
+  sub = await import(new URL("src/barrios/suburb.js", base)),
+  lin = await import(process.env.LINEA ? pathToFileURL(path.resolve(process.env.LINEA)) : new URL("src/barrios/linea.js", base));
+const huellas = gba?.gbaFootprints || (await import(new URL("src/mapa/gba.js", base))).gbaFootprints;
 const ANCHO = { motorway: 12, trunk: 14, primary: 13, secondary: 11, tertiary: 9, minor: 8, service: 4 },
   N = 16384;
 const plantilla = (await (await fetch("https://tiles.openfreemap.org/planet")).json()).tiles[0];

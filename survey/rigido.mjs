@@ -1,7 +1,7 @@
 // Mediciones del auto propio como cuerpo rígido (rigid.js) en cada modelo del garaje: reposo,
 // 0-100, 100-0, rolido a 0,7 g, pendiente, salto y vuelco. Uso: node survey/rigido.mjs [modelo]
-import { vehicle, specFor } from "../physics.js";
-import { drive, place, attitude } from "../rigid.js";
+import { vehicle, specFor } from "../src/fisica/physics.js";
+import { drive, place, attitude } from "../src/fisica/rigid.js";
 
 const H = 1 / 120,
   deg = (x) => ((x * 180) / Math.PI).toFixed(1);

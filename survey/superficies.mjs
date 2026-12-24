@@ -6,9 +6,9 @@
 //  - un charco de 6 m bajo las ruedas izquierdas a 60, 80 y 100 km/h: cuánto se desvía el rumbo sin
 //    tocar el volante.
 //   node survey/superficies.mjs [modelo=gol]
-import { vehicle, specFor } from "../physics.js";
-import { drive, place } from "../rigid.js";
-import { SURFACES } from "../surface.js";
+import { vehicle, specFor } from "../src/fisica/physics.js";
+import { drive, place } from "../src/fisica/rigid.js";
+import { SURFACES } from "../src/fisica/surface.js";
 
 const H = 1 / 120,
   deg = (x) => (x * 180) / Math.PI;

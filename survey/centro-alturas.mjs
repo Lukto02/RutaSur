@@ -3,7 +3,7 @@
 //   node survey/centro-alturas.mjs entrada.json salida.json      (volver a correrlo si se rehace blocks.json; repetirlo no cambia nada)
 import fs from "node:fs";
 import zlib from "node:zlib";
-import { medir } from "../tejido.js";
+import { medir } from "../src/mapa/tejido.js";
 const [entra, sale] = process.argv.slice(2),
   I = JSON.parse(fs.readFileSync("public/tejido/indice.json", "utf8")),
   M = new Map(),

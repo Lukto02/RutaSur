@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import Pbf from "pbf";
-import { zonesFrom } from "../villa.js";
+import { zonesFrom } from "../src/barrios/villa.js";
 const [lat, lon, min = 40] = process.argv.slice(2).map(Number);
 const n = 2 ** 14,
   i = Math.floor(((lon + 180) / 360) * n),

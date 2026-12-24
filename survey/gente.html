@@ -5,9 +5,9 @@
 <script type="module">
   // Las figuras de gente-dibujo.js solas, sin el juego (survey/gente.mjs las captura). ?vista=poses|ropa|lejos|cruce|noche
   import * as T from "three";
-  import { GenteDibujo } from "/gente-dibujo.js";
-  import { Gente } from "/gente.js";
-  import { nightUniforms } from "/daylight.js";
+  import { GenteDibujo } from "/src/gente/gente-dibujo.js";
+  import { Gente } from "/src/gente/gente.js";
+  import { nightUniforms } from "/src/cielo/daylight.js";
   const q = new URLSearchParams(location.search),
     vista = q.get("vista") || "poses",
     r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

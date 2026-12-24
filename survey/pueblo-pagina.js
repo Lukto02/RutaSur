@@ -1,10 +1,10 @@
 // Hoja de modelos de los centros de los pueblos sobre un piso liso (pueblos-edificios.js, pueblos-plaza.js): ?hoja=iglesias&noche=0|1&lejos=0|1
 import * as T from "three";
-import { Obra } from "../pueblos-kit.js";
-import * as E from "../pueblos-edificios.js";
-import { plaza } from "../pueblos-plaza.js";
-import { carteles } from "../pueblos.js";
-import { NIGHT } from "../models.js";
+import { Obra } from "../src/pueblos/pueblos-kit.js";
+import * as E from "../src/pueblos/pueblos-edificios.js";
+import { plaza } from "../src/pueblos/pueblos-plaza.js";
+import { carteles } from "../src/pueblos/pueblos.js";
+import { NIGHT } from "../src/vehiculos/models.js";
 const q = new URLSearchParams(location.search),
   noche = q.get("noche") === "1",
   lejos = q.get("lejos") === "1",

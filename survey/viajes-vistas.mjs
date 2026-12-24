@@ -15,7 +15,7 @@ await p.keyboard.press("Escape");
 await p.evaluate(() => __menu.open("viajes"));
 await p.waitForTimeout(6000);
 await foto("lista");
-await p.click(`#viajes .lista button:nth-child(${1 + (await p.evaluate(async (q) => (await import("/viajes.js")).VIAJES.findIndex((v) => v.id === q), id))})`);
+await p.click(`#viajes .lista button:nth-child(${1 + (await p.evaluate(async (q) => (await import("/src/viajes/viajes.js")).VIAJES.findIndex((v) => v.id === q), id))})`);
 await p.waitForTimeout(5000);
 await foto("ficha");
 for (const [w, h, q] of [[1920, 1080, "ficha-grande"], [844, 390, "ficha-apaisado"], [390, 780, "ficha-chica"]]) {
@@ -24,7 +24,7 @@ for (const [w, h, q] of [[1920, 1080, "ficha-grande"], [844, 390, "ficha-apaisad
   await p.evaluate(() => __menu.open("viajes"));
   await p.waitForTimeout(700);
   if (w < 500) await foto("lista-chica");
-  await p.click(`#viajes .lista button:nth-child(${1 + (await p.evaluate(async (q) => (await import("/viajes.js")).VIAJES.findIndex((v) => v.id === q), id))})`);
+  await p.click(`#viajes .lista button:nth-child(${1 + (await p.evaluate(async (q) => (await import("/src/viajes/viajes.js")).VIAJES.findIndex((v) => v.id === q), id))})`);
   await p.waitForTimeout(3500);
   await foto(q);
 }

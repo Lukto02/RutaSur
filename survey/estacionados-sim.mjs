@@ -2,8 +2,8 @@
 // estacionados contra el cordón derecho. Imprime el corrimiento del carril y cada 0,2 s la x del
 // auto y si toca alguno.
 //   node survey/estacionados-sim.mjs
-import { City } from "../city.js";
-import { contact } from "../collide.js";
+import { City } from "../src/transito/city.js";
+import { contact } from "../src/fisica/collide.js";
 
 function road(x, z, u, v, kind = "minor", w = 9, oneway = 0) {
   const r = [x, z, u, v, w, kind, Math.min(x, u), Math.max(x, u), Math.min(z, v), Math.max(z, v)];

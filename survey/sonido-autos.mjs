@@ -4,8 +4,8 @@
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { specFor } from "../physics.js";
-import { tuned, PRESETS } from "../tune.js";
+import { specFor } from "../src/fisica/physics.js";
+import { tuned, PRESETS } from "../src/taller/tune.js";
 
 const args = process.argv.slice(2),
   opcion = (n) => {
@@ -18,7 +18,7 @@ const de = resolve(opcion("--de") || "."),
   salida = resolve(args.find((a) => !a.startsWith("--")) || "survey/cache/sonido/ahora");
 mkdirSync(salida, { recursive: true });
 const { Sintetizador } = await import(pathToFileURL(de + "/public/sonido/sintesis.js"));
-const { Exhaust } = await import(pathToFileURL(de + "/escape.js"));
+const { Exhaust } = await import(pathToFileURL(de + "/src/sonido/escape.js"));
 const SR = 48000;
 
 export function wav(archivo, L, R) {

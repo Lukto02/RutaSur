@@ -2,8 +2,8 @@
 // atrás, estacionadas con la pata de costado. ?cam=tres|lado|frente|atras&noche=1&lod=1
 import * as T from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { NIGHT } from "../../models.js";
-import { MOTOS, loadedMotos, loadMotos, parkedMotos } from "../../motos.js";
+import { NIGHT } from "../../src/vehiculos/models.js";
+import { MOTOS, loadedMotos, loadMotos, parkedMotos } from "../../src/vehiculos/motos.js";
 
 const q = new URLSearchParams(location.search);
 const renderer = new T.WebGLRenderer({ antialias: true });

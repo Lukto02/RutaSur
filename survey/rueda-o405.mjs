@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 const b = await chromium.launch(), p = await b.newPage();
 await p.goto(`http://localhost:${process.env.PUERTO || 5197}/taller-vacio.html`).catch(() => {}); await p.setContent("<p>r</p>");
 console.log(await p.evaluate(async () => {
-  const m = await import("/models.js"), out = [];
+  const m = await import("/src/vehiculos/models.js"), out = [];
   for (const lod of [false, true]) { const q = (await m.loadModels({ lod })); for (const [nom, q0] of q) { const q = q0;
     for (const w of q.wheels) { const g = w.geometry, P = g.attributes.position; g.computeBoundingBox(); const B = g.boundingBox, H = {}, lejos = [9, -9, 9, -9]; let n = 0, sx = 0, sz = 0, peor = 0, bien;
       for (let i = 0; i < P.count; i++) { const r = Math.hypot(P.getY(i), P.getZ(i)); peor = Math.max(peor, r); H[r.toFixed(1)] = (H[r.toFixed(1)] || 0) + 1; }

@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { conditionDem, demOptions, sampleDemAcross } from "../dem.js";
+import { conditionDem, demOptions, sampleDemAcross } from "../src/terreno/dem.js";
 
 const DIR = process.argv[2],
   OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/autodromos");

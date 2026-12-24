@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { parsePhoto, edges } from "../panorama-geometry.js";
+import { parsePhoto, edges } from "../src/fotos/panorama-geometry.js";
 import { writeFileSync } from "node:fs";
-import { stereo, pairKey, selectFit } from "../stereo.js";
-import { footprints } from "../overture.js";
+import { stereo, pairKey, selectFit } from "../src/fotos/stereo.js";
+import { footprints } from "../src/mapa/overture.js";
 const rosario = process.argv.includes("rosario");
 const path = rosario ? "survey/cache/stereo-rosario/" : "survey/cache/stereo/",
   db = JSON.parse(readFileSync("public/masks.json")).items;
@@ -60,7 +60,7 @@ for (let k = 0; k < bytes.length;) {
     walls.push(...edges({ vertices, x, z, h, base: 0 }));
 }
 
-import { match } from "../panorama.js";
+import { match } from "../src/fotos/panorama.js";
 const outlines = rosario
   ? (await footprints(i, j, (i - X) * size, (j - Z) * size, size)).map((h) => ({
       ...h,

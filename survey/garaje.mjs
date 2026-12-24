@@ -1,7 +1,7 @@
 // Fichas de los autos del garaje con la física de cada uno (physics.js `specFor`), sin navegador:
 // 0-100, velocidad final, frenada 100-0 en asfalto y en tierra, lateral a fondo a 50 km/h y rolido.
 //   node survey/garaje.mjs
-import { vehicle, step, specFor, suspend } from "../physics.js";
+import { vehicle, step, specFor, suspend } from "../src/fisica/physics.js";
 
 const H = 1 / 120;
 const speed = (p) => Math.hypot(p.vx, p.vz);

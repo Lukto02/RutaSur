@@ -5,7 +5,7 @@ p.on("console", (m) => m.type() === "warning" && console.log(m.text().slice(0, 2
 await p.goto(`http://localhost:${process.env.PUERTO || 5197}/taller-vacio.html`).catch(() => {});
 await p.setContent("<p>ruedas</p>");
 console.log(await p.evaluate(async () => {
-  const m = await import("/models.js"), out = [];
+  const m = await import("/src/vehiculos/models.js"), out = [];
   for (const lod of [false, true]) {
     const l = await m.loadModels({ lod });
     for (const [n, q] of l) {

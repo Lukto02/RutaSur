@@ -28,8 +28,8 @@ const all = [];
 // window, como el jugador) según `__auto.cmd`, y anota la telemetría en cada cuadro.
 async function install() {
   await page.evaluate(async () => {
-    const { attitude } = await import("/rigid.js");
-    const { cubiertas } = await import("/sound.js");
+    const { attitude } = await import("/src/fisica/rigid.js");
+    const { cubiertas } = await import("/src/sonido/sound.js");
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     const A = (globalThis.__auto = { cmd: { gas: "none", steer: "none" }, down: {}, log: [], tag: "", want: [], shots: [] });
     const press = (code, on) => {

@@ -3,7 +3,7 @@
 // Sirve para ajustar classifySurface con datos.
 // Uso, con el servidor en 5194: node survey/calzadas-check.mjs [nombre...] > survey/cache/calzadas.json
 import { chromium } from "playwright";
-import { orthoUrl } from "../ortho.js";
+import { orthoUrl } from "../src/mapa/ortho.js";
 const spots = [
   ["escobar", -34.351408, -58.792659],
   ["tierra", -34.307157, -58.786511],

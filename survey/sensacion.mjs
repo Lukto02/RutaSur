@@ -1,9 +1,9 @@
 // Cómo se siente cada auto del garaje con el teclado (rigid.js, sin navegador): las mismas maniobras en todos, en asfalto, tierra y
 // mojado, y lo que está fuera de lo que se espera marcado con (!).   node survey/sensacion.mjs [modelos,separados] [json]
 import { writeFileSync } from "node:fs";
-import { vehicle, specFor } from "../physics.js";
-import { drive, place, attitude } from "../rigid.js";
-import { SURFACES } from "../surface.js";
+import { vehicle, specFor } from "../src/fisica/physics.js";
+import { drive, place, attitude } from "../src/fisica/rigid.js";
+import { SURFACES } from "../src/fisica/surface.js";
 const H = 1 / 120, flat = () => 0, deg = (x) => (x * 180) / Math.PI, vel = (p) => Math.hypot(p.vx, p.vz);
 export const AUTOS = ["gol", "p208", "r12", "uno", "corolla", "hilux", "ka", "p504", "furgon"];
 const PISOS = { asfalto: [SURFACES.asfalto, 0], mojado: [SURFACES.asfalto, 1], tierra: [SURFACES.tierra, 0], pasto: [SURFACES.pasto, 0] };

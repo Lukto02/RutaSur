@@ -2,8 +2,8 @@
 // de alto, el que se arma con OSM traffic_calming) y un bache de una rueda (1 m de largo, 6 cm de hondo,
 // sólo bajo las ruedas izquierdas), a velocidad sostenida. Mide cabeceo, rolido, el golpe vertical y si
 // alguna rueda se despega. Uso: node survey/lomo.mjs [modelo] [km/h ...]
-import { vehicle, specFor } from "../physics.js";
-import { drive, place, attitude } from "../rigid.js";
+import { vehicle, specFor } from "../src/fisica/physics.js";
+import { drive, place, attitude } from "../src/fisica/rigid.js";
 // El perfil de furniture.js (no se puede importar en node: importa "./physics" sin extensión).
 const BUMP = { length: 3.2, height: 0.1 };
 const bumpProfile = (t) => (Math.abs(t) >= BUMP.length / 2 ? 0 : BUMP.height * Math.cos((Math.PI * t) / BUMP.length) ** 2);

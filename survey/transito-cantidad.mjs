@@ -2,7 +2,7 @@
 //   node survey/transito-cantidad.mjs [nombre ...]
 import { readdirSync } from "node:fs";
 const names = process.argv.slice(2).length ? process.argv.slice(2) : readdirSync(new URL("./cache/transito-real/", import.meta.url)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
-import { City } from "../city.js";
+import { City } from "../src/transito/city.js";
 process.argv.splice(2, 99, "0", "0", names[0]);
 const { cargar } = await import("./transito-real.mjs");
 for (const n of names) {

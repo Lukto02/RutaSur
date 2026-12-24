@@ -1,8 +1,8 @@
 // Subirse a una vereda (cordón de 15 cm, y otra vez abajo a los 3 m) en todos los ángulos y velocidades, derecho o doblando: cuántas
 // veces vuelca cada auto y a partir de qué velocidad.   node survey/cordones.mjs
 import { AUTOS, auto, correr } from "./sensacion.mjs";
-import { attitude } from "../rigid.js";
-import { specFor } from "../physics.js";
+import { attitude } from "../src/fisica/rigid.js";
+import { specFor } from "../src/fisica/physics.js";
 for (const c of process.argv[2] ? process.argv[2].split(",").map(Number) : [specFor("gol").contra]) {
   const out = [];
   for (const n of AUTOS) {

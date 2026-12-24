@@ -4,8 +4,8 @@
 // derecho en el rumbo de salida (90°: doblar en una esquina). Mide la deriva máxima, cuánto giró el
 // auto, si se recupera y en cuánto, o si hace un trompo. Uso:
 //   node survey/freno-mano.mjs [modelo] [km/h] [segundos de freno de mano] [rumbo de salida, grados]
-import { vehicle, specFor } from "../physics.js";
-import { drive, place } from "../rigid.js";
+import { vehicle, specFor } from "../src/fisica/physics.js";
+import { drive, place } from "../src/fisica/rigid.js";
 
 const H = 1 / 120,
   deg = (x) => (x * 180) / Math.PI;

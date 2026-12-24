@@ -2,7 +2,7 @@
 // mano doblando y acelerador a fondo doblando, a 40 km/h. Imprime aceleración lateral, cuánto
 // desliza cada eje (m/s de costado) y el ángulo entre el rumbo y la velocidad.
 //   node survey/superficie.mjs
-import { vehicle, step } from "../physics.js";
+import { vehicle, step } from "../src/fisica/physics.js";
 
 const dt = 1 / 120;
 function run(road, keys, secs = 2, v0 = 40 / 3.6) {

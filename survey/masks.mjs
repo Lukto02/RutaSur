@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
-import { parsePhoto } from "../panorama-geometry.js";
+import { parsePhoto } from "../src/fotos/panorama-geometry.js";
 const output = "public/masks.json";
 const file = existsSync(output)
   ? JSON.parse(readFileSync(output))
@@ -43,7 +43,7 @@ try {
       if (!p || file.items[p.id]) continue;
       try {
         const runs = await tab.evaluate(async (url) => {
-          const { segment } = await import("/segments-client.js");
+          const { segment } = await import("/src/fotos/segments-client.js");
           const response = await fetch(url, {
             signal: AbortSignal.timeout(10000),
           });

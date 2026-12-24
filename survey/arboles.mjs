@@ -6,10 +6,10 @@ import { readFileSync } from "node:fs";
 const list = readFileSync(process.argv[2], "utf8").trim().split("\n").map((l) => l.split(" "));
 const browser = await chromium.launch();
 const p = await browser.newPage();
-await p.goto("http://localhost:5194/ortho.js");
+await p.goto("http://localhost:5194/src/mapa/ortho.js");
 for (const [name, i, j] of list) {
   const n = await p.evaluate(async ([i, j]) => {
-    const { requestOrtho } = await import("/ortho.js");
+    const { requestOrtho } = await import("/src/mapa/ortho.js");
     const o = requestOrtho(+i, +j, null);
     if (!o) return null;
     const res = await o.analyze([], [], 1000, 0, 0);

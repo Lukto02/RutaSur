@@ -18,6 +18,9 @@ Varios agentes trabajan a la vez en esta carpeta (no está en git: no hay worktr
   captura que sale así no se juzga ni se "arregla": se repite.
 - `npm test` tiene que pasar siempre. Nada de commits. `.env` tiene un token: no leerlo ni copiarlo.
 
+Los archivos se nombran sin la carpeta: el código está en `src/<tema>/` (tabla en el README, "Organización del código") y los nombres no se repiten. Un
+módulo nuevo va en la carpeta de su tema, con su prueba al lado; nada suelto en la raíz.
+
 ## Dueños
 
 - Autos (modelos, auto propio, vehicles.js, models.js, car.js, public/autos/): el agente principal. Para dibujar

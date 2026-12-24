@@ -7,7 +7,7 @@ await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${l
 await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__ownModel, undefined, { timeout: 120000 });
 await p.waitForTimeout(8000);
 console.log(JSON.stringify(await p.evaluate(async () => {
-  const { nightUniforms: n } = await import("/daylight.js"), c = __car, ds = [];
+  const { nightUniforms: n } = await import("/src/cielo/daylight.js"), c = __car, ds = [];
   for (const t of __world.tiles.values()) for (let i = 0; i < (t.lamps?.length || 0); i += 3) { const d = Math.hypot(t.lamps[i] - c.x, t.lamps[i + 2] - c.z); if (d < 90) ds.push([+(t.lamps[i] - c.x).toFixed(0), +t.lamps[i + 1].toFixed(1), +(t.lamps[i + 2] - c.z).toFixed(0)]); }
   return { cerca: ds.length, ds: ds.slice(0, 12), piso: n.lampPos.value.slice(0, 8).map((v) => [v.x - c.x, v.y, v.z - c.z, v.w].map((q) => +q.toFixed(1))), noche: n.night.value, suelo: __world.height(c.x, c.z) };
 })));

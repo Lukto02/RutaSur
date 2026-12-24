@@ -6,9 +6,9 @@
 // 3. Se simplifica a 4 m y se anota a cuántos metros cae cada parada. Las horas: a 80 km/h de promedio en la ruta (menos en las calles menores), menos en las curvas
 //    (0,2 g de costado) y en los pueblos.
 import fs from "node:fs";
-import { Graph } from "../city.js";
-import { camino, ubicar } from "../camino.js";
-import { VIAJES, Trazado, codificar, metros } from "../viajes.js";
+import { Graph } from "../src/transito/city.js";
+import { camino, ubicar } from "../src/transito/camino.js";
+import { VIAJES, Trazado, codificar, metros } from "../src/viajes/viajes.js";
 import { bajar, coser, fx, fy, Mundo } from "./viajes-red.mjs";
 
 const SAL = process.env.SALIDA || new URL("../public/viajes", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");

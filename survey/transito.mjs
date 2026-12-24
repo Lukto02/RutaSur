@@ -25,7 +25,7 @@ try {
     await gameWait(p, 2);
     console.log(
       await p.evaluate(async () => {
-        const { pair } = await import("/collide.js");
+        const { pair } = await import("/src/fisica/collide.js");
         const city = globalThis.__traffic,
           me = globalThis.__car;
         const cars = city.cars;

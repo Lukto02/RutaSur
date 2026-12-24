@@ -9,7 +9,7 @@ await p.waitForFunction(() => globalThis.__world && document.querySelector("#coo
 await p.waitForTimeout(4000);
 console.log(JSON.stringify(await p.evaluate(async () => {
   globalThis.requestAnimationFrame = () => 0; await new Promise((r) => setTimeout(r, 300));
-  const { loadedMotos } = await import("/motos.js"), T = await import("/node_modules/.vite/deps/three.js"), tipos = [...loadedMotos.values()].filter((m) => m.lejos);
+  const { loadedMotos } = await import("/src/vehiculos/motos.js"), T = await import("/node_modules/.vite/deps/three.js"), tipos = [...loadedMotos.values()].filter((m) => m.lejos);
   const S = new T.Scene(), M = new T.Matrix4(); S.background = new T.Color(0x9fb4c4); S.add(new T.HemisphereLight(0xffffff, 0x666655, 2), new T.DirectionalLight(0xffffff, 2.5).translateX(3).translateZ(2));
   const R = __renderer, C = new T.PerspectiveCamera(22, 1200 / 700, 0.1, 100); R.setRenderTarget(null); R.setScissorTest(true); C.position.set(0, 1.6, 16); C.lookAt(0, 0.6, 0);
   tipos.forEach((m, i) => [m.full, m.lejos].forEach((g, k) => { const q = new T.InstancedMesh(g, m.material, 1); q.setMatrixAt(0, M.makeRotationY(1.2).setPosition((i - 2) * 1.7, k ? -0.9 : 1.1, 0)); q.setColorAt(0, new T.Color([0xb3191d, 0x1f3a63, 0xd8dadc, 0x2f6b3a, 0x16181b][i])); S.add(q); }));

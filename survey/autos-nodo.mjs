@@ -130,7 +130,7 @@ export function auto(nombre, { lod = false, base = process.env.AUTOS || "public/
     listos.set(
       k,
       (async () => {
-        const { MODELS, prepare } = await import("../models.js");
+        const { MODELS, prepare } = await import("../src/vehiculos/models.js");
         return prepare(nombre, await glb(`${base}${MODELS[nombre].file || nombre}${lod ? "-lod" : ""}.glb`), MODELS[nombre], lod ? 256 : 2048, lod);
       })(),
     );

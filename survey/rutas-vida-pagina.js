@@ -1,10 +1,10 @@
 // Página chica para mirar los modelos de rutas-vida.js sin cargar el juego: una ruta derecha con un lote de cada cosa y una
 // tropa. La maneja survey/rutas-vida.mjs con window.ver({ que, noche, d, lado, alto }).
 import * as T from "three";
-import { NIGHT } from "../models.js";
-import { buildCostado, Tropilla } from "../rutas-vida.js";
-import { Costado } from "../rutas-vida-lote.js";
-import { ESPECIES, vozAnimal, VOCES } from "../animales.js";
+import { NIGHT } from "../src/vehiculos/models.js";
+import { buildCostado, Tropilla } from "../src/rutas/rutas-vida.js";
+import { Costado } from "../src/rutas/rutas-vida-lote.js";
+import { ESPECIES, vozAnimal, VOCES } from "../src/rutas/animales.js";
 
 const renderer = new T.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);

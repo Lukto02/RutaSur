@@ -1,11 +1,11 @@
 // Choques con remolque, con moto y en cadena, en node: cuánto se mete, cómo termina el motociclista, y si los golpeados quedan apoyados y quietos.
 //   node survey/choques-multiples.mjs [auto=gol]
-import { vehicle, specFor } from "../physics.js";
-import { drive, place, attitude, body } from "../rigid.js";
-import { City } from "../city.js";
-import { ChoqueTransito } from "../choque-transito.js";
-import { Gente } from "../gente.js";
-import { blando, pair } from "../collide.js";
+import { vehicle, specFor } from "../src/fisica/physics.js";
+import { drive, place, attitude, body } from "../src/fisica/rigid.js";
+import { City } from "../src/transito/city.js";
+import { ChoqueTransito } from "../src/choques/choque-transito.js";
+import { Gente } from "../src/gente/gente.js";
+import { blando, pair } from "../src/fisica/collide.js";
 const calle = [0, 900, 0, -900, 9, "secondary", 0, 0, -900, 900];
 calle.oneway = 0;
 export function escena(m, v, { x = 0, h = 0, autos = [], secs = 6, cada = null } = {}) {

@@ -1,8 +1,8 @@
 // Depuración de un semáforo en rojo (city.js): un auto que llega a 47 km/h a una esquina con
 // semáforo (línea a 6 m del nudo). Imprime cada medio segundo posición, velocidad y estado.
 //   node survey/semaforo-sim.mjs
-import { City } from "../city.js";
-import { signalState } from "../signals.js";
+import { City } from "../src/transito/city.js";
+import { signalState } from "../src/calles/signals.js";
 
 function road(x, z, u, v, kind = "minor", w = 9, oneway = 0) {
   const r = [x, z, u, v, w, kind, Math.min(x, u), Math.max(x, u), Math.min(z, v), Math.max(z, v)];

@@ -17,10 +17,10 @@
 // CHOQUE=1: los 3 s de los dos antes de cada toque fuerte)
 import { readFileSync, readdirSync } from "node:fs";
 // CITY=archivo: otra versión de city.js, para comparar antes y después.
-const { City } = await import(process.env.CITY ? new URL(process.env.CITY, `file:///${process.cwd()}/`).href : "../city.js");
-import { contact, pair } from "../collide.js";
-import { deckAt } from "../rasante.js";
-import { Giros, girosDe, izquierdaVedada, lector, seguir } from "../giros.js";
+const { City } = await import(process.env.CITY ? new URL(process.env.CITY, `file:///${process.cwd()}/`).href : "../src/transito/city.js");
+import { contact, pair } from "../src/fisica/collide.js";
+import { deckAt } from "../src/calles/rasante.js";
+import { Giros, girosDe, izquierdaVedada, lector, seguir } from "../src/calles/giros.js";
 lector.leer = async (key) => { try { return JSON.parse(readFileSync(new URL(`../public/osm-giros/${key}.json`, import.meta.url), "utf8")); } catch { return null; } };
 
 const args = process.argv.slice(2),

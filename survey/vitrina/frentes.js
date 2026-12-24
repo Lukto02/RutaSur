@@ -3,9 +3,9 @@
 // ?e=centro-cba,barrio-moron&hora=14.5&w=1100 (ver ESCENAS). Ver survey/frentes.mjs.
 import * as T from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { AMBIENT, daylight } from "../../daylight.js";
-import { Post, makeSun } from "../../post.js";
-import { Neighborhood } from "../../suburb.js";
+import { AMBIENT, daylight } from "../../src/cielo/daylight.js";
+import { Post, makeSun } from "../../src/graficos/post.js";
+import { Neighborhood } from "../../src/barrios/suburb.js";
 
 // ll: punto (define la región); pisos: altura de cada lote en pisos; ancho: frente de los lotes; via: clase
 // de la calle; cob: parte construida; locales: negocios a menos de 40 m; loma: pendiente a lo largo;

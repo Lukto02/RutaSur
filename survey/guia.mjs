@@ -3,10 +3,10 @@
 // recalculó: veces que buscó otro camino yendo por el que marcaba; saltos: veces que la indicación volvió a una anterior o la
 // distancia a la esquina creció más de 5 m; tarde: indicaciones que aparecieron con la esquina a menos de 25 m (y sin avisar en `luego`).
 import { readFileSync, readdirSync } from "node:fs";
-import { Graph } from "../city.js";
-import { camino } from "../camino.js";
-import { Gps } from "../gps.js";
-import { girosDe, lector } from "../giros.js";
+import { Graph } from "../src/transito/city.js";
+import { camino } from "../src/transito/camino.js";
+import { Gps } from "../src/viajes/gps.js";
+import { girosDe, lector } from "../src/calles/giros.js";
 import { cargar } from "./transito-real.mjs";
 lector.leer = async (key) => { try { return JSON.parse(readFileSync(new URL(`../public/osm-giros/${key}.json`, import.meta.url), "utf8")); } catch { return null; } };
 const n = +process.argv[2] || 40, lugares = process.argv.length > 3 ? process.argv.slice(3) : readdirSync(new URL("./cache/transito-real/", import.meta.url)).map((f) => f.slice(0, -5));

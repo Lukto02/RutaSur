@@ -6,7 +6,7 @@
 import "./turno-gpu.mjs";
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { orthoLayers } from "../ortho.js";
+import { orthoLayers } from "../src/mapa/ortho.js";
 
 const args = process.argv.slice(2),
   varios = args[1]?.includes(",");

@@ -6,7 +6,7 @@
     "test": "node --test",
     "dev": "vite",
     "build": "vite build",
-    "check": "node verify.mjs && node street-check.mjs && node avenue-check.mjs"
+    "check": "node survey/verify.mjs && node survey/street-check.mjs && node survey/avenue-check.mjs"
   },
   "type": "module",
   "dependencies": {

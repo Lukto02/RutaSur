@@ -2,8 +2,8 @@
 //   node survey/gba-indice.mjs [archivo.parquet]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { asyncBufferFromUrl, parquetMetadataAsync } from "hyparquet";
-import { base, fileName } from "../gba.js";
-import { shrink } from "../gba-indice.js";
+import { base, fileName } from "../src/mapa/gba.js";
+import { shrink } from "../src/mapa/gba-indice.js";
 
 const dir = new URL("../public/gba/", import.meta.url);
 mkdirSync(dir, { recursive: true });

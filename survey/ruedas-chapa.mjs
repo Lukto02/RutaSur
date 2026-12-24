@@ -1,9 +1,9 @@
 // Cuánto atraviesan las ruedas la chapa (mm), por auto: en todo el recorrido, con la suspensión del taller al mínimo, y la dirección a fondo.
 //   node survey/ruedas-chapa.mjs            (sin navegador ni placa)
 import { auto, GARAJE } from "./autos-nodo.mjs";
-import { piel, atraviesa, Holgura, RECORRIDO } from "../ruedas.js";
-import { tuned, STOCK } from "../tune.js";
-import { specFor } from "../physics.js";
+import { piel, atraviesa, Holgura, RECORRIDO } from "../src/fisica/ruedas.js";
+import { tuned, STOCK } from "../src/taller/tune.js";
+import { specFor } from "../src/fisica/physics.js";
 const J = (o) => Object.values(o).map((v) => v.toFixed(3)).join(' ');
 const mm = (v) => String(Math.round(1000 * v)).padStart(4);
 for (const n of GARAJE) {

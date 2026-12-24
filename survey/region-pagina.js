@@ -1,9 +1,9 @@
 // Una cuadra de casas por región, armada con el Neighborhood de verdad (suburb.js, regional.js) sobre un piso liso, para mirar los estilos sin
 // cargar el mundo: ?r=quebrada,calchaqui,...   Es de día, sin árboles ni calle de verdad.
 import * as T from "three";
-import { Neighborhood } from "../suburb.js";
-import { regional } from "../regional.js";
-import { clima, wallClima } from "../desgaste.js";
+import { Neighborhood } from "../src/barrios/suburb.js";
+import { regional } from "../src/barrios/regional.js";
+import { clima, wallClima } from "../src/barrios/desgaste.js";
 const R = {
   quebrada: [-23.747, -65.4995], humahuaca: [-23.205, -65.349], calchaqui: [-25.12, -66.164], cafayate: [-26.073, -65.976], riojano: [-29.163, -67.497], barreal: [-31.65, -69.47],
   andino: [-40.157, -71.353], chalten: [-49.331, -72.886], esquel: [-42.911, -71.319], gales: [-43.289, -65.492], trelew: [-43.255, -65.31], patagonia: [-45.865, -67.481], gallegos: [-51.623, -69.216],

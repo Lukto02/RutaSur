@@ -6,7 +6,7 @@ await p.addInitScript(() => { let r; Object.defineProperty(globalThis, "__render
 await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${la}&lon=${lo}&calidad=alta&hora=14&policia=0`, { waitUntil: "commit" });
 await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__world?.tile(__car.x, __car.z)?.roads, undefined, { timeout: 100000 });
 console.log(await p.evaluate(async (pts) => {
-  const { deckAt } = await import("/rasante.js"), l0 = __world.ll(0, 0), k = 111319.5, out = [];
+  const { deckAt } = await import("/src/calles/rasante.js"), l0 = __world.ll(0, 0), k = 111319.5, out = [];
   for (const q of pts) {
     const [la, lo] = q.split(",").map(Number); let x = (lo - l0[1]) * k * Math.cos(l0[0] * Math.PI / 180), z = -(la - l0[0]) * k;
     for (let i = 0; i < 4; i++) { const g = __world.ll(x, z); x += (lo - g[1]) * k * Math.cos(la * Math.PI / 180); z -= (la - g[0]) * k; }

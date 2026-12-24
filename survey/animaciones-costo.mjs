@@ -10,7 +10,7 @@ await p.goto(`http://localhost:${process.env.PUERTO || 5194}/?lat=${lat}&lon=${l
 await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__world?.tile(0, 0), undefined, { timeout: 120000 });
 await p.waitForTimeout(15000);
 console.log(JSON.stringify(await p.evaluate(async () => {
-  const { vientoUniforms } = await import("/viento.js"), gl = __renderer.getContext(), px = new Uint8Array(4), cuadro = () => new Promise(requestAnimationFrame);
+  const { vientoUniforms } = await import("/src/cielo/viento.js"), gl = __renderer.getContext(), px = new Uint8Array(4), cuadro = () => new Promise(requestAnimationFrame);
   let scene = null;
   const malla = (n) => { let r = null; scene.traverse((o) => o.name === n && (r = o)); return r; };
   const orig = __renderer.render.bind(__renderer);
@@ -67,7 +67,7 @@ console.log(JSON.stringify(await p.evaluate(async () => {
   const cpu = (f, n = 400) => { const t = performance.now(); for (let i = 0; i < n; i++) f(); return +((performance.now() - t) / n).toFixed(4); };
   r.cpu = { pajaros: cpu(() => __pajaros.tick(1e-6, { world: __world, graph: __police.city.graph, p: __car })), tren: cpu(() => __tren.tick(1e-6, { world: __world, graph: __police.city.graph, p: __car, on: false })) };
   const ojo = { x: __camera.position.x, z: __camera.position.z, fx: 0, fz: -1 }, piso = (x, z) => __gente.piso(x, z);
-  const { lanePoint } = await import("/city.js");
+  const { lanePoint } = await import("/src/transito/city.js");
   r.cpu.bicis = cpu(() => __bicis.tick(1e-6, { world: __world, city: __police.city, p: __car, piso, lanePoint, lluvia: 0, ojo }));
   r.cpu.perros = cpu(() => __perros.tick(1e-6, { world: __world, graph: __police.city.graph, p: __car, cars: __police.city.cars, piso, ojo }));
   return r;

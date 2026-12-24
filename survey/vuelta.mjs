@@ -15,7 +15,7 @@ await page.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=-27.511356&
 await page.waitForFunction(() => document.querySelector("#coords")?.textContent, undefined, { timeout: 90000 });
 await page.waitForTimeout(5000);
 await page.evaluate(async () => {
-  const m = await import("/autodromo-pista.js"), q = m.pistaEn(__world, __car.x, __car.z), V = q.vuelta.slice(0, -1), n = V.length, paso = V[1].s;
+  const m = await import("/src/modos/autodromo-pista.js"), q = m.pistaEn(__world, __car.x, __car.z), V = q.vuelta.slice(0, -1), n = V.length, paso = V[1].s;
   // La máxima en cada corte: por la curva y por lo que hace falta frenar para la que viene.
   const v = V.map((c, i) => { const a = V[(i + n - 2) % n], b = V[(i + 2) % n], g = Math.abs(Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz)) / (4 * paso); return Math.min(42, Math.sqrt(5.5 / Math.max(g, 1e-3))); });
   for (let k = 0; k < 2; k++) for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[(i + 1) % n] ** 2 + 2 * 4.5 * paso));

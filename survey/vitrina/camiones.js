@@ -63,8 +63,8 @@ if (q.get("glb")) {
     maxL = Math.max(maxL, L);
   }
 } else {
-  const trucks = await import("../../trucks.js");
-  const { NIGHT, modelMaterial } = await import("../../models.js");
+  const trucks = await import("../../src/vehiculos/trucks.js");
+  const { NIGHT, modelMaterial } = await import("../../src/vehiculos/models.js");
   if (night) NIGHT.value = 1;
   const lod = q.get("lod") === "1" ? 1 : 0;
   const names = q.get("t") ? q.get("t").split(",") : trucks.TRUCK_NAMES;

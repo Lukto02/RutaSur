@@ -10,8 +10,8 @@ import { readdirSync } from "node:fs";
 import { cargar } from "./transito-real.mjs";
 // CITY= y POLICE=archivo: otras versiones, para comparar antes y después.
 const otra = (v, s) => (process.env[v] ? new URL(process.env[v], `file:///${process.cwd()}/`).href : s);
-const { City } = await import(otra("CITY", "../city.js"));
-const { Police, route, smooth, nearestEdge } = await import(otra("POLICE", "../police.js"));
+const { City } = await import(otra("CITY", "../src/transito/city.js"));
+const { Police, route, smooth, nearestEdge } = await import(otra("POLICE", "../src/policia/police.js"));
 
 const [secs = 90, ...only] = process.argv.slice(2),
   names = only.length ? only : readdirSync(new URL("./cache/transito-real/", import.meta.url)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)),

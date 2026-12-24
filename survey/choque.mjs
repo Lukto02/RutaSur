@@ -71,7 +71,7 @@ try {
   // Con qué quedó tocando: radio del obstáculo (0,1 pared o cerco, 0,12 poste, 0,88 auto
   // estacionado, 0,15 pared de edificio, 0,05 caja) y profundidad.
   const touching = await p.evaluate(async () => {
-    const { contact } = await import("/collide.js");
+    const { contact } = await import("/src/fisica/collide.js");
     const c = globalThis.__car;
     return globalThis.__world
       .obstacles(c.x, c.z, 5)

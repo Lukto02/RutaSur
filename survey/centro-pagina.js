@@ -1,11 +1,11 @@
 // Los edificios del centro sin el juego, por software. ?modo=muestra: cuatro de cada tipología en fila; ?modo=calle&x&z&rumbo:
 // el distrito de verdad (metros relativos al Obelisco) con sus calles (survey/centro-calles.mjs). &noche=1. Lo usa centro.mjs.
 import * as T from "three";
-import { materialCentro } from "../centro-muros.js";
-import { addAtlas } from "../district.js";
-import { Malla, ficha, armar } from "../centro-edificios.js";
-import { tipologia } from "../centro-tipos.js";
-import { nightUniforms } from "../daylight.js";
+import { materialCentro } from "../src/centro/centro-muros.js";
+import { addAtlas } from "../src/centro/district.js";
+import { Malla, ficha, armar } from "../src/centro/centro-edificios.js";
+import { tipologia } from "../src/centro/centro-tipos.js";
+import { nightUniforms } from "../src/cielo/daylight.js";
 const q = new URLSearchParams(location.search),
   num = (k, d) => (q.has(k) ? +q.get(k) : d),
   noche = num("noche", 0),
@@ -49,7 +49,7 @@ if (q.get("modo") === "calle") {
   const x = num("x", 0), z = num("z", 0), a = (num("rumbo", 0) * Math.PI) / 180, alto = num("y", 1.6), mira = num("mira", 6);
   const rows = await (await fetch("/nueve/blocks.json")).json(),
     calles = await (await fetch("/survey/cache/centro/calles.json")).json(),
-    w = new Worker(new URL("../district.worker.js", import.meta.url), { type: "module" }),
+    w = new Worker(new URL("../src/centro/district.worker.js", import.meta.url), { type: "module" }),
     partes = new Map();
   let listo;
   const fin = new Promise((ok) => (listo = ok));

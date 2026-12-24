@@ -1,6 +1,6 @@
 // Calle inclinada de costado (peralte o ladera): sin tocar el volante, cuánto se va cuesta abajo en 6 s.   node survey/ladera.mjs
 import { auto, correr, AUTOS } from "./sensacion.mjs";
-import { SURFACES } from "../surface.js";
+import { SURFACES } from "../src/fisica/surface.js";
 for (const [piso, k] of [["asfalto", 0.03], ["asfalto", 0.08], ["ripio", 0.05]]) {
   const g = (x) => -x * k;
   console.log(piso, k * 100 + " %", AUTOS.map((n) => {

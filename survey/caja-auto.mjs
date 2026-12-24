@@ -3,7 +3,7 @@
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 const base = pathToFileURL(resolve(process.argv[2] || ".") + "/").href,
-  [{ vehicle, specFor }, { drive, place }, { SURFACES }] = await Promise.all(["physics.js", "rigid.js", "surface.js"].map((f) => import(base + f)));
+  [{ vehicle, specFor }, { drive, place }, { SURFACES }] = await Promise.all(["src/fisica/physics.js", "src/fisica/rigid.js", "src/fisica/surface.js"].map((f) => import(base + f)));
 const H = 1 / 120, flat = () => 0, vel = (p) => Math.hypot(p.vx, p.vz) * 3.6;
 export const AUTOS = ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"];
 const auto = (n, kmh, ground) => {

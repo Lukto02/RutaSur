@@ -1,7 +1,7 @@
 // Depuración de una esquina (city.js): una calle chica de mano única que cruza una avenida, un
 // auto en cada una llegando a la vez. Imprime posición, velocidad y estado cada medio segundo.
 //   node survey/esquina-sim.mjs
-import { City } from "../city.js";
+import { City } from "../src/transito/city.js";
 
 function road(x, z, u, v, kind = "minor", w = 9, oneway = 0) {
   const r = [x, z, u, v, w, kind, Math.min(x, u), Math.max(x, u), Math.min(z, v), Math.max(z, v)];

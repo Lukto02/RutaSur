@@ -1,8 +1,8 @@
 // Lo que el viento y la nieve le hacen al auto, en node con la física del juego: node survey/clima-manejo.mjs
-import { vehicle } from "../physics.js";
-import { drive } from "../rigid.js";
-import { conNieve, empuje } from "../clima.js";
-import { SURFACES } from "../surface.js";
+import { vehicle } from "../src/fisica/physics.js";
+import { drive } from "../src/fisica/rigid.js";
+import { conNieve, empuje } from "../src/cielo/clima.js";
+import { SURFACES } from "../src/fisica/surface.js";
 const DT = 1 / 120, asf = Object.values(SURFACES).find((s) => /asfalto/i.test(s.name)) || Object.values(SURFACES)[0];
 const corre = ({ v, viento = null, manto = 0, k = {}, s }) => {
   const p = vehicle(0, 0, 0);

@@ -7,7 +7,7 @@ await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${l
 await p.waitForFunction(() => globalThis.__world && !__world.pending.size && document.querySelector("#coords")?.textContent, undefined, { timeout: 90000 }).catch(() => {});
 await p.waitForTimeout(8000);
 console.log(await p.evaluate(async () => {
-  const { closest } = await import("/physics.js"), out = [];
+  const { closest } = await import("/src/fisica/physics.js"), out = [];
   for (const [clave, q] of __world.frentes || []) out.push("decidido " + clave + " " + JSON.stringify(q && { ang: +q.angle.toFixed(2), dx: +q.dx.toFixed(1), dz: +q.dz.toFixed(1) }));
   for (const [k, t] of __world.tiles) for (const s of t.stations || []) {
     if (s.taller || s.costado || !s.point) continue;

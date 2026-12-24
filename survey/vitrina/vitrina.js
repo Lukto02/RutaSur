@@ -2,7 +2,7 @@
 // http://localhost:5194/survey/vitrina/?cam=frente|atras|lado&lod=0|1
 import * as T from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { KINDS, pickColor, shared, vehicleMaterial } from "../../vehicles.js";
+import { KINDS, pickColor, shared, vehicleMaterial } from "../../src/vehiculos/vehicles.js";
 
 const q = new URLSearchParams(location.search);
 const renderer = new T.WebGLRenderer({ antialias: true });

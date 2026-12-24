@@ -1,8 +1,8 @@
 // En una cuesta sin tocar nada: ¿el auto se queda? Y el peso a la vista: cuánto cabecea al frenar y al salir a fondo.   node survey/quieto.mjs
 import { auto, correr, AUTOS } from "./sensacion.mjs";
-import { SURFACES } from "../surface.js";
-import * as rigid from "../rigid.js";
-import * as physics from "../physics.js";
+import { SURFACES } from "../src/fisica/surface.js";
+import * as rigid from "../src/fisica/rigid.js";
+import * as physics from "../src/fisica/physics.js";
 const attitude = rigid.attitude || physics.attitude, gr = (r) => (r * 180) / Math.PI;
 for (const [piso, k] of [["asfalto", 0.06], ["asfalto", 0.12], ["ripio", 0.12]]) {
   const s = { s: new Array(4).fill(SURFACES[piso]), wet: 0 }, g = (x, z) => -z * k;

@@ -4,7 +4,7 @@
 //   node survey/alturas-ramas.mjs nombre [nombre...]
 import { readFileSync } from "node:fs";
 // NUEVO=1 usa rasante.js (la lógica nueva); si no, la de bridges.js.
-const { gradeRoads, rise } = await import(process.env.NUEVO ? "../rasante.js" : "../bridges.js");
+const { gradeRoads, rise } = await import(process.env.NUEVO ? "../src/calles/rasante.js" : "../src/calles/bridges.js");
 
 for (const name of process.argv.slice(2)) {
   const data = JSON.parse(readFileSync(new URL(`./cache/cruces/${name}-calles.json`, import.meta.url)));

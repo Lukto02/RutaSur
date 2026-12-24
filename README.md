@@ -2,6 +2,28 @@
 
 Prototipo web de conducción y exploración de Argentina. Requiere conexión a internet, WebGL 2 y Node.js reciente. Probado con Node 24 en Windows.
 
+## Organización del código
+
+`index.html` carga `src/main.js`. El resto está en `src/` por tema, cada módulo con su prueba (`*.test.js`) al lado. Los nombres de archivo no se
+repiten: donde este README dice `city.js`, es `src/transito/city.js`.
+
+| Carpeta | Qué hay |
+| --- | --- |
+| `src/mapa` | La carga de cada tesela (`world.js`), edificios, comercios, cobertura y ortofotos |
+| `src/terreno` | Relieve, montaña, horizonte y agua |
+| `src/calles` | Calzadas, puentes, cruces, señales, veredas, peajes, vías y Metrobús |
+| `src/barrios` | Casas, cuadras, locales, barrios populares, estilos regionales y estaciones de servicio |
+| `src/centro`, `src/pueblos`, `src/hitos`, `src/aeropuertos` | El centro porteño, los centros de los pueblos, los lugares hechos a mano y los aeropuertos |
+| `src/campo`, `src/vegetacion`, `src/rutas` | Cultivos y máquinas; biomas, árboles y pasto; lo que hay al costado de la ruta |
+| `src/vehiculos`, `src/fisica`, `src/choques` | Modelos de autos, camiones y motos; manejo y contacto; daños |
+| `src/transito`, `src/policia`, `src/gente` | El tránsito, los patrulleros, y los peatones, ciclistas y animales de la ciudad |
+| `src/taller`, `src/modos`, `src/viajes` | Taller y tuneo; rally, autódromos y picadas; viajes, GPS y vuelo por satélite |
+| `src/graficos`, `src/cielo`, `src/sonido`, `src/interfaz` | Post-proceso y calidad; hora y clima; sonido; menú, avisos, minimapa y cámaras |
+| `src/fotos` | Fachadas a partir de fotos de calle |
+| `public/` | Datos que se sirven tal cual: el mapa cortado en miles de teselas chicas, modelos, sonidos y texturas |
+| `survey/`, `datos/` | Herramientas para medir, capturar y preparar datos. No son parte del juego |
+| `docs/` | Documentos de diseño |
+
 ## Escobar
 
 [Entrada desde la RN 9](http://localhost:5194/?destino=Escobar) · [YPF de la RP 25](http://localhost:5194/?estacion=2378599337) · [Shell de Colectora Oeste](http://localhost:5194/?estacion=1464220352)
@@ -63,7 +85,7 @@ La vista real muestra fotos consecutivas, a veces de años anteriores, con el á
 
 ## Verificación
 
-`npm test` prueba la física y la proyección vial. Con el servidor en el puerto 5194, ejecutá `npx playwright install chromium` y `npm run check` para probar el juego, el viaje a Bariloche y la secuencia de fotos de Buenos Aires. Las pruebas de navegador requieren acceso a los proveedores. Para comprobar las vistas aérea y de seguimiento usá `node skyline-check.mjs`. Las pruebas `node ypf-check.mjs` y `node escobar-check.mjs` comprueban el ingreso a la YPF y el cruce de la Shell, respectivamente. El renderizado por software de estas pruebas no permite estimar los FPS en una GPU dedicada.
+`npm test` prueba la física y la proyección vial. Con el servidor en el puerto 5194, ejecutá `npx playwright install chromium` y `npm run check` para probar el juego, el viaje a Bariloche y la secuencia de fotos de Buenos Aires. Las pruebas de navegador requieren acceso a los proveedores. Para comprobar las vistas aérea y de seguimiento usá `node survey/skyline-check.mjs`. Las pruebas `node survey/ypf-check.mjs` y `node survey/escobar-check.mjs` comprueban el ingreso a la YPF y el cruce de la Shell, respectivamente. El renderizado por software de estas pruebas no permite estimar los FPS en una GPU dedicada.
 
 **Capturas rotas: el contexto WebGL se perdía por los lienzos 2D en la GPU.** Qué pasaba: las capturas con
 `GPU=1` salían con las casas negras, los árboles sin hojas y sin la foto del suelo
@@ -117,7 +139,7 @@ Lo que se aprendió armándolo:
 - **El hormigón tampoco se ve en la foto.** Con los tramos de hormigón y de asfalto etiquetados en OSM en 9 ciudades (`survey/hormigon-ajuste.mjs`), el gris claro con balance de blancos encontraba 39 de 1.412 avenidas de hormigón y marcaba 555 de 3.301 de asfalto: 7 % de acierto cuando al azar sería 30 %. Va al revés: el hormigón viejo se ve oscuro y el asfalto gastado, claro. Subir el umbral de luminancia a 150, 160 o 170 baja los errores pero no encuentra casi nada; en Santa Rosa seguía marcando el 20 % del asfalto. En calles comunes encontraba 241 de 2.131. Por eso el hormigón viene sólo de OSM.
 - **Tiempos.** Las pruebas con Playwright usan SwiftShader, que ocupa todos los núcleos, así que el worker tarda de 10 a 30 s por tesela. Solo, sin escena, analiza una tesela de Córdoba con 20.000 casas en ~1 s (0,5 s los techos). La bajada del WMS tarda de 4 a 40 s. Cada tesela guarda en `globalThis.orthoStats` los tiempos (`timing`: bajada, análisis y cada etapa) y lo que midió.
 
-Con el servidor en 5194, `node ortho-check.mjs [escobar tierra cordoba mendoza]` espera a que se midan dos teselas y captura la calle y la vista aérea en `survey/cache/orto-*.jpg`. `npm test` incluye techos sintéticos (losa, dos aguas en cada sentido, pileta, copas, sin dato), las capas de Escobar y el mar, y la clasificación y propagación de calzadas.
+Con el servidor en 5194, `node survey/ortho-check.mjs [escobar tierra cordoba mendoza]` espera a que se midan dos teselas y captura la calle y la vista aérea en `survey/cache/orto-*.jpg`. `npm test` incluye techos sintéticos (losa, dos aguas en cada sentido, pileta, copas, sin dato), las capas de Escobar y el mar, y la clasificación y propagación de calzadas.
 
 ## Semáforos, carteles, sendas y adoquines de OpenStreetMap
 
@@ -252,7 +274,7 @@ Lo que salió de comparar la RP 25 bajo la Panamericana (Escobar) con la foto:
 - En la vista de conducción, orientá la cámara arrastrando el mouse. Presioná **B**, hacé clic sobre una pared a menos de 85 m y elegí una foto propia o autorizada. Marcá las esquinas de la pared o piso seleccionado en sentido horario desde arriba a la izquierda y guardá. Para deshacerlo, volvé a elegir la misma cara y usá **Quitar foto**. Esc cancela la selección. Funciona con los frentes texturados de las huellas de Escobar y las fachadas genéricas compatibles. Evitá fotos con personas o patentes visibles.
 - El editor rectifica la perspectiva de un plano y guarda la textura en IndexedDB del navegador para este origen. Borrar los datos del sitio elimina las fachadas locales. Las imágenes no se envían al servidor. Para reconstruir relieve hace falta información adicional, por ejemplo varias tomas con posiciones distintas como en el relevamiento de 9 de Julio.
 - Las veredas, cercos, vegetación y redes aéreas se estiman a partir de tramos y densidad urbana. Los detalles cercanos se generan por celdas de 128 m fuera de la zona central de Buenos Aires. El juego interpreta puentes y niveles positivos de la red vial, con altura nominal de 6,2 m por nivel y pendiente de aproximación del 7,2 % sobre el terreno. Estas medidas no son relevamientos. La geometría puede fallar si faltan conexiones, etiquetas o datos vecinos. Los túneles siguen excluidos.
-- Con el servidor en 5194, ejecutá `node barrio-check.mjs` para capturar las vistas de control y probar el editor con una textura de ensayo en un perfil temporal. Las capturas quedan en survey/cache.
+- Con el servidor en 5194, ejecutá `node survey/barrio-check.mjs` para capturar las vistas de control y probar el editor con una textura de ensayo en un perfil temporal. Las capturas quedan en survey/cache.
 
 ## Fachadas automáticas en Argentina
 
@@ -263,7 +285,7 @@ Se proyectan parches de las imágenes SD, con altura estimada de cámara de 2,35
 - El pie del juego muestra cantidad de paredes proyectadas en la zona, autores y enlaces a las tomas usadas. Las proyecciones y máscaras derivadas se ofrecen bajo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). En public/masks.json se registran autor, colección e identificador de cada panorama. Su ficha se obtiene en https://api.panoramax.xyz/api/collections/{colección}/items/{identificador}.
 - Fuera del paquete local de Escobar y el centro de Buenos Aires, se consultan [edificios de Overture Maps](https://docs.overturemaps.org/attribution/#buildings), edición 2026-12-16.0, © OpenStreetMap contributors, Overture Maps Foundation, ODbL. Conexión mediante PMTiles. Se estiman alturas faltantes y se recurre al mapa base si falla el paquete. El polígono es una aproximación y no confirma el aspecto actual del edificio.
 - La inferencia se ejecuta en un Web Worker con ONNX Runtime Web y [SegFormer B0 Cityscapes de NVIDIA, conversión de Xenova](https://huggingface.co/Xenova/segformer-b0-finetuned-cityscapes-1024-1024). Los pesos se consultan bajo demanda en Hugging Face. La primera carga sin máscara precalculada requiere unos 15 MB de WebAssembly y 4,4 MB del modelo antes de compresión de red. No se distribuyen los pesos en el proyecto. Se guardan en memoria hasta 300 máscaras durante la sesión. El render mantiene hasta 12 panorámicas y dos descargas simultáneas por consulta.
-- Con el servidor en 5194, node survey/masks.mjs precalcula las máscaras de las zonas de prueba sin guardar las fotos. node panorama-check.mjs centro rosario comprueba ambas zonas con Chromium. Requiere internet y escribe capturas en survey/cache.
+- Con el servidor en 5194, node survey/masks.mjs precalcula las máscaras de las zonas de prueba sin guardar las fotos. node survey/panorama-check.mjs centro rosario comprueba ambas zonas con Chromium. Requiere internet y escribe capturas en survey/cache.
 - **Banda lisa sobre la planta baja fotografiada (Escobar, foto b8).**
   - **Qué pasaba.** Sobre el local de la derecha (un edificio de 9,6 m) la foto cubría la planta baja y arriba quedaban 7 m de banda beige lisa. De lejos parecía una losa flotando.
   - **Por qué.** `projectWalls` rellenaba con un parapeto liso todo lo que había entre la foto y el techo cuando la foto era de planta baja, sin importar cuánto faltara.
@@ -303,7 +325,7 @@ La caché public/stereo-pairs.json contiene muestras de profundidad derivadas de
 ### Pruebas
 
 - npm test incluye un par estéreo sintético con profundidad conocida, una vista repetida, una imagen sin textura y una oclusión.
-- node panorama-check.mjs cuadra prueba el recorrido con el servidor de desarrollo en 5194.
+- node survey/panorama-check.mjs cuadra prueba el recorrido con el servidor de desarrollo en 5194.
 - python survey/stereo-sample.py y luego node survey/stereo-check.mjs permiten repetir la prueba de correspondencias con las vistas públicas del centro de Escobar. Agregá rosario al final de ambos comandos para la segunda zona de prueba. El control usa terreno plano y la caché local de fotos SD en escala de grises. Los resultados pueden variar frente al juego con elevación y descarga en vivo.
 
 ## Jumbo y Easy de Escobar, estacionamientos y autopista
@@ -3175,8 +3197,8 @@ curva (0,68 de fábrica); Picadas 5,8 s y 400 m en 14,1 s a 159 km/h. La ficha d
 
 ### Tanda 17 (22/12): física, picadas, autódromos, rally, vida de ruta, defensas y tránsito
 
-Cada mecánica es un módulo sin navegador con sus pruebas; main.js sólo la conecta. Cómo se juega y por qué, en `DISENO-picadas.md`,
-`DISENO-autodromos.md`, `DISENO-rally.md` y `DISENO-vida-de-ruta.md`. En las capturas (`?hora=`, `?clima=`, `?calidad=`) van apagadas,
+Cada mecánica es un módulo sin navegador con sus pruebas; main.js sólo la conecta. Cómo se juega y por qué, en `docs/DISENO-picadas.md`,
+`docs/DISENO-autodromos.md`, `docs/DISENO-rally.md` y `docs/DISENO-vida-de-ruta.md`. En las capturas (`?hora=`, `?clima=`, `?calidad=`) van apagadas,
 salvo `&vida=1`, `&picadas=1` y `&policia=1`.
 
 **Física** (`gomas.js`, `aire.js`, `rigid.js`, `tune.js`)

@@ -14,7 +14,7 @@ for (const [n, lat, lon] of [["termas", -27.511356, -64.918517], ["galvez", -34.
   page.on("pageerror", (e) => errores.set(e.message, (errores.get(e.message) || 0) + 1));
   const foto = (k) => page.screenshot({ path: `${dir}/${n}-${k}.jpg`, type: "jpeg", quality: 88 });
   try {
-    if (!lat) at = await import("../autodromo-pista.js").then((m) => m.AUTODROMOS.find((a) => /villicum/i.test(a.corto + a.nombre + a.id)).boxes);
+    if (!lat) at = await import("../src/modos/autodromo-pista.js").then((m) => m.AUTODROMOS.find((a) => /villicum/i.test(a.corto + a.nombre + a.id)).boxes);
     const t0 = Date.now();
     await page.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${at[0]}&lon=${at[1]}&calidad=media&hora=15`, { waitUntil: "commit", timeout: 60000 });
     await page.waitForFunction(() => document.querySelector("#coords")?.textContent, undefined, { timeout: 90000 });
@@ -22,7 +22,7 @@ for (const [n, lat, lon] of [["termas", -27.511356, -64.918517], ["galvez", -34.
     await foto("boxes");
     // A la pista: el punto del trazado que se ve en el tablero, a 200 m de la meta.
     const ok = await page.evaluate(async () => {
-      const m = await import("/autodromo-pista.js"), q = m.pistaEn(__world, __car.x, __car.z);
+      const m = await import("/src/modos/autodromo-pista.js"), q = m.pistaEn(__world, __car.x, __car.z);
       const c = q?.circuitos?.[0] || q?.tracks?.[0], e = c?.xz || c?.eje || c?.pts;
       if (!e) return Object.keys(q || {}).join() + " | " + Object.keys(c || {}).join();
       const i = Math.floor(e.length * 0.9), [x, z] = e[i], [u, v] = e[(i + 3) % e.length], h = Math.atan2(u - x, -(v - z));

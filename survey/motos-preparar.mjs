@@ -15,7 +15,7 @@ import sharp from "sharp";
 import { MeshoptSimplifier } from "meshoptimizer";
 import * as T from "three";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { MOTOS as MOTOS_JS } from "../motos.js";
+import { MOTOS as MOTOS_JS } from "../src/vehiculos/motos.js";
 
 // moto125 no baja de 35 mil triángulos (viene de Collada con cada cara suelta: weld no une nada y meshopt
 // no tiene aristas que colapsar): la naked es la FZ16.

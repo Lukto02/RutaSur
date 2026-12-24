@@ -12,7 +12,7 @@ try {
     await intentos(p, `http://localhost:${process.env.PUERTO || 5194}/?lat=${lat}&lon=${lon}&rumbo=0`, async () => {
       await gameWait(p, 1);
       console.log(name, await p.evaluate(async () => {
-        const { houseGrid, houseDensity, QUINTA } = await import("/quinta.js");
+        const { houseGrid, houseDensity, QUINTA } = await import("/src/barrios/quinta.js");
         const me = globalThis.__car, w = globalThis.__world, t = w.tile(me.x, me.z), out = [];
         const casas = t.neighborhood?.data || [], grid = houseGrid(casas);
         const cerca = t.roads.map((s) => {

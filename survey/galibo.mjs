@@ -8,7 +8,7 @@ await Promise.all(process.argv.slice(2).map(async (a) => {
     await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=baja&policia=0&trafico=0`, { waitUntil: "commit", timeout: 60000 });
     await p.waitForFunction(() => globalThis.__world && __world.tile(0, 0), undefined, { timeout: 100000 });
     console.log(n, await p.evaluate(async () => {
-      const { rise } = await import("/rasante.js"), t = __world.tile(0, 0), R = t.roads.filter((r) => !r.tunnel), P = R.filter((r) => r.bridge && !r.level), v = [], mal = [];
+      const { rise } = await import("/src/calles/rasante.js"), t = __world.tile(0, 0), R = t.roads.filter((r) => !r.tunnel), P = R.filter((r) => r.bridge && !r.level), v = [], mal = [];
       let alto = 0;
       for (const r of P) {
         alto = Math.max(alto, rise(r, 0));

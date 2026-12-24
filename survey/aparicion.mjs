@@ -10,7 +10,7 @@ for (const z of zonas) {
     await p.goto(`http://localhost:${process.env.PUERTO || 5245}/?lat=${lat}&lon=${lon}&calidad=baja&hora=14&policia=0`, { waitUntil: "commit" });
     await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__world?.tile(__car.x, __car.z)?.cover, undefined, { timeout: 100000 });
     console.log(n, await p.evaluate(async () => {
-      const { contact } = await import("/collide.js"), W = __world, c = __car, q = W.nearest(c.x, c.z, 12);
+      const { contact } = await import("/src/fisica/collide.js"), W = __world, c = __car, q = W.nearest(c.x, c.z, 12);
       let libre = 0;
       for (; libre < 40; libre += 1) { const x = c.x + Math.sin(c.h) * libre, y = c.z - Math.cos(c.h) * libre; if (W.obstacles(x, y, 4).some((o) => contact({ x, z: y, h: c.h }, o))) break; }
       return `a ${Math.hypot(c.x, c.z).toFixed(0)} m del punto, en ${q.kind} de ${q.w?.toFixed(1)} m, ${libre} m libres adelante`;

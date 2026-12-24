@@ -14,7 +14,7 @@ await Promise.all(args.map(async (a) => {
   // La vereda viva se arma de a una celda por cuadro: se la espera (hasta 40 s) sólo donde hay casas.
   await p.waitForFunction(() => { let n = 0, casas = false; for (const t of __world.tiles.values()) { casas ||= t.vivo?.celdas.size > 20; for (const c of t.vivo?.celdas.values() || []) n += c.choques.length; } return !casas || n > 25; }, undefined, { timeout: 40000, polling: 1000 }).catch(() => {});
   console.log(a + "\n" + (await p.evaluate(async ([modelo, capa, max]) => {
-    const { vehicle, specFor } = await import("/physics.js"), { drive, place, body } = await import("/rigid.js"), { resolve, contact } = await import("/collide.js");
+    const { vehicle, specFor } = await import("/src/fisica/physics.js"), { drive, place, body } = await import("/src/fisica/rigid.js"), { resolve, contact } = await import("/src/fisica/collide.js");
     const W = __world, C = specFor(modelo), forma = { A: (C.len ?? 4.45) / 2, W: C.track / 2 + 0.15, rr: 0.3 }, piso = () => 0, H = 1 / 120, X = __car.x, Z = __car.z;
     const capas = { vivo: [], rural: [], defensas: [] };
     for (const t of W.tiles.values()) {

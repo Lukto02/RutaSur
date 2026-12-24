@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import Pbf from "pbf";
-import { WIDTHS } from "../carriageway.js";
+import { WIDTHS } from "../src/calles/carriageway.js";
 const N = 16384;
 export const fx = (lon) => ((lon + 180) / 360) * N;
 export const fy = (lat) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * N;

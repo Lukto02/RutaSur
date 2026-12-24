@@ -62,13 +62,13 @@ if (isMainThread) {
 } else {
   const de = (v, f) => new URL(process.env[v] ? `file:///${process.env[v].replace(/\\/g, "/")}` : `../${f}`, import.meta.url).href,
     mundo = (f) => (process.env.MUNDO ? new URL(`file:///${process.env.MUNDO.replace(/\\/g, "/")}/${f}`).href : new URL(`../${f}`, import.meta.url).href);
-  const { City } = await import(mundo("city.js")),
-    { Police, route, smooth, nearestEdge, clear } = await import(process.env.POLICE ? de("POLICE") : mundo("police.js")),
-    { drive, body } = await import(mundo("rigid.js")),
-    { vehicle } = await import(mundo("physics.js")),
-    { ownSpec } = await import(mundo("tune.js")),
-    { resolve } = await import(mundo("collide.js")),
-    { SURFACES } = await import(mundo("surface.js")),
+  const { City } = await import(mundo("src/transito/city.js")),
+    { Police, route, smooth, nearestEdge, clear } = await import(process.env.POLICE ? de("POLICE") : mundo("src/policia/police.js")),
+    { drive, body } = await import(mundo("src/fisica/rigid.js")),
+    { vehicle } = await import(mundo("src/fisica/physics.js")),
+    { ownSpec } = await import(mundo("src/taller/tune.js")),
+    { resolve } = await import(mundo("src/fisica/collide.js")),
+    { SURFACES } = await import(mundo("src/fisica/surface.js")),
     { cargar } = await import("./transito-real.mjs"),
     { calzada } = await import("./filtrar-real.mjs"),
     PERFIL = { habil: 1.12, torpe: 0.86 }[process.env.PERFIL] || 1;

@@ -2,9 +2,9 @@
 // de frente a 40 contra una pared, de costado contra un estacionado (en T y de punta contra su
 // esquina), un roce contra un poste, a 150 contra una pared (que no la atraviese) y salir marcha
 // atrás después del golpe (que no quede trabado). Uso: node survey/choques-rigido.mjs [modelo]
-import { vehicle, specFor } from "../physics.js";
-import { drive, place, attitude, body } from "../rigid.js";
-import { resolve, flat, contact } from "../collide.js";
+import { vehicle, specFor } from "../src/fisica/physics.js";
+import { drive, place, attitude, body } from "../src/fisica/rigid.js";
+import { resolve, flat, contact } from "../src/fisica/collide.js";
 
 const H = 1 / 120,
   deg = (x) => ((x * 180) / Math.PI).toFixed(1),

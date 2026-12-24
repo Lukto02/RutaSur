@@ -7,7 +7,7 @@ for (const l of process.argv.slice(2)) {
   await p.waitForFunction(() => globalThis.__world && globalThis.__coche && [...__world.tiles.values()].some((t) => t.stations && t.group), undefined, { timeout: 60000 }).catch(() => {});
   await p.waitForTimeout(7000);
   console.log(l + "\n" + await p.evaluate(async ([lat, lon]) => {
-    const { deckAt } = await import("/bridges.js"), { closest } = await import("/physics.js"); let x, z, best = 1e9, S;
+    const { deckAt } = await import("/src/calles/bridges.js"), { closest } = await import("/src/fisica/physics.js"); let x, z, best = 1e9, S;
     const c = __coche.position, [a0, o0] = __world.ll(c.x, c.z); x = c.x + (lon - o0) * 111320 * Math.cos(lat * Math.PI / 180); z = c.z - (lat - a0) * 111320;
     const t = __world.tile(x, z); if (!t?.roads) return "sin tesela";
     for (const r of t.roads) if (r[5] === "motorway" && r.partner) { const q = closest(x, z, r); if (q.d < best) (best = q.d), (S = r); }

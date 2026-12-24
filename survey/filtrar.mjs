@@ -2,7 +2,7 @@
 // El auto propio es un fantasma que va por su carril a velocidad fija (no frena ni choca): cuenta a cuántos pasa, cuántos vienen de
 // frente, el hueco entre uno y otro (s) y el rato más largo sin nadie.   node survey/filtrar.mjs [carpeta con otro city.js]
 import { pathToFileURL } from "node:url";
-const { City } = await import(process.argv[2] ? pathToFileURL(process.argv[2] + "/city.js").href : "../city.js");
+const { City } = await import(process.argv[2] ? pathToFileURL(process.argv[2] + "/src/transito/city.js").href : "../src/transito/city.js");
 const S = 1000, seg = (x, z, u, v, kind, w, oneway) => { const r = [x, z, u, v, w, kind, Math.min(x, u), Math.max(x, u), Math.min(z, v), Math.max(z, v)]; r.oneway = oneway; return r; };
 function mundo(tipo) {
   const tiles = new Map();

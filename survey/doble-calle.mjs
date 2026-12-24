@@ -5,7 +5,7 @@ await p.addInitScript(() => { let r; Object.defineProperty(globalThis, "__render
 await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=alta&policia=0&trafico=0`, { waitUntil: "commit" });
 await p.waitForFunction(() => globalThis.__world && !__world.pending.size && __world.tile(0, 0), undefined, { timeout: 60000 }).catch(() => {});
 console.log(await p.evaluate(async () => {
-  const T = await import("/node_modules/.vite/deps/three.js"), { closest } = await import("/physics.js"), o = [];
+  const T = await import("/node_modules/.vite/deps/three.js"), { closest } = await import("/src/fisica/physics.js"), o = [];
   for (const [k, t] of __world.tiles) {
     const c = []; t.group.updateMatrixWorld(true);
     t.group.traverse((m) => { if (!m.isMesh || !m.geometry?.attributes?.position || m.isInstancedMesh) return; const h = []; try { m.raycast(new T.Raycaster(new T.Vector3(0, 5000, 0), new T.Vector3(0, -1, 0)), h); } catch {} for (const q of h.slice(0, 1)) c.push(q.point.y.toFixed(2)); });

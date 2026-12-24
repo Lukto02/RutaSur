@@ -26,7 +26,7 @@ if (dir === "resumen") {
 }
 await import("./turno-gpu.mjs");
 const { chromium } = await import("playwright");
-const { orthoLayers } = await import("../ortho.js");
+const { orthoLayers } = await import("../src/mapa/ortho.js");
 mkdirSync(dir, { recursive: true });
 const puntos = JSON.parse(readFileSync(file, "utf8")).slice(+from, +to),
   fotos = process.env.FOTOS !== "0";
