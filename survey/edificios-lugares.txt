@@ -1,0 +1,25 @@
+# Muestra de casas y rejas además de survey/variedad.txt (nombre,lat,lon)
+quilmes,-34.7240,-58.2600
+laplata,-34.9330,-57.9700
+cordoba-norte,-31.3900,-64.2100
+cordoba-centro,-31.4170,-64.1830
+corrientes,-27.4690,-58.8300
+resistencia,-27.4510,-58.9860
+santafe,-31.6330,-60.7000
+bahia,-38.7180,-62.2660
+neuquen,-38.9520,-68.0590
+trelew,-43.2530,-65.3090
+lujan,-34.5660,-59.1140
+adrogue,-34.8000,-58.3900
+laferrere,-34.7560,-58.6000
+tilcara,-23.5770,-65.3950
+sanluis,-33.3020,-66.3370
+catamarca,-28.4690,-65.7800
+formosa,-26.1850,-58.1750
+gualeguaychu,-33.0090,-58.5170
+chascomus,-35.5750,-58.0100
+riocuarto,-33.1230,-64.3490
+almagro,-34.6100,-58.4200
+tucuman,-26.8300,-65.2050
+areco,-34.2440,-59.4730
+viedma,-40.8130,-62.9960

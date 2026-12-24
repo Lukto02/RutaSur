@@ -10,15 +10,30 @@ const caja = (v) => v.reduce((b, [x, z]) => [Math.min(b[0], x), Math.max(b[1], x
 
 /**
  * Saca de `casas` las bajas (menos de 10 m) que están casi enteras adentro de una plaza de `plazas` y que OSM no tiene como edificio.
- * `osm`: [{ vertices }]. Los parques de más de 20 ha no cuentan: un parque nacional tiene pueblos adentro.
+ * `osm`: [{ vertices }]. Los de 20 a 150 ha (el Sarmiento de Córdoba, 32) cuentan si casi no hay nada
+ * construido adentro; los más grandes no: un parque nacional tiene pueblos.
  */
 export function sinCopas(casas, plazas, osm) {
-  const P = plazas.filter((r) => r.length > 3 && superficie(r) < 2e5).map((r) => ({ r, b: caja(r) })),
+  const P = plazas.filter((r) => r.length > 3 && superficie(r) < 15e5).map((r) => ({ r, b: caja(r) })).filter(({ r, b }) => {
+      const total = superficie(r);
+      if (total < 2e5) return true;
+      let hay = 0;
+      for (const h of casas) if (h.x >= b[0] && h.x <= b[1] && h.z >= b[2] && h.z <= b[3] && contiene(r, h.x, h.z)) hay += superficie(h.vertices);
+      return hay < total * 0.05;
+    }),
     O = osm.map((h) => ({ r: h.vertices, b: caja(h.vertices) })),
     en = (L, x, z) => L.some(({ r, b }) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3] && contiene(r, x, z));
   if (!P.length) return casas;
   return casas.filter((h) => {
-    if (h.osm || h.h >= 10 || !en(P, h.x, h.z)) return true;
+    if (!en(P, h.x, h.z)) return true;
+    const area = superficie(h.vertices);
+    // Lo de OSM queda, pero un kiosco o un monumento sin alto en el mapa no mide 17 m: es la copa que tiene arriba (Resistencia).
+    if (h.osm) {
+      if (!h.tagged && area < 60 && h.h > 3.6) h.h = 3.4;
+      return true;
+    }
+    // Una copa llega a 22 m y va en manchas chicas; más alto o más grande es un edificio.
+    if (h.h >= 22 || (h.h >= 10 && area > 260)) return true;
     const adentro = h.vertices.filter(([x, z]) => en(P, h.x + (x - h.x) * 0.85, h.z + (z - h.z) * 0.85)).length;
     return adentro < h.vertices.length * 0.7 || en(O, h.x, h.z) || h.vertices.some(([x, z]) => en(O, h.x + (x - h.x) * 0.5, h.z + (z - h.z) * 0.5));
   });

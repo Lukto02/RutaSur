@@ -755,3 +755,15 @@ No empezar nada hasta que lo vuelva a pedir. Suite completa (1.053), compilado y
 - Pendiente: en los peajes (Dock Sud, Illia) y donde se abren las manos quedan tramos cortos sin división.
 - Pendiente: el Acceso Sur de Mendoza (-33.0857, -68.8763) tiene `oneway=no` en OSM y sale como ruta de doble mano.
 - Pendiente: no se compararon con fotos de calle (Panoramax no respondía ese día); la Gral. Paz, el Acceso Oeste y Córdoba, sin foto real.
+
+## Cruces y colectoras (24/12)
+
+`piso-cruce.js` (qué piso manda donde dos calles se pisan), `colectoras.js` (`r.tope`: ancho máximo por tener otra calle pegada; respetarlo si se vuelve a fijar `r[4]`), `world.js` (`enOtra`, `cornerFillets`), `relieve.js`.
+- Pendiente: calzadas encimadas con 15 a 75 cm de diferencia en cruces en cuesta (Mar del Plata -38.00498,-57.54264: 63 cm, no cambió con los cruces en diagonal; Rosario -32.94556,-60.63215: 53 cm; Ushuaia -54.80460,-68.30489: 58 cm). Gral. Paz: 27 cm de terreno sobre una rama (-34.54888,-58.49287). Medidas con `seguir.mjs` y limpias: Altas Cumbres (2 km) y RN 7 en la cordillera (2 km); la RN 3 casi sin medir.
+
+## Casas y rejas (24/12)
+
+`desencimar.js`, `cercos.js` (nuevos), `barrio.js`, `linea.js`, `copas.js`, `cuadra.js`, `villa.js`, `world.js` (`enParque`, `osmBuildings(ajenos)`).
+- Pendiente: un frente de avenida pelado en el centro de Mar del Plata; 414 torres flacas; 380 casas a menos de 85 cm del cordón; dos vueltas de reja que se cruzan en Chascomús.
+- Pendiente: si falla la descarga de las huellas del satélite, el pueblo sale sin casas (pasó una vez en Pinamar) y no se reintenta.
+- Rutas abiertas seguidas con `seguir.mjs`: RN 3 (Azul, Trelew), RN 14 (Concordia) y RN 40 (Esquel) sin nada de más de 16 cm; Trelew, Concordia y Esquel con menos de 1 km medido cada una.

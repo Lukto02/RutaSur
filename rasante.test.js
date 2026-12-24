@@ -261,3 +261,10 @@ test("la bajada en puente de una autopista llega a la calle: la calle no sube", 
   // Si la rama cruza otra calle justo antes de llegar, sigue alta como antes.
   assert.ok(arma([road(15, -5, 15, 60, "minor")]).calle > 4);
 });
+test("enrasar: dos manos que se pisan sobre tierra quedan a la misma altura aunque no compartan nudo", () => {
+  const tramo = (x, z, u, v, s, e) => Object.assign([x, z, u, v, 7, "secondary"], { lengthM: Math.hypot(u - x, v - z), start: s, end: e, oneway: 1 });
+  const a = tramo(0, 0, 60, 0, 4, 1.5),
+    b = tramo(60, 6, 0, 6, 0.3, 2.8);
+  enrasar([a, b]);
+  for (const t of [15, 30, 45]) assert.ok(Math.abs(rise(a, t) - rise(b, 60 - t)) < 0.2, `${t}: ${rise(a, t)} ${rise(b, 60 - t)}`);
+});

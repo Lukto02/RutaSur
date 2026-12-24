@@ -534,7 +534,9 @@ export function llegarANivel(segs) {
       k = Math.min(s.n - 1, Math.floor(q));
     return prof[k] + (prof[k + 1] - prof[k]) * (q - k);
   };
-  const cambios = [];
+  const cambios = [],
+    // La colectora que se angostó (colectoras.js) manda en el cruce como antes: más angosta que la bajada, quedaba afuera y el escalón volvía.
+    medio = (s) => Math.max(s.hw, (s.r.eraAncho || 0) / 2);
   for (const s of segs) {
     if (s.r.bridge || s.hill || s.L < 6) continue;
     // Las mesetas de `s`: { c: dónde la cruza, f: media meseta, h: altura en c, g: pendiente de la otra a lo largo de `s`, hw }.
@@ -544,10 +546,10 @@ export function llegarANivel(segs) {
       for (const o of grid.get(k) || []) {
         if (visto.has(o)) continue;
         visto.add(o);
-        const ancha = o.hw >= s.hw + 1;
-        if (!ancha && o.hw < s.hw - 0.5) continue;
+        const ancha = medio(o) >= medio(s) + 1;
+        if (!ancha && medio(o) < medio(s) - 0.5) continue;
         const m = s.dx * o.dz - s.dz * o.dx;
-        if (Math.abs(m) < (ancha ? 0.5 : 0.7)) continue;
+        if (Math.abs(m) < (ancha ? 0.3 : 0.7)) continue; // en diagonal también (Moreno y la costanera, Mar del Plata: 26°)
         const wx = o.x - s.x,
           wz = o.z - s.z,
           c = (wx * o.dz - wz * o.dx) / m,
@@ -1108,11 +1110,13 @@ export class Relief {
           f = q - k;
         if (i === id || j === id) continue;
         const alto = (n) => this.base(n.x, n.z);
-        if (Math.abs(alto(P) - alto(nodes[i]) * (1 - f) - alto(nodes[j]) * f) > MANOS_DIF) continue;
+        // Si todavía se pisan (donde la ruta se abre en dos) no hay dos niveles posibles, diga lo que diga el DEM.
+        if (men > 0.3 && Math.abs(alto(P) - alto(nodes[i]) * (1 - f) - alto(nodes[j]) * f) > MANOS_DIF) continue;
         this.stats.manos++;
         // Sin tope de pendiente (Infinity): lo que las junta es la rigidez.
-        if (f < 0.98) edges.push([id, i, MANOS_K * (1 - f), Infinity, 1]);
-        if (f > 0.02) edges.push([id, j, MANOS_K * f, Infinity, 1]);
+        const G = GRADE[s.r[5]] ?? 0.15; // para la ladera (climbSteps)
+        if (f < 0.98) edges.push([id, i, MANOS_K * (1 - f), Infinity, 1, undefined, G]);
+        if (f > 0.02) edges.push([id, j, MANOS_K * f, Infinity, 1, undefined, G]);
       }
     }
   }
@@ -1295,8 +1299,11 @@ export class Relief {
     const chained = (i, j) => next.get(i)?.has(j) || [...(next.get(i) || [])].some((k) => next.get(k).has(j));
     yield;
     const links = [];
-    for (const [i, j, , G, len, tie] of edges)
-      if ((nodes[i].hill > 0 || nodes[j].hill > 0) && i !== j && !(tie && chained(i, j))) links.push({ i: add(i), j: add(j), G, len, tie });
+    // El lazo entre las dos manos (atarManos) va con la pendiente de la ruta y la distancia real: con Infinity, solveProfile lo tomaba por una
+    // huella y no hacía nada (Cuesta del Obispo: las manos a 1,4 m donde la ruta se abre).
+    for (const [i, j, , G, len, tie, mano] of edges)
+      if ((nodes[i].hill > 0 || nodes[j].hill > 0) && i !== j && !(tie && chained(i, j)))
+        links.push(mano ? { i: add(i), j: add(j), G: mano, len: Math.max(1, Math.hypot(nodes[i].x - nodes[j].x, nodes[i].z - nodes[j].z)), tie } : { i: add(i), j: add(j), G, len, tie });
     let bank = null;
     if (links.length) {
       const solved = yield* solveProfile(net, links);
@@ -1685,7 +1692,11 @@ export class Relief {
       // misma altura, como siempre (1,5 m); también pasada la punta de un tramo que sigue (cap).
       let wide = href === null || cap ? 1.5 : Math.min(8, Math.max(1.5, Math.abs(P - href) / 0.06));
       wide = angosta(wide, s, cerca, d - s.hw + dmin, P - href);
-      const sw = (1 - smooth(ds, ds + Math.max(1.5, wide / 2), d)) * (1 - smooth(0, wide, d - s.hw - dmin));
+      let sw = (1 - smooth(ds, ds + Math.max(1.5, wide / 2), d)) * (1 - smooth(0, wide, d - s.hw - dmin));
+      // Adentro de una calzada, la de al lado a otro nivel no la inclina: el desnivel va entre los dos bordes. Con 0,8 m entre las dos manos de
+      // Belgrano (Rosario) el borde caía 36 cm y el pasto asomaba por el medio del hormigón, que va recto de cordón a cordón.
+      // Sólo si van a la par: en un cruce tienen que fundirse (General Roca, Ushuaia: 28 cm de golpe en el borde).
+      if (sw > 0 && href !== null && !cap && d > s.hw && dmin < 0.6) sw *= 1 - smooth(0.6, 0.85, Math.abs(s.dx * cerca.dx + s.dz * cerca.dz)) * smooth(0.2, 0.45, Math.abs(P - href)) * smooth(-0.6, -0.05, -dmin) * smooth(0, 0.5, d - s.hw);
       if (sw > 0) {
         const hs = d <= s.hw ? top : P - crown * s.hw - cae * (d - s.hw);
         const w = sw * sw;

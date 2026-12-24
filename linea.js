@@ -196,7 +196,7 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
         O = ([a, b]) => s * ((b - z) * dx - (a - x) * dz) - ancho / 2;
       const [mx, mz] = P(L / 2, 10),
         cov = lleno(mx, mz);
-      if (cov < (capital ? 0.22 : 0.3)) continue;
+      if (cov < (capital ? 0.22 : 0.12)) continue;
       const n = Math.ceil(L),
         cerca = new Set();
       for (let t = 0; t <= L; t += 14)
@@ -255,7 +255,11 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
       }
       pisos /= hay || 1;
       // Cuadra de frente continuo: casi llena y, afuera de la Capital, con la mayoría ya sobre la línea (o de edificios).
-      const firme = capital ? hay / vale > 0.25 : hay / vale > 0.45 && (enLinea / (hay || 1) > 0.45 || (pisos > 2.6 && cov > 0.42));
+      // Donde hay torres no quedan manzanas peladas: el satélite sólo vio las altas y Mar del Plata salía de prismas sueltos en el pasto.
+      // Tienen que estar cerca de la línea: las de un complejo (Lugano, Fuerte Apache) están adentro del parque.
+      const torres = pisos > 4 && hay / vale > 0.2 && enLinea / (hay || 1) > 0.25;
+      if (cov < (capital ? 0.22 : 0.3) && !torres) continue;
+      const firme = torres || (capital ? hay / vale > 0.25 : hay / vale > 0.45 && (enLinea / (hay || 1) > 0.45 || (pisos > 2.6 && cov > 0.42)));
       if (!firme) continue;
       const lim = capital ? 9 : cov > 0.45 ? 6 : 3.5;
       // 1. Cada casa a la línea: se corre su pared del frente, la que está sobre la vereda para atrás y la hundida para adelante.
@@ -352,7 +356,7 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
           // Con un edificio pegado atrás no se cierra nada: la tapia le tapaba el frente. En la esquina, menos: ahí está su
           // ochava (Yrigoyen y Rivadavia, Quilmes: un paredón cruzado sobre la vereda) o la de la casa que va a ir.
           const esquina = (i === 0 && e0) || (i === ws.length - 1 && e1);
-          if (D < (esquina ? 5 : 2.1)) return;
+          if (D < (esquina ? 5 : 2.1) || D * ww < 10) return;
           if (!esquina && ww > 6.5 && D > 8 && q < 5) return lote("playon");
           if (!esquina && ww > 6.5 && D > 7 && q < 8) return lote("obra");
           if (!esquina && q < 13) return lote("tapia");

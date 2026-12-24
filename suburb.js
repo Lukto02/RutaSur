@@ -24,7 +24,7 @@ import { parkedLod, parkedMeshes } from "./models.js";
 import { pickColor, pickKind } from "./vehicles.js";
 import { dibujo as cuantoDibujo } from "./graficos.js";
 import { caras } from "./contencion.js";
-import { CARTELES, LOCALES, colorTorre, ladrilloVisto, lotes, pisadas, pisosBajos, plantaBaja, rellenoPB, retiro, techoPB, vanosDeBalcon } from "./cuadra.js";
+import { CARTELES, LOCALES, colorTorre, enLadera, ladrilloVisto, lotes, pisadas, pisosBajos, plantaBaja, rellenoPB, retiro, techoPB, vanosDeBalcon } from "./cuadra.js";
 import { pintarCarteles, pintarLocales } from "./locales.js";
 import { REGION_STRIPS, regionalWalls, regionalWall, regionalPieces, chimenea, tejado, isTeja, tejaColor, moldurasCerca, chapaColor } from "./regional-piezas.js";
 import { techoPara, faldones, mediaAgua, chapaMedida } from "./techos.js"; // qué techo lleva según el censo y la región
@@ -1922,6 +1922,7 @@ export class Neighborhood {
     for (const house of cell.houses) {
       // Barrio popular (villa.js, house.villa de villaHouses): ladrillo hueco, losa, tanque, escaleras.
       if (house.villa && !house.church && !house.school && !house.station && !(house.shop >= 0)) {
+        popular.suelo = this.height;
         villaHouse(house, this.height(house.x, house.z), popular, cell.edges);
         continue;
       }
@@ -1980,6 +1981,13 @@ export class Neighborhood {
         const front = Math.max(y - 6, Math.min(y + 6, Math.max(sum / count, Math.min(hi - 0.8, sum / count + Math.max(0.8, h * 0.3)))));
         // El tope es según el alto: una casa de un piso subida 6 m quedaba como una torre del lado bajo (San Isidro).
         if (Math.abs(front - y) > 0.12) y = front;
+      }
+      // En ladera, que el terreno no le tape las paredes: sube el piso (del lado bajo van pisos de más, pisosBajos) y, si ni así el techo
+      // queda afuera, un piso más. En Iruya y Humahuaca asomaba sólo el techo. Con frente a la calle sube poco: la puerta tiene que llegar.
+      if (!house.canopy && !house.box) {
+        const alza = enLadera(v, this.height, y, h, fronted);
+        (y = alza.y), (h = alza.h);
+        house.pared = h;
       }
       house.base = y;
       const desgastar = (s, lk) => marcar([sides, tops, shopfronts], local, { house, seed: s, estilo: lk?.style, material: lk?.material, pisos: floorsOf(hData), base: y, facing });

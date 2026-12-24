@@ -1,3 +1,5 @@
+import { stretches, tramosDeReja } from "./cercos.js";
+export { stretches }; // plantas.test.js
 import * as T from "three";
 import { canopy } from "./foliage.js";
 let leafSeed = 345;
@@ -269,21 +271,6 @@ export function byCorner(near, r, x, z, gap) {
   }
   return false;
 }
-// Los tramos [t0, t1] de a..d donde open(t) da libre, mirado cada 1,4 m como mucho (el paso del cerco).
-export function stretches(a, d, open, step = 1.4) {
-  const n = Math.max(1, Math.ceil((d - a) / step)),
-    out = [];
-  let from = null;
-  for (let i = 0; i <= n; i++) {
-    const ok = i < n && open(a + ((d - a) * (i + 0.5)) / n);
-    if (ok && from === null) from = i;
-    if (!ok && from !== null) {
-      out.push([a + ((d - a) * from) / n, a + ((d - a) * i) / n]);
-      from = null;
-    }
-  }
-  return out;
-}
 // Mezcla de dos colores hex: k = 0 da a, 1 da b.
 const mezcla = (a, b, k) => [16, 8, 0].reduce((s, c) => s | (Math.round(((a >> c) & 255) * (1 - k) + ((b >> c) & 255) * k) << c), 0);
 export class Barrio {
@@ -421,12 +408,13 @@ export class Barrio {
     for (const c of this.cells.values()) if (c.mesh && (x === undefined || (Math.abs(c.x - x) < 90 && Math.abs(c.z - z) < 90))) c.stale = true;
   }
   // Si hay casas a menos de `r` m de (X, Z) (sin datos de casas, se supone que sí).
-  homesNear(X, Z, r) {
+  homesNear(X, Z, r, minimo = 1) {
     if (!this.neighborhood) return true;
+    let hay = 0;
     for (let u = -1; u <= 1; u++)
       for (let v = -1; v <= 1; v++) {
         const homes = this.neighborhood.cells.get(Math.floor(X / 128) + u + "," + (Math.floor(Z / 128) + v))?.houses;
-        if (homes?.some((h) => Math.abs(h.x - X) < r + 20 && Math.abs(h.z - Z) < r + 20 && Math.hypot(h.x - X, h.z - Z) < r))
+        if (homes?.some((h) => Math.abs(h.x - X) < r + 20 && Math.abs(h.z - Z) < r + 20 && Math.hypot(h.x - X, h.z - Z) < r && ++hay >= minimo))
           return true;
       }
     return false;
@@ -438,6 +426,10 @@ export class Barrio {
     return !!this.taken?.some(
       ({ ring, box }) => X >= box[0] && X <= box[1] && Z >= box[2] && Z <= box[3] && contains(ring, X, Z),
     );
+  }
+  // Adentro de una plaza o de un parque (world.js, plazaRings).
+  enPlaza(X, Z) {
+    return !!this.plazas?.some(({ ring, box }) => X >= box[0] && X <= box[1] && Z >= box[2] && Z <= box[3] && contains(ring, X, Z));
   }
   // Calles en los 32 m de alrededor (grilla armada una vez por tesela).
   streetsNear(x, z) {
@@ -464,6 +456,25 @@ export class Barrio {
     return homes?.find(
       (h) => h.vertices && Math.abs(h.x - X) < 60 && Math.abs(h.z - Z) < 60 && contains(h.vertices, X, Z),
     );
+  }
+  // La casa que contiene el punto, con una grilla fina de toda la tesela: el cerco pregunta decenas de veces por lote.
+  casaEn(X, Z) {
+    if (!this.neighborhood) return;
+    if (!this.casasGrid) {
+      this.casasGrid = new Map();
+      for (const c of this.neighborhood.cells.values())
+        for (const h of c.houses) {
+          if (h.canopy || !h.vertices) continue;
+          let a = Infinity, b = -Infinity, e = Infinity, f = -Infinity;
+          for (const [x, z] of h.vertices) (a = Math.min(a, x)), (b = Math.max(b, x)), (e = Math.min(e, z)), (f = Math.max(f, z));
+          for (let i = Math.floor(a / 16); i <= Math.floor(b / 16); i++)
+            for (let j = Math.floor(e / 16); j <= Math.floor(f / 16); j++) {
+              const k = i * 65536 + j;
+              this.casasGrid.has(k) ? this.casasGrid.get(k).push(h) : this.casasGrid.set(k, [h]);
+            }
+        }
+    }
+    return this.casasGrid.get(Math.floor(X / 16) * 65536 + Math.floor(Z / 16))?.find((h) => contains(h.vertices, X, Z));
   }
   // Obstáculos para los choques (collide.js) a menos de R de (x, z).
   obstacles(x, z, R, out) {
@@ -857,8 +868,10 @@ export class Barrio {
             Z = z + t * dz + s * (width / 2 + o) * dx;
           return [X, this.height(X, Z) + h, Z];
         };
+        // El punto en planta: la altura del suelo es lo caro de pt, y las preguntas de lugar libre no la usan.
+        const xz = (t, o) => [x + t * dx - s * (width / 2 + o) * dz, z + t * dz + s * (width / 2 + o) * dx];
         const free = (t, o, pad) => {
-          const [a, , d] = pt(t, o, 0);
+          const [a, d] = xz(t, o);
           return (
             this.owns(a, d) &&
             !this.overlaps(a, d, pad, r) &&
@@ -866,7 +879,7 @@ export class Barrio {
           );
         };
         const pisa = (t, o, pad) => {
-          const [a, , d] = pt(t, o, 0);
+          const [a, d] = xz(t, o);
           // Lejos del cordón también cuenta la calle propia: con `r` ignorada no se veía el asfalto de la esquina (Areco).
           return this.overlaps(a, d, pad, r) || (o > 3 && !!this.overlaps(a, d, Math.min(pad, 1.2)));
         };
@@ -899,6 +912,15 @@ export class Barrio {
             rep,
             1,
           );
+        // En un lomo o en una barranca, el paño se parte cada 2 m para seguir el piso: entero, la punta del medio quedaba en el aire.
+        // Se mira en cuatro puntos y no sólo en el medio: el lomo puede estar corrido hacia una punta.
+        const corridos = (a, d, poner) => {
+          const y = (t) => pt(t, 3, 0)[1],
+            ya = y(a),
+            yd = y(d),
+            n = [0.2, 0.4, 0.6, 0.8].some((k) => Math.abs(y(a + (d - a) * k) - (ya + (yd - ya) * k)) > 0.12) ? Math.ceil((d - a) / 2) : 1;
+          for (let k = 0; k < n; k++) poner(a + ((d - a) * k) / n, a + ((d - a) * (k + 1)) / n);
+        };
         // La baldosa del lote de 11 m que contiene a t: el mismo tono hasta la pared.
         const vereda = (t) => {
           const [vx, , vz] = pt(start + 1 + Math.floor((t - start - 1) / 11) * 11 + 5.5, 1.4, 0);
@@ -913,21 +935,25 @@ export class Barrio {
           c.baldios.push({ p: [pt(a, 3.05, 0), pt(d, 3.05, 0), pt(d, 9, 0), pt(a, 9, 0)], tapia: front === 2 });
           if (front < 2) {
             // Alambrado de 1,5 m en postes de hormigón cada 2,5 m.
-            face(wire, a, d, 3.05, 0.05, 1.5, 0xffffff, (d - a) / 1.2);
+            corridos(a, d, (p, q) => face(wire, p, q, 3.05, 0.05, 1.5, 0xffffff, (q - p) / 1.2));
             for (let t = a; t <= d + 0.01; t += (d - a) / Math.max(1, Math.round((d - a) / 2.5)))
               beam(b, pt(t, 3.05, 0), pt(t, 3.05, 1.6), 0.06, 0x9c9a92);
-            const A = pt(a, 3.05, 0),
-              D = pt(d, 3.05, 0);
-            c.edges.push([A[0], A[2], D[0], D[2], 0.1]);
+            corridos(a, d, (p, q) => {
+              const A = pt(p, 3.05, 0),
+                D = pt(q, 3.05, 0);
+              c.edges.push([A[0], A[2], D[0], D[2], 0.1]);
+            });
           } else if (front === 2) {
             // Tapia de ladrillo hueco sin revocar (33 × 18 cm: la vuelta del canvas a 0,66 × 0,72 m),
             // algo más claro y anaranjado que el común; el lado de atrás, más oscuro.
-            brick.quad(pt(a, 3.1, 0), pt(d, 3.1, 0), pt(d, 3.1, 1.9), pt(a, 3.1, 1.9), 0xf4dccb, (d - a) / 0.66, 1.9 / 0.72);
-            brick.quad(pt(a, 3.3, 0), pt(d, 3.3, 0), pt(d, 3.3, 1.9), pt(a, 3.3, 1.9), 0xd8c0b0, (d - a) / 0.66, 1.9 / 0.72);
-            strip(a, d, 3.1, 3.3, 1.9, 0x8c5c48);
-            const A = pt(a, 3.2, 0),
-              D = pt(d, 3.2, 0);
-            c.edges.push([A[0], A[2], D[0], D[2], 0.12]);
+            corridos(a, d, (a, d) => {
+              brick.quad(pt(a, 3.1, 0), pt(d, 3.1, 0), pt(d, 3.1, 1.9), pt(a, 3.1, 1.9), 0xf4dccb, (d - a) / 0.66, 1.9 / 0.72);
+              brick.quad(pt(a, 3.3, 0), pt(d, 3.3, 0), pt(d, 3.3, 1.9), pt(a, 3.3, 1.9), 0xd8c0b0, (d - a) / 0.66, 1.9 / 0.72);
+              strip(a, d, 3.1, 3.3, 1.9, 0x8c5c48);
+              const A = pt(a, 3.2, 0),
+                D = pt(d, 3.2, 0);
+              c.edges.push([A[0], A[2], D[0], D[2], 0.12]);
+            });
           }
           // Yuyos: dos planos cruzados cada mata, de 0,3 a 0,9 m, con la textura de pasto alto, tréboles y
           // hojas (weedsMat; las de dryGrass, abiertas desde un punto, se leían como agaves).
@@ -1060,13 +1086,31 @@ export class Barrio {
           }
         }
         if (!bare && !quinta && (kind === "minor" || kind === "tertiary" || (!r.wild && r.island !== s && (kind === "secondary" || kind === "primary")))) {
+          // La reja sigue la línea municipal pero no atraviesa la casa que llega hasta ahí, no va pegada a una pared y dobla en la esquina
+          // justo donde nace la de la otra calle (iba a 1 m del cordón ajeno y se cruzaban).
+          const construido = (t, o) => this.casaEn(...xz(t, o)),
+            // Se guarda: el mismo punto se pregunta para la reja, la vereda y la vuelta de la medianera.
+            cruzan = new Map(),
+            enEsquina = (t, gap = 2.9) => {
+              const k = Math.round(t * 20) * 8 + (gap > 3 ? 1 : 0);
+              if (!cruzan.has(k)) cruzan.set(k, byCorner(this.streetsNear(...xz(t, 3)), r, ...xz(t, 3), gap));
+              return cruzan.get(k);
+            },
+            contraPared = (t) => !!(construido(t, 3) || construido(t, 3.6) || construido(t, 4.2) || construido(t, 4.8)),
+            abierto = (t) => free(t, 3, 0.7) && !enEsquina(t),
+            panos = [];
           for (let a = start + 1; a < end - 5; a += 11) {
-            const d = Math.min(a + 10.96, end - 1);
-            if (!free(a, 3, 1) || !free(d, 3, 1) || !free((a + d) / 2, 3, 1.4))
-              continue;
+            const d = end - 1 - (a + 10.96) < 5 ? end - 1 : a + 10.96;
+            const tramos = tramosDeReja(a, d, { abierto, contraPared, enEsquina });
+            const entero = free(a, 3, 1) && free(d, 3, 1) && free((a + d) / 2, 3, 1.4);
+            if (!entero && !tramos.length) continue;
             const [X, , Z] = pt((a + d) / 2, 12, 0);
             // Detrás está el paredón de un barrio cerrado (o adentro de uno): sin cerco ni baldío.
             if (this.gated?.length && gatedAt(this.gated, X, Z)) continue;
+            // Ni entre dos manos o contra otra calle: ahí no hay fondo de lote (quedaba un paño solo en el cantero).
+            if (pisa((a + d) / 2, 5.5, 0.3) || pisa((a + d) / 2, 8, 0.3)) continue;
+            // Del lado de una plaza no hay lote: la cercaban por el kiosco de adentro o por las casas de enfrente.
+            if (this.enPlaza(X, Z) || this.enPlaza(pt((a + d) / 2, 5, 0)[0], pt((a + d) / 2, 5, 0)[2])) continue;
             // Por acá pasa el tren: la reja del lote cruzaba las vías (Don Bosco, Escobar).
             if (this.vias?.length && pasaTren(this.vias, pt(a, 5, 0), pt(d, 5, 0), 4)) continue;
             if (this.neighborhood) {
@@ -1083,12 +1127,13 @@ export class Barrio {
               ) {
                 // Sin casa en el lote pero con casas en la cuadra: baldío.
                 if (
+                  entero &&
                   !homes?.some((h) => Math.hypot(h.x - X, h.z - Z) < 10) &&
                   // Entre monoblocks (Fuerte Apache, captura t5/monoblocks) el lote sin casa es el
                   // pasto común del complejo, sin alambrado ni tapia: no es baldío.
                   !homes?.some((h) => h.h >= 9 && Math.hypot(h.x - X, h.z - Z) < 35) &&
-                  [[(a + d) / 2, 5], [a + 2, 8], [d - 2, 8], [(a + d) / 2, 12]].every(([tt, oo]) => !this.builtAt(...[pt(tt, oo, 0)[0], pt(tt, oo, 0)[2]])) &&
-                  this.homesNear(X, Z, 40) &&
+                  [[(a + d) / 2, 5], [a + 2, 8], [d - 2, 8], [(a + d) / 2, 12], [a + 1, 3.2], [d - 1, 3.2]].every(([tt, oo]) => !construido(tt, oo)) &&
+                  this.homesNear(X, Z, 40, 4) && // un baldío es un hueco entre casas, no la ladera al lado de la última
                   !this.takenAt(X, Z)
                 )
                   vacant(a, d, Math.abs(Math.round(a * 41 + L * 3 + s * 29)));
@@ -1096,11 +1141,8 @@ export class Barrio {
               }
               // Casa con la pared sobre la línea municipal: el frente es la pared, sin reja. Antes la
               // reja, los pilares y el seto quedaban metidos en la fachada.
-              const [lx, , lz] = pt((a + d) / 2, 3.7, 0);
-              if (this.builtAt(lx, lz)) {
-                strip(a, d, 2.8, 3.8, 0.12, vereda((a + d) / 2)); // la vereda llega hasta la pared
-                continue;
-              }
+              for (const [p, q] of stretches(a, d, (t) => contraPared(t) && abierto(t), 0.7)) strip(p, q, 2.8, 4.2, 0.12, vereda((a + d) / 2)); // la vereda llega hasta la pared
+              if (!tramos.length) continue;
               // Hasta dónde llega el frente (la pared), mirado en tres partes del lote.
               const wall = (t) => {
                 for (let o = 3.5; o < 10; o += 0.5) {
@@ -1118,55 +1160,87 @@ export class Barrio {
               }
             }
             const seed = Math.abs(Math.round((a + 2) * 33 + L * 7 + s * 17));
-            if (seed % 6 === 0) continue;
+            // En la esquina va siempre: si no, el cerco de la otra calle terminaba en un pilar con el patio abierto al lado.
+            const esquina = enEsquina(a - 0.8) || enEsquina(d + 0.8);
+            if (seed % 6 === 0 && !esquina) continue;
             if (reg && ((seed * 31337) >>> 4) % 100 < reg.calle.abierto * 100) continue; // jardín abierto a la calle
-            const gate = a + Math.min(3.15, (d - a) * 0.55),
-              H = reg ? reg.calle.alto[0] + ((seed % 4) / 3) * (reg.calle.alto[1] - reg.calle.alto[0]) : 1.55 + (seed % 4) * 0.15;
+            const H = reg ? reg.calle.alto[0] + ((seed % 4) / 3) * (reg.calle.alto[1] - reg.calle.alto[0]) : 1.55 + (seed % 4) * 0.15;
             const color = reg ? ((c) => c[seed % c.length])(cercoDe(reg, seed)) : [0xb69d84, 0xaf795b, 0xd4cdbb, 0x847971][seed % 4];
-            if ((reg ? ((seed * 7919) >>> 3) % 100 < reg.calle.hedge * 100 : seed % 3 === 1) && free((gate + d) / 2, 3.9, 1)) {
-              for (let t = gate + 0.55; t < d; t += 0.76) {
-                const crown = 1.3 + 0.65 * Math.abs(Math.sin(t * 75));
-                face(
-                  bushes,
-                  t - 0.96,
-                  t + 0.96,
-                  3.64 + 0.19 * Math.sin(t * 11),
-                  0.04,
-                  crown,
-                  0xffffff,
-                  1,
-                );
-                bushes.quad(
-                  pt(t, 3.1, 0.04),
-                  pt(t, 4.7, 0.04),
-                  pt(t, 4.7, crown),
-                  pt(t, 3.1, crown),
-                  0xffffff,
-                  1,
-                  1,
-                );
+            // El portón va en el tramo más largo; los demás, reja corrida.
+            const largo = tramos.reduce((p, q) => (q[1] - q[0] > p[1] - p[0] ? q : p));
+            for (const tramo of tramos) {
+              const [a, d] = tramo,
+                gate = tramo === largo && d - a > 2.2 ? a + Math.min(3.15, (d - a) * 0.55) : a;
+              if ((reg ? ((seed * 7919) >>> 3) % 100 < reg.calle.hedge * 100 : seed % 3 === 1) && d - gate > 2 && free((gate + d) / 2, 3.9, 1)) {
+                for (let t = gate + 0.55; t < d - 0.4; t += 0.76) {
+                  if (contraPared(t + 0.6) || contraPared(t - 0.6)) continue;
+                  const crown = 1.3 + 0.65 * Math.abs(Math.sin(t * 75));
+                  face(
+                    bushes,
+                    t - 0.96,
+                    t + 0.96,
+                    3.64 + 0.19 * Math.sin(t * 11),
+                    0.04,
+                    crown,
+                    0xffffff,
+                    1,
+                  );
+                  bushes.quad(
+                    pt(t, 3.1, 0.04),
+                    pt(t, 4.7, 0.04),
+                    pt(t, 4.7, crown),
+                    pt(t, 3.1, crown),
+                    0xffffff,
+                    1,
+                    1,
+                  );
+                }
+              }
+              const valla = reg && ((seed * 48271) >>> 5) % 100 < reg.calle.valla * 100;
+              if (valla) {
+                // Valla de varas (cordillera, Tierra del Fuego): tres largueros de madera sobre postes, la entrada abierta.
+                const madera = [0x7a5a3c, 0x6b4e35, 0x8d6f4e, 0xe6e2d8][seed % 4];
+                corridos(gate, d, (p, q) => {
+                  for (const h of [0.3, 0.62, H - 0.1]) face(b, p, q, 3, h - 0.055, h + 0.055, madera);
+                });
+                for (let t = gate, k = Math.max(1, Math.round((d - gate) / 2.4)), i = 0; i <= k; i++) beam(b, pt(t + ((d - gate) * i) / k, 3.06, -0.1), pt(t + ((d - gate) * i) / k, 3.06, H + 0.04), 0.07, madera);
+              } else {
+                corridos(gate, d, (p, q) => {
+                  face(b, p, q, 3, 0, 0.5, color);
+                  face(f, p, q, 3, 0.48, H, 0xffffff, (q - p) * 0.9);
+                });
+                if (gate > a) {
+                  face(f, a, gate, 3, 0.14, H, 0xffffff, (gate - a) * 1.2);
+                  face(b, a, gate, 3, 0.14, 0.34, 0x393e40);
+                }
+              }
+              if (gate > a) strip(a, gate, 0.24, 1.07, 0.13, 0xaaa398);
+              for (const t of valla ? [] : gate > a ? [a, gate, d] : [a, d])
+                beam(b, pt(t, 3, 0), pt(t, 3, H + 0.09), 0.19, color);
+              // Quinto valor: medio espesor para los choques (collide.js); un cerco, 0,1 m.
+              corridos(a, d, (p, q) => c.edges.push([pt(p, 3, 0)[0], pt(p, 3, 0)[2], pt(q, 3, 0)[0], pt(q, 3, 0)[2], 0.1]));
+              panos.push({ a, d, H, color, valla });
+            }
+          }
+          // Donde el cerco se corta sin pared ni esquina, la medianera baja vuelve hasta la casa: antes quedaba un paño suelto en el pasto.
+          panos.forEach((q, i) => {
+            for (const [t, m, otro] of [[q.a, -1, panos[i - 1]?.d], [q.d, 1, panos[i + 1]?.a]]) {
+              if (q.valla || (otro !== undefined && Math.abs(otro - t) < 1) || contraPared(t + m * 0.6) || enEsquina(t, 5.5) || t < start + 1.5 || t > end - 1.5) continue;
+              let o = 3;
+              while (o < 9 && !construido(t, o + 0.4) && !pisa(t, o + 0.4, 1)) o += 0.4;
+              if (o < 3.8) continue;
+              const alto = q.H * 0.9;
+              // Al pie de un talud el piso se quiebra en menos de 2 m: ahí, pasos de medio metro.
+              const n0 = Math.ceil((o - 3) / 1.6), Y = [...Array(n0 * 2 + 1)].map((_, i) => pt(t, 3 + ((o - 3) * i) / (n0 * 2), 0)[1]);
+              const quiebra = Y.some((y, i) => i > 0 && i < n0 * 2 && Math.abs(y - (Y[i - 1] + Y[i + 1]) / 2) > 0.06);
+              for (let k = 0, n = quiebra ? n0 * 3 : n0; k < n; k++) {
+                const p = 3 + ((o - 3) * k) / n, w = 3 + ((o - 3) * (k + 1)) / n, A = pt(t, p, 0), D = pt(t, w, 0);
+                for (const e of [-0.08, 0.08]) b.quad(pt(t + e, p, -0.1), pt(t + e, w, -0.1), pt(t + e, w, alto), pt(t + e, p, alto), q.color);
+                b.quad(pt(t - 0.08, p, alto), pt(t + 0.08, p, alto), pt(t + 0.08, w, alto), pt(t - 0.08, w, alto), q.color);
+                c.edges.push([A[0], A[2], D[0], D[2], 0.1]);
               }
             }
-            const valla = reg && ((seed * 48271) >>> 5) % 100 < reg.calle.valla * 100;
-            if (valla) {
-              // Valla de varas (cordillera, Tierra del Fuego): tres largueros de madera sobre postes, la entrada abierta.
-              const madera = [0x7a5a3c, 0x6b4e35, 0x8d6f4e, 0xe6e2d8][seed % 4];
-              for (const h of [0.3, 0.62, H - 0.1]) face(b, gate, d, 3, h - 0.055, h + 0.055, madera);
-              for (let t = gate, k = Math.max(1, Math.round((d - gate) / 2.4)), i = 0; i <= k; i++) beam(b, pt(t + ((d - gate) * i) / k, 3.06, -0.1), pt(t + ((d - gate) * i) / k, 3.06, H + 0.04), 0.07, madera);
-            } else {
-              face(b, gate, d, 3, 0, 0.5, color);
-              face(f, gate, d, 3, 0.48, H, 0xffffff, (d - gate) * 0.9);
-              face(f, a, gate, 3, 0.14, H, 0xffffff, (gate - a) * 1.2);
-              face(b, a, gate, 3, 0.14, 0.34, 0x393e40);
-            }
-            strip(a, gate, 0.24, 1.07, 0.13, 0xaaa398);
-            for (const t of valla ? [] : [a, gate, d])
-              beam(b, pt(t, 3, 0), pt(t, 3, H + 0.09), 0.19, color);
-            const A = pt(a, 3, 0),
-              D = pt(d, 3, 0);
-            // Quinto valor: medio espesor para los choques (collide.js); un cerco, 0,1 m.
-            c.edges.push([A[0], A[2], D[0], D[2], 0.1]);
-          }
+          });
         }
         // Autos estacionados junto al cordón, del lado de la calzada. En mano única angosta, sólo a
         // la derecha: en Escobar las fotos de Panoramax los muestran ahí (la izquierda es regla de la
@@ -1179,6 +1253,7 @@ export class Barrio {
           !r.ramp &&
           !r.bridge &&
           !r.ring &&
+          !(r.tope && kind !== "minor") && // con colectora al lado (colectoras.js) se estaciona en la colectora
           r.island !== s &&
           width >= 6
         ) {

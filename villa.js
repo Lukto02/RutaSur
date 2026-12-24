@@ -663,8 +663,15 @@ export function villaHouse(house, y, parts, edges) {
   const zone = house.villa;
   const floors = house.floors || 1;
   const seed = seedOf(x, z);
-  const H = floors * FLOOR,
-    top = y + H;
+  const H = floors * FLOOR;
+  // En ladera (Ushuaia): el piso sube para que el terreno no tape la pared de atrás; abajo ya va el cimiento.
+  if (parts.suelo) {
+    let hi = y;
+    for (const [a, b] of v) hi = Math.max(hi, parts.suelo(a, b));
+    y += Math.min(2.4, Math.max(0, hi - y - 0.8));
+  }
+  house.base = y;
+  const top = y + H;
   const fin = finishes(zone, floors, seed);
   const paint = house.paint
     ? new T.Color().setRGB(house.paint[0] / 255, house.paint[1] / 255, house.paint[2] / 255, T.SRGBColorSpace).toArray()

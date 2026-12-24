@@ -48,16 +48,20 @@ const siguen = (seg, r, px, pz) => {
     b = rumbo(r);
   return a[0] * b[0] + a[1] * b[1] < -0.77;
 };
+// Ramas: igual, sólo donde siguen derecho y cambian de carriles (nudo de dos tramos): en la Illia y en Gral. Paz saltaban 3,6 m.
+const RAMA = (r) => !!r.ramp && !!r.oneway && !r.foso && !r.dirt;
 export function acunar(roads, en) {
   let n = 0;
   for (const seg of roads) {
     // En avenida (9 de Julio, Libertador) no: tiene la colectora pegada y el ensanche se le metía adentro.
-    if (!TRONCO(seg) || seg[5] !== "motorway") continue;
+    const rama = RAMA(seg),
+      sirve = (r, x, z) => (rama ? RAMA(r) && en(x, z).length === 2 : TRONCO(r));
+    if (!rama && (!TRONCO(seg) || seg[5] !== "motorway")) continue;
     for (const punta of [0, 1]) {
       const px = seg[punta * 2],
         pz = seg[punta * 2 + 1];
       let mas = 0;
-      for (const r of en(px, pz)) if (r !== seg && TRONCO(r) && siguen(seg, r, px, pz)) mas = Math.max(mas, (r[4] - seg[4]) / 2);
+      for (const r of en(px, pz)) if (r !== seg && sirve(r, px, pz) && siguen(seg, r, px, pz)) mas = Math.max(mas, (r[4] - seg[4]) / 2);
       if (mas < 0.4) continue;
       const D = Math.max(24, mas * 2 * 12);
       let q = seg,
@@ -71,12 +75,27 @@ export function acunar(roads, en) {
         const x = q[(1 - p) * 2],
           z = q[(1 - p) * 2 + 1],
           de = q;
-        q = en(x, z).find((r) => r !== de && r[5] === "motorway" && TRONCO(r) && Math.abs(r[4] - seg[4]) < 0.8 && siguen(de, r, x, z));
+        q = en(x, z).find((r) => r !== de && r[5] === seg[5] && sirve(r, x, z) && Math.abs(r[4] - seg[4]) < 0.8 && siguen(de, r, x, z));
         if (q) p = Math.hypot(q[0] - x, q[1] - z) < Math.hypot(q[2] - x, q[3] - z) ? 0 : 1;
       }
     }
   }
   return n;
+}
+/** Para el relieve, que se arma antes que las cuñas: el ancho de cada rama con lo que se va a ensanchar (r.ancho). Sin esto el talud tapaba el borde. */
+export function ensancharRamas(roads) {
+  const clave = (x, z) => Math.round(x * 4) + "," + Math.round(z * 4),
+    nudo = new Map(),
+    copias = [];
+  for (const r of roads) {
+    if (r[5] !== "motorway" && r[5] !== "trunk") continue;
+    const c = Object.assign(r.slice(0, 6), { ramp: r.ramp, oneway: r.oneway, foso: r.foso, dirt: r.dirt, de: r });
+    c[4] = r.ancho || r[4];
+    copias.push(c);
+    for (const k of [clave(r[0], r[1]), clave(r[2], r[3])]) nudo.has(k) ? nudo.get(k).push(c) : nudo.set(k, [c]);
+  }
+  acunar(copias.filter(RAMA), (x, z) => nudo.get(clave(x, z)) || []);
+  for (const c of copias) if (c.cuna) c.de.ancho = c[4] + 2 * Math.max(cunaEn(c, 0), cunaEn(c, Math.hypot(c[2] - c[0], c[3] - c[1])));
 }
 /** Metros de más de cada lado, a t metros del comienzo del tramo. */
 export function cunaEn(seg, t) {

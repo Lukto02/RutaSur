@@ -177,3 +177,22 @@ export function vanosDeBalcon(len, seed) {
   }
   return { spans, masonry: rasgo(13, 2) === 0, deep: 0.9 + 0.15 * rasgo(14, 3) };
 }
+/** Piso y alto de una casa para que la ladera no la tape: hasta 1,2 m más arriba con frente a la calle, lo que haga falta sin él. */
+export function enLadera(v, height, y, h, frente) {
+  let hi = -Infinity,
+    lo = Infinity;
+  for (let k = 0; k < v.length; k++) {
+    const [a, b] = v[k],
+      [c, d] = v[(k + 1) % v.length];
+    for (const g of [height(a, b), height((a + c) / 2, (b + d) / 2)]) (hi = Math.max(hi, g)), (lo = Math.min(lo, g));
+  }
+  // Un pie del terraplén de una ruta en una punta no es la ladera de la casa: con más de 7 m de desnivel no se sigue.
+  const tapa = Math.min(hi, lo + 7) - y,
+    aire = Math.min(1, h * 0.3);
+  if (!(tapa > aire)) return { y, h };
+  const sube = Math.min(tapa - aire, frente ? 1.2 : 4);
+  y += sube;
+  const falta = tapa - sube - (h - 1.4);
+  if (falta > 0) h += Math.ceil(falta / 3) * 3;
+  return { y, h };
+}

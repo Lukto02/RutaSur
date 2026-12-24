@@ -491,10 +491,20 @@ export function enrasar(roads) {
       if (!(orden.get(q) < orden.get(r)) || q.lengthM < 0.5) continue;
       const vx = (q[2] - q[0]) / q.lengthM,
         vz = (q[3] - q[1]) / q.lengthM;
-      if (Math.abs(ux * vx + uz * vz) < 0.7) continue;
       const s = (x - q[0]) * vx + (z - q[1]) * vz;
       if (s < -0.5 || s > q.lengthM + 0.5) continue;
-      const o = -(x - q[0]) * vz + (z - q[1]) * vx,
+      const o = -(x - q[0]) * vz + (z - q[1]) * vx;
+      if (Math.abs(ux * vx + uz * vz) < 0.7) {
+        // Un brazo que llega de costado: mientras su eje está adentro de la otra calzada va a la altura de ésa, y recién al salir toma su
+        // pendiente. En las rotondas de Carlos Paz cada uno arrancaba con la suya desde el centro y se pisaban a 70 cm.
+        const d = rise(q, s) - rise(r, t);
+        if (q.bridge || r.bridge || q.foso || r.foso || Math.abs(o) > q[4] / 2 || Math.abs(d) > 1.2 || men <= -q[4] / 2) continue;
+        if (mejor?.pisa && !mejor.brazo) continue;
+        if (mejor?.brazo && Math.abs(o) >= mejor.brazo) continue;
+        mejor = { d, con: cadenas[orden.get(q)], pisa: true, brazo: Math.abs(o) + 1e-6 };
+        continue;
+      }
+      const
         hueco = Math.abs(o) - (q[4] + r[4]) / 2;
       if (hueco > PEGADA || hueco >= men) continue;
       // El borde de cada una que mira a la otra, con su peralte.
@@ -504,8 +514,11 @@ export function enrasar(roads) {
         d = yq - yr;
       // Con los bordes separados y a distinta altura ya hay lugar para un muro entre las dos.
       if (hueco > 0.3 && Math.abs(d) > 0.7) continue;
+      if (mejor?.brazo && hueco > -0.3) continue;
       men = hueco;
-      mejor = { d, con: cadenas[orden.get(q)] };
+      // Dos calzadas sobre tierra que se pisan van juntas aunque no compartan nudo: las manos de Sabattini (Carlos Paz) bajan del puente
+      // por caminos de distinto largo y quedaban a 1,2 m.
+      mejor = { d, con: cadenas[orden.get(q)], pisa: hueco < -0.3 && !q.bridge && !r.bridge && !q.foso && !r.foso && Math.abs(d) < CRUCE };
     }
     return mejor;
   };
@@ -550,7 +563,7 @@ export function enrasar(roads) {
         if (!p) continue;
         // Nace: a metros del nudo donde las dos se abren o se juntan.
         const nace = (s < 5 && p.con.nudos.has(cad.desde)) || (cad.L - s < 5 && p.con.nudos.has(cad.hasta));
-        pedidos.push({ s, ...p, nace, va: nace || Math.abs(p.d) <= 0.7 });
+        pedidos.push({ s, ...p, nace, va: nace || p.pisa || Math.abs(p.d) <= 0.7 });
       }
     }
     // Una diferencia grande vale sólo si se fue armando de a poco desde el nudo donde las dos se abren. Si no comparten

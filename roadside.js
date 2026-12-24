@@ -1083,7 +1083,7 @@ export function roadside(o) {
         step: 10,
         runs: c.runs,
         onRoad: (x, z, pad) => onRoad(x, z, pad + 1),
-        blocked: (x, z) => built(x, z, 3) || landuse.some((ring) => inRing(ring, x, z)) || rodeado(x, z) || stationNear(x, z, 6) || ringNear(x, z, 6) || bridgeNear(x, z) || barranco(x, z),
+        blocked: (x, z) => built(x, z, 3) || o.enParque?.(x, z) || landuse.some((ring) => inRing(ring, x, z)) || rodeado(x, z) || stationNear(x, z, 6) || ringNear(x, z, 6) || bridgeNear(x, z) || barranco(x, z),
         roadsAcross: across(segsSet),
         inside,
       });

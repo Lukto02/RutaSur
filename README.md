@@ -5678,3 +5678,40 @@ Pedido: que agarre bien en tierra y offroad. Medido con `survey/offroad.mjs`, su
 - `doble`: con dos ruedas fuera del asfalto se conecta sola la doble tracción (mitad adelante, un cuarto de segundo); en asfalto sigue trasera y da idéntico (prueba "siempre anda igual").
 - Cubiertas todo terreno: `muDirt` 0,92, menos deriva atrás (`dirtBr` 0,68), menos rodadura y la mitad de lo que se pierde con barro (`barro`).
 - Ahora: tierra 30°, barro 28°, 60 a 0 en 17 m (eran 23), 1° de cruce. Con el taller en otra tracción manda la elegida, y las gomas de tierra tienen tope para no agarrar más que en asfalto.
+
+## Siguiendo todas las calles: cruces entre calles que se pisan (`piso-cruce.js`, `colectoras.js`, 24/12)
+
+`survey/seguir.mjs` recorre todas las calles cargadas en cada lugar y anota huecos, escalones, quiebres, saltos de ancho y calzadas encimadas; `seguir-foto.mjs` y `seccion.mjs` muestran el punto. Los peores, en Belgrano (Rosario) y Bariloche:
+
+- **Lenguas de pasto sobre la calzada.** El terreno mezclaba la altura de la calle de al lado, a otro nivel, y se inclinaba por encima de la propia. En `relieve.js` la vecina a más de 20 a 45 cm ya no pesa adentro de la calzada.
+- **Triángulos de hormigón y asfalto mezclados.** Dos pisos distintos a la misma altura. `manda`: gana la más ancha y, a igual ancho, el asfalto; la otra se corta donde queda adentro (`pedazos`).
+- **Avenida y colectora pisándose un metro.** Los ejes de OSM están más cerca de lo que piden los anchos. `separarColectoras` angosta primero la chica (no menos de 5,4 m) y después la grande, por calle entera y antes del relieve. En la avenida con colectora no se estaciona.
+- **Islitas con cordón amarillo en el medio del cruce.** Lo que recorta la esquina redondeada no se volvía a mirar contra las demás calles (`libres`, `enOtra`).
+- **Placas claras en punta.** Tres causas: el disco de vereda bajo el nudo era un abanico desde el centro (ahora es un anillo, sólo donde hay vereda); se armaban esquinas redondeadas encima de una tercera calle; y su altura saltaba de una calle a la otra (ahora pasa de a poco).
+- **Las dos manos de una avenida a 1,2 m de altura (Sabattini, Carlos Paz).** Bajan del puente por caminos de distinto largo. `enrasar` sólo corregía más de 70 cm si compartían nudo; ahora, si se pisan y ninguna es puente, van juntas. Un brazo que llega de costado va a la altura de la calle principal hasta salir de ella (`brazo`). Carlos Paz: 12 encimadas a 8, 5 quiebres a 3; Gral. Paz, la peor de 1,23 m a 54 cm. `survey/red-local.mjs` vuelca la red y `red-pegadas.mjs` prueba `rasante.js` en Node en un segundo.
+- **Bajada que llegaba en pendiente a la colectora (Buenos Aires y Belgrano, Rosario).** `llegarANivel` saltea a la que cruza si es más angosta, y al angostar la colectora el escalón creció de 50 a 75 cm. Ahora compara con el ancho de antes (`r.eraAncho`): el suelo pasó de 82 a 31 cm de desnivel. También toma los cruces en diagonal con una más ancha (desde 17°).
+- **La regla de la vecina, sólo en paralelas.** Aplicada también a las que se cruzan, cortaba de golpe la unión en cuesta (General Roca, Ushuaia: 28 cm). Encimadas: Rosario 10 a 7, Bariloche 10 a 7, Mar del Plata 13 a 10, Ushuaia 8 a 6.
+- **Ruta de montaña que se abre en dos manos (Cuesta del Obispo).** Las manos quedaban a 1,4 m donde todavía se pisan, con pasto en el medio de la calzada. El lazo de `atarManos` iba con pendiente infinita y `solveProfile` lo tomaba por una huella: en ladera no hacía nada. Ahora lleva la pendiente de la ruta y la distancia real, y si las manos se pisan se atan aunque el DEM dé más de 3,5 m.
+- **Ramas que cambiaban 3,6 m de ancho de golpe (Illia, Gral. Paz).** `acunar` también en ramas, sólo en nudos de dos tramos; `ensancharRamas` se lo avisa al relieve, que se arma antes.
+- **Cómo se comprobó.** Fotos antes y después de los mismos puntos, `piso-cruce.test.js` y `colectoras.test.js`. Terreno tapando la calle en Rosario: 17 puntos a 12, y el peor de 60 a 33 cm. Lo que mide "encima" no bajó (Rosario 10, Bariloche 10, Mar del Plata 13 a 14).
+- Trampa: "hueco" en cuadras enteras es una tesela que todavía no se armó, no un agujero (Mendoza, comprobado con foto).
+
+## Casas, frentes y rejas: posición (`desencimar.js`, `cercos.js`, `copas.js`, `cuadra.js`, 24/12)
+
+Medido antes y después en 48 lugares (`survey/variedad.txt` y `survey/edificios-lugares.txt`) con `survey/edificios-defectos.mjs`; `survey/edificios-plano.mjs` dibuja el plano. La medición de después es anterior a los últimos retoques de parques.
+
+- **Casas encimadas (1.947 a 33).** Los contornos de OSM y las huellas del satélite están corridos unos metros y `mergeOsm` sólo saca las que caen casi enteras adentro. `desencimar.js`: gana OSM y después la más grande; la otra se corta por la pared vecina o se saca. Una torre sobre su basamento queda. `?encimadas=1` lo apaga.
+- **Rejas que cruzaban casas (730 de 4.132 tramos a 74 de 8.681).** Iban en una grilla de 11 m que miraba sólo el medio del lote. Ahora se cortan en cada pared, doblan en la esquina y vuelven hasta la casa. `pt()` calcula la altura y es caro: para preguntar si está libre, `xz()`.
+- **Casas enterradas en ladera (620 a 79).** `enLadera` sube el piso hasta 1,2 m con frente a la calle y hasta 4 m sin él; si no alcanza, suma un piso.
+- **Manzanas peladas entre torres (Mar del Plata: 1.412 a 1.067 frentes vacíos).** No llegaban al 30 % construido que pide `cerrarFrentes`; con más de 4 pisos de promedio se cierra igual.
+- **Copas tomadas por casas en parques grandes (Parque Sarmiento, Córdoba: 127 casas).** `sinCopas` ignoraba los de más de 20 ha. Sin esas casas la avenida del parque pasaba a ser campo, con alambrado: de ahí `enParque`. Los cruces internos de un parque tampoco llevan esquina de vereda.
+- **Vías.** El cierre de frentes les ponía edificios encima: ahora son lugar ocupado.
+- **Cómo se comprobó.** Plaza de Escobar, Parque Sarmiento, Rosario y Chascomús desde arriba con `survey/foto-ab.mjs` (dos servidores, la misma vista). La carga dio igual que con el código de ayer (`survey/carga-linea.mjs`). Trampa: una captura a los 40 s puede salir sin senderos ni foto aérea sólo porque no terminó de cargar.
+- **Rejas despegadas en ladera (69 a 2 en Humahuaca, Tafí, Iruya y Bariloche).** La primera idea (el lomo corrido del medio del paño) no movió el número: `survey/rejas-perfil.mjs`, que imprime el piso debajo de cada una, mostró que eran las medianeras que vuelven a la casa, en pasos de 1,6 m donde termina la vereda y arranca el talud. Donde el piso se quiebra van en pasos de medio metro. De paso, `corridos` mira cuatro puntos y lo usan también la valla de varas y la tapia y el alambrado de los baldíos. Ojo al comparar: el medidor saltea los pedazos de menos de 1,2 m (contándolos, Humahuaca dio 22 a 2).
+
+## Bocas de las calles de tierra: el centro hundido (`world.js`, 24/12)
+
+- **Qué pasaba.** En los últimos metros antes de otra calle, la calzada de tierra se dibujaba 14 cm por debajo de donde pisa el auto (Villa María, -32.42702,-63.22965).
+- **Por qué.** La boca se abre (`ensanche`) y las puntas de la pieza caen en la zanja; como iba de lado a lado en una sola pieza, bajaba también el centro.
+- **Qué se hizo.** Donde se abre, va en cuatro fajas: el centro sobre el eje y los costados que bajan a la zanja.
+- **Cómo se comprobó.** `survey/seccion.mjs`: centro de -0,14 a 0,00 m. `survey/seguir.mjs` lo marcaba como "tapada" en las calles de tierra.

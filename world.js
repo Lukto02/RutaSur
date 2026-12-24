@@ -56,7 +56,8 @@ import { repartir } from "./motos-lejos.js";
 import { streetProps, poblado, perfil, BUMP, BADEN, BANDAS, lampGlass, lampGlassLed } from "./furniture.js";
 import { asfaltoAlLado, libreDeAsfalto, POZOS, RIPIO, noise2 } from "./surface.js";
 import { railways } from "./rail.js";
-import { acunar, bocas, cunaCerca, cunaEn, ensanche } from "./bocina.js";
+import { adentroDe, libres, manda, pedazos } from "./piso-cruce.js";
+import { acunar, bocas, cunaCerca, cunaEn, ensancharRamas, ensanche } from "./bocina.js";
 import { sampleDemAcross } from "./dem.js";
 import { centroDe, mezclaCentro, pesoCentro } from "./centro.js";
 import { RELLENO } from "./agua.js";
@@ -71,6 +72,7 @@ import { campoDeCalles } from "./campo-ruta.js";
 import { District, addAtlas } from "./district";
 import { avenue } from "./avenue";
 import { Defensas, empalmar } from "./defensas.js";
+import { separarColectoras } from "./colectoras.js";
 import { anchosCorridos, cadenas, carrilesCorridos, pisoCorrido, veredasCorridas } from "./continuidad.js";
 import { porArriba } from "./tuneles.js";
 import { admitidos, angostar, boca, Huecos, LOSA, marcar, partir, trinchera } from "./bajonivel.js";
@@ -101,6 +103,7 @@ import { tonos } from "./tono-asfalto.js";
 import { cunas } from "./cunas.js";
 import { findRoundabouts } from "./roundabout.js";
 import { flatNormals } from "./instancing.js";
+import { desencimarPasos, fueraDeLugar } from "./desencimar.js"; // dos plantas en el mismo lugar
 import { sinCopas } from "./copas.js"; // árboles tomados por edificios
 import { contencion } from "./contencion.js"; // muros donde la vereda termina en un talud
 import { Gate, Turns, distinct, newTextures, task, pace, llegada, ritmo } from "./prepare.js";
@@ -2296,6 +2299,8 @@ export class World {
         if (r.bridge && r.oneway) r.ancho = Math.min(r.ancho, grandes.ancho((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, r[5]));
         if (r.campo) r[4] = Math.min(r[4], r.ancho);
       }
+      ensancharRamas(roads);
+      separarColectoras(roads, cads); // colectoras.js: antes del relieve, que usa el ancho
       // Las playas de peaje (peaje.js), antes del relieve: el suelo va a nivel y nada se les pone encima (`sites`).
       playas.push(...placeTolls(await peajes, roads, lugarPeaje).filter((t) => deckAt(t.seg, t.x, t.z) < 0.5));
       for (const p of playas) for (const m of p.marcas()) sites.push(Object.assign(m, { level: rawHeight(m.x, m.z) }));
@@ -2677,7 +2682,7 @@ export class World {
     for (const cad of cads) for (const { r } of cad) r.cadena = cad;
     for (const r of roads) {
       const c = carriageway(r[5], r.oneway, r.ramp, r.lanes, r.campo);
-      r[4] = anchoBus(r) ?? dirtWidth(r) ?? c.width;
+      r[4] = Math.min(anchoBus(r) ?? dirtWidth(r) ?? c.width, r.tope ?? Infinity);
       r.laneCount = c.lanes;
     }
     narrowDuals();
@@ -2840,7 +2845,8 @@ export class World {
     const gateSpots = gatehouses({ points: gates, roads, height, batch: solid });
     // Edificios de OSM del mapa base (anillos exteriores, con centro en esta tesela), para juntar
     // con las huellas de GBA (suburb.js, mergeOsm).
-    function osmBuildings() {
+    // ajenos: los que tienen el centro en la tesela de al lado y asoman en ésta.
+    function osmBuildings(ajenos = false) {
       const list = [];
       each("building", (p, rings) => {
         if (p.render_min_height > 0 || p.hide_3d) return;
@@ -2860,7 +2866,7 @@ export class World {
           x /= v.length;
           z /= v.length;
           // Área negativa: un patio (anillo interior).
-          if (area < 12 || x < X || z < Z || x >= X + S || z >= Z + S) continue;
+          if (area < 12 || (x < X || z < Z || x >= X + S || z >= Z + S) !== ajenos) continue;
           list.push({ vertices: v, h: +p.render_height || 0, x, z, area });
         }
       });
@@ -2896,6 +2902,8 @@ export class World {
       if (alturas) houses = ponerAlturas(houses, alturas, contains);
       houses = ponerUsos(houses, await usos, contains); // qué es cada edificio grande (usos.js)
       await pause();
+      if (!/[?&]encimadas=1/.test(globalThis.location?.search || "")) houses = (await stepped(desencimarPasos(houses, overture ? [] : osmBuildings(true)), pause)).value;
+      await pause();
       const nivel = await censo;
       // Sin barrios cerrados: ahí hay muchos chicos por casa y ninguna es de ladrillo hueco.
       houses = villaHouses(houses, popular, nivel && ((x, z) => (closed.rings.length && gatedAt(closed.rings, x, z) ? 0 : nivel(x / this.size + this.x, z / this.size + this.z))));
@@ -2903,6 +2911,7 @@ export class World {
     }
     // La arboleda de las plazas que el satélite tomó por techos (copas.js).
     if (houses && !packed) houses = sinCopas(houses, plazaRings, osmBuildings());
+    if (houses && !packed) houses = fueraDeLugar(houses, { vias: rails, agua: relief.agua ? enAgua : null });
     if (pueblo && houses) houses = pueblo.despejar(houses);
     if (houses) houses = sinInvernaderos(houses, await agro);
     if (playas.length && houses) houses = houses.filter((h) => !pisa(playas, h.vertices));
@@ -2912,6 +2921,13 @@ export class World {
     let lotes = null;
     if (houses && !packed && !/[?&]linea=0/.test(globalThis.location?.search || "")) {
       const ocupado = [...zones.taken.filter((q) => !["commercial", "retail", "industrial"].includes(q.clase)), ...[...verdes, ...plazaRings].map((ring) => ({ ring, clase: "", box: cajaDe(ring) }))];
+      // Ni edificio ni tapia sobre las vías: cada tramo de riel, con 4,5 m a cada lado, es un lugar ocupado.
+      for (const v of rails)
+        for (let k = 1; k < v.length; k++) {
+          const [[a, b], [c, d]] = [v[k - 1], v[k]], L = Math.hypot(c - a, d - b) || 1, nx = ((d - b) / L) * 4.5, nz = ((a - c) / L) * 4.5,
+            ring = [[a + nx, b + nz], [c + nx, d + nz], [c - nx, d - nz], [a - nx, b - nz]];
+          ocupado.push({ ring, clase: "", box: cajaDe(ring) });
+        }
       const escuela = /school|college|university|hospital|kindergarten|education/;
       // Los predios por celda de 64 m (se arma al primer pedido, con la lista completa): se pregunta por cada metro de vereda.
       let porCelda = null;
@@ -2959,10 +2975,18 @@ export class World {
     // autovía de El Cuadrado y la RP 34 en las sierras salían con baldosa y una arboleda de plátanos de los dos lados.
     // Cuánto de ciudad tiene cada punto (borde.js): las veredas y los árboles entran de a poco. r.urb: en el medio del tramo.
     const urbano = neighborhood ? urbanidad(neighborhood.data, [X, Z, X + S, Z + S]) : null;
+    let parques = []; // los de la ciudad (hasta unas 150 ha); un parque nacional es campo
+    const enParque = (x, z) => parques.some(({ ring, box }) => x >= box[0] && x <= box[1] && z >= box[2] && z <= box[3] && contains(ring, x, z));
     if (neighborhood) {
       const settled = poblado(neighborhood.data, 90, 5);
+      parques = plazaRings.map((ring) => ({ ring, box: cajaDe(ring) })).filter(({ box }) => (box[1] - box[0]) * (box[3] - box[2]) < 3e6);
       for (const r of roads) {
         r.wild = ![0.15, 0.5, 0.85].some((k) => settled(r[0] + (r[2] - r[0]) * k, r[1] + (r[3] - r[1]) * k));
+        // La avenida que cruza un parque de la ciudad no es una ruta aunque no tenga casas cerca (Parque Sarmiento, Córdoba).
+        if (r.wild && parques.length) {
+          const L = Math.hypot(r[2] - r[0], r[3] - r[1]) || 1, o = (r[4] / 2 + 8) / L, x = (r[0] + r[2]) / 2, z = (r[1] + r[3]) / 2;
+          if ([-o, o].some((q) => enParque(x - (r[3] - r[1]) * q, z + (r[2] - r[0]) * q))) r.wild = false;
+        }
         r.urb = urbano((r[0] + r[2]) / 2, (r[1] + r[3]) / 2);
         await relax();
       }
@@ -3078,7 +3102,7 @@ export class World {
         // En las villas de la Capital (casas aparte, conurbano.js) no va el alambrado de campo.
         // Ni en el centro porteño: la tesela no tiene casas propias (las dibuja district.js) y salía alambrado en Santa Fe.
         inside: nucleo ? (x, z) => inside(x, z) && !this.district.covers(x, z) && !(villera && popular.at(x, z)) : inside, each, median, sites, roundabouts,
-        houses: neighborhood?.data, data: await rutas, seed: i * 7919 + j * 104729, center: [X + S / 2, Z + S / 2],
+        houses: neighborhood?.data, enParque, data: await rutas, seed: i * 7919 + j * 104729, center: [X + S / 2, Z + S / 2],
         toWorld: (lat, lon) => { const [u, v] = project(lat, lon); return [(u - this.x) * S, (v - this.z) * S]; } });
     } catch (e) {
       console.warn(e);
@@ -3260,8 +3284,8 @@ export class World {
         }
         // Hormigón: UV = distancia sobre el tramo y corrimiento lateral + 100 (la marca del shader).
         // Adoquín: igual, con la marca en 200.
-        function slab(batch, a, b, r, col, mark = 100) {
-          const p = [pt(a, -r, 0), pt(b, -r, 0), pt(b, r, 0), pt(a, r, 0)];
+        function slab(batch, a, b, r, col, mark = 100, h = 0) {
+          const p = [pt(a, -r, h), pt(b, -r, h), pt(b, r, h), pt(a, r, h)];
           batch.tri(p[0], p[1], p[2], col, [a, mark - r, b, mark - r, b, mark + r]);
           batch.tri(p[0], p[2], p[3], col, [a, mark - r, b, mark + r, a, mark + r]);
         }
@@ -3318,10 +3342,17 @@ export class World {
                 eb = ensanche(boca, b, L),
                 [a0, a1] = junto.length ? libreDeAsfalto(junto, x + a * dx, z + a * dz, dx, dz, h) : [-h - ea, h + ea],
                 [b0, b1] = junto.length ? libreDeAsfalto(junto, x + b * dx, z + b * dz, dx, dz, h) : [-h - eb, h + eb],
-                p = [pt(a, a0, 0), pt(b, b0, 0), pt(b, b1, 0), pt(a, a1, 0)],
                 col = tierraDe(seg, x + (dx * (t + end)) / 2, z + (dz * (t + end)) / 2);
-              if (b1 > b0) B.tierra.tri(p[0], p[1], p[2], col, [ux + ea, 300 + a0, ux + eb, 300 + b0, ux + eb, 300 + b1]);
-              if (a1 > a0) B.tierra.tri(p[0], p[2], p[3], col, [ux + ea, 300 + a0, ux + eb, 300 + b1, ux + ea, 300 + a1]);
+              // En la boca el dibujo se abre hasta la zanja: de una sola pieza, las puntas hundidas bajaban también el centro y los
+              // autos flotaban 14 cm (Villa María). El centro va aparte, apoyado donde pisa la rueda.
+              const corte = ea > 0.05 || eb > 0.05 ? [-Infinity, -h, 0, h, Infinity] : [-Infinity, Infinity],
+                A = corte.map((o) => Math.min(a1, Math.max(a0, o))),
+                D = corte.map((o) => Math.min(b1, Math.max(b0, o)));
+              for (let k = 1; k < corte.length; k++) {
+                const p = [pt(a, A[k - 1], 0), pt(b, D[k - 1], 0), pt(b, D[k], 0), pt(a, A[k], 0)];
+                if (D[k] > D[k - 1]) B.tierra.tri(p[0], p[1], p[2], col, [ux + ea, 300 + A[k - 1], ux + eb, 300 + D[k - 1], ux + eb, 300 + D[k]]);
+                if (A[k] > A[k - 1]) B.tierra.tri(p[0], p[2], p[3], col, [ux + ea, 300 + A[k - 1], ux + eb, 300 + D[k], ux + ea, 300 + A[k]]);
+              }
               // La tierra que sacan las ruedas a la ruta asfaltada donde entra un camino.
               if (seg.campo > 0.5 && kind !== "service") for (const [punta, px, pz] of [[t === 0, x, z], [end === L, u, v]]) {
                 const ruta = punta && (ends.get(endKey(px, pz)) || []).find((r) => sobreAsfalto(r, r[5]) && !r.bridge && r[5] !== "motorway");
@@ -3446,6 +3477,9 @@ export class World {
                   B.curbs.quad(pt(a, lo, ha), pt(b, lo, hb), pt(b, hi, hb), pt(a, hi, ha), 0xa8a49a);
                 }
               }
+            // Lo último: ningún pedazo de vereda arriba de otra calzada. Los que recorta la esquina redondeada no se volvían a mirar y quedaban
+            // islitas con cordón amarillo en el medio del cruce (Belgrano y Buenos Aires, Rosario).
+            if (t < 15 || L - end < 15) trozos.push(...trozos.splice(0).flatMap(([a, b]) => libres(a, b, (tt) => [0.2, 1.4, 2.6].some((k) => { const [px, , pz] = pt(tt, s * (w / 2 + k), 0); return enOtra(seg, px, pz); }))));
             for (const [a0, b0] of trozos) {
             if (b0 - a0 < 0.05) continue;
             // Vereda, cordón (cara y tope) y una junta de hormigón cada 1,5 m no hace falta: la
@@ -3500,10 +3534,15 @@ export class World {
             if (!centrico) B.curbs.quad(pt(a0, back, -0.25), pt(b0, back, -0.25), pt(b0, back, 0.15), pt(a0, back, 0.15), 0x8f8a80);
             }
           }
+          // Donde cruza otra de distinto material, los pedazos que quedan a la vista (piso-cruce.js).
+          const partes = pedazos(seg, t - 0.45, end + 0.45, (tt, o) => { const q = pt(tt, o, 0); return [q[0], q[2]]; },
+            (px, pz) => segments.get(Math.floor(px / 32) + "," + Math.floor(pz / 32)) || [], surfaceAt);
           if (seg.sett && kind !== "track")
-            slab(B.concrete, t - 0.45, end + 0.45, w / 2, 0x77736d, 200);
+            for (const [a, b, h] of partes) slab(B.concrete, a, b, w / 2, 0x77736d, 200, h);
           else if (seg.concrete && kind !== "track" && !(seg.ramp && sobreTronco(seg, ...pt(mid0(), 0, 0))))
-            slab(B.concrete, t - 0.45, end + 0.45, w / 2, seg.slab ?? 0x9b9890);
+            for (const [a, b, h] of partes) slab(B.concrete, a, b, w / 2, seg.slab ?? 0x9b9890, 100, h);
+          else if (partes.length !== 1 || partes[0][2])
+            for (const [a, b, h] of partes) strip(B.asphalt, a, b, 0, w / 2, h, asfaltoDe(seg, (t + end) / 2));
           else
             sobreAsfalto(seg, kind)
               ? sobreAsfalto.pone(B.asphalt, pt, t, end, w, seg.oneway ? lanes(seg) : 2, asfaltoDe(seg, (t + end) / 2))
@@ -4323,6 +4362,13 @@ export class World {
         if (si && si < total) for (const r of grupo) r.concrete = si > total / 2;
       }
     }
+    // ¿(px, pz) cae sobre la calzada de otra calle a la misma altura?
+    function enOtra(seg, px, pz) {
+      const h = surfaceAt(seg, px, pz);
+      return (segments.get(Math.floor(px / 32) + "," + Math.floor(pz / 32)) || []).some(
+        (r) => r !== seg && !r.foso && r[5] !== "track" && !seg.kin?.has(r) && adentroDe(r, px, pz) && Math.abs(surfaceAt(r, px, pz) - h) < 0.8,
+      );
+    }
     // Una rama de hormigón que todavía pisa la calzada de asfalto a la que entra va de asfalto: los dos pisos a la misma altura se peleaban y
     // quedaba un triángulo claro en el medio de la Illia (Aeroparque).
     function sobreTronco(seg, px, y, pz) {
@@ -4512,6 +4558,7 @@ export class World {
       const out = [];
       for (const { x, z, arms } of nodes.values()) {
         if (arms.length < 3 || arms.some((a) => a.seg.bridge || a.seg.ring || a.seg.ramp)) continue;
+        if (enParque(x, z)) continue; // cruce interno de un parque: sin veredas, la esquina quedaba como una placa suelta (Parque Sarmiento, Córdoba)
         arms.sort((p, q) => p.a - q.a);
         for (let k = 0; k < arms.length; k++) {
           const A = arms[k],
@@ -4570,6 +4617,17 @@ export class World {
             Bm.dz,
           );
           if (!Q) continue;
+          // Encima de otra calzada (la colectora pegada a la avenida) no hay esquina: quedaban triángulos de vereda en el medio del cruce.
+          // Q con 1,5 m de más: en la franja angosta entre las dos tampoco entra, y asomaba una placa en punta.
+          const enTercera = ([px, pz], k) => {
+            const h = surfaceAt(A.seg, px, pz);
+            return (segments.get(Math.floor(px / 32) + "," + Math.floor(pz / 32)) || []).some(
+              (r) => r !== A.seg && r !== Bm.seg && !r.foso && r[5] !== "track" && (k ? adentroDe(r, px, pz) : closest(px, pz, r).d < r[4] / 2 + 1.5) && Math.abs(surfaceAt(r, px, pz) - h) < 1.5,
+            );
+          };
+          const O1 = [T1[0] + n1x * e1, T1[1] + n1z * e1],
+            O2 = [T2[0] + n2x * e2, T2[1] + n2z * e2];
+          if ([Q, O1, O2, [(T1[0] + O1[0]) / 2, (T1[1] + O1[1]) / 2], [(T2[0] + O2[0]) / 2, (T2[1] + O2[1]) / 2], [(P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2]].some(enTercera)) continue;
           for (const [arm, sd, tt] of [
             [A, s1, t1],
             [Bm, s2, t2],
@@ -4592,8 +4650,12 @@ export class World {
         const { P, T1, T2, C, rc, Q, n1, n2, segs } = f;
         const level = (px, pz) => {
           const q0 = closest(px, pz, segs[0]),
-            q1 = closest(px, pz, segs[1]);
-          return surfaceAt(q0.d <= q1.d ? segs[0] : segs[1], px, pz);
+            q1 = closest(px, pz, segs[1]),
+            // Según cuánto falta para el borde de cada una: con la más cercana a secas, en una cuesta la esquina saltaba de una altura a la otra.
+            e0 = Math.max(0, q0.d - segs[0][4] / 2),
+            e1 = Math.max(0, q1.d - segs[1][4] / 2),
+            f = e0 + e1 > 0.01 ? e0 / (e0 + e1) : q0.d <= q1.d ? 0 : 1;
+          return surfaceAt(segs[0], px, pz) * (1 - f) + surfaceAt(segs[1], px, pz) * f;
         };
         const P3 = (p, dy) => [p[0], level(p[0], p[1]) + dy, p[1]];
         // Arco del cordón de T1 a T2 (el lado que mira a P).
@@ -4804,14 +4866,13 @@ export class World {
           return surfaceAt(best, px, pz);
         };
         const centre = Math.max(...arms.map((a) => surfaceAt(a.seg, x, z)));
-        const disc = (batch, r, y, col, uv, reach) => {
+        const disc = (batch, r, y, col, uv) => {
           const n = r > 5 ? 16 : 10,
             ring = [];
           for (let k = 0; k < n; k++) {
             const a = (k / n) * Math.PI * 2,
-              rr = reach ? reach(Math.cos(a), Math.sin(a), r) : r,
-              px = x + Math.cos(a) * rr,
-              pz = z + Math.sin(a) * rr;
+              px = x + Math.cos(a) * r,
+              pz = z + Math.sin(a) * r;
             ring.push([px, level(px, pz) + y, pz]);
           }
           const c = [x, centre + y, z];
@@ -4819,7 +4880,10 @@ export class World {
           for (let k = 0; k < n; k++)
             batch.tri(c, ring[k], ring[(k + 1) % n], col, uv && [...uv, ...(uv[2] ? [uv[0], uv[1] + uv[2], uv[0], uv[1] + uv[2]] : [...uv, ...uv])].filter((_, i) => !uv[2] || i !== 2));
         };
-        if (slab)
+        // El nudo de una calle de hormigón en el medio de una avenida de asfalto (o al revés): el piso ya lo pone la que manda.
+        const tapado = (segments.get(Math.floor(x / 32) + "," + Math.floor(z / 32)) || []).some((r) => manda(r, top.seg) && adentroDe(r, x, z) && Math.abs(surfaceAt(r, x, z) - centre) < 0.5);
+        if (tapado) {
+        } else if (slab)
           disc(
             B.concrete,
             top.w / 2,
@@ -4848,9 +4912,21 @@ export class World {
           const [sx, sz, su, sv] = best,
             L = Math.hypot(su - sx, sv - sz) || 1,
             o = (-(px - sx) * (sv - sz) + (pz - sz) * (su - sx)) / L;
-          return best.walk?.[o < 0 ? 0 : 1] ? r : top.w / 2 - 0.05;
+          return best.walk?.[o < 0 ? 0 : 1] && !adentroDe(best, px, pz) && !enOtra(best, px, pz) && !enOtra(best, x + cx * (r - 1.4), z + cz * (r - 1.4));
         };
-        if (arms.some((a) => a.seg.curb)) disc(B.curbs, top.w / 2 + 2.8, -0.07, 0xaba69d, null, walkTo);
+        // Un anillo, sólo donde hay vereda: como abanico desde el centro del cruce, en pendiente asomaban triángulos claros sobre el asfalto.
+        if (arms.some((a) => a.seg.curb)) {
+          const n = 24,
+            r0 = top.w / 2 - 0.05,
+            r1 = top.w / 2 + 2.8,
+            en = (k, r) => {
+              const px = x + Math.cos((k / n) * Math.PI * 2) * r,
+                pz = z + Math.sin((k / n) * Math.PI * 2) * r;
+              return [px, level(px, pz) - 0.07, pz];
+            },
+            va = Array.from({ length: n }, (_, k) => walkTo(Math.cos((k / n) * Math.PI * 2), Math.sin((k / n) * Math.PI * 2), r1));
+          for (let k = 0; k < n; k++) if (va[k] && va[(k + 1) % n]) B.curbs.quad(en(k, r0), en(k, r1), en(k + 1, r1), en(k + 1, r0), 0xaba69d);
+        }
       }
     }
     // Brazos que entran a una rotonda: [tramo, nudo sobre el anillo, rumbo hacia afuera (dx, dz)]. Los de
@@ -6027,6 +6103,7 @@ export class World {
       tile.barrio.villa = popular;
       tile.barrio.containers = containerZone(...this.ll(X + S / 2, Z + S / 2));
       tile.barrio.taken = zones.taken;
+      tile.barrio.plazas = plazaRings.map((ring) => ({ ring, box: cajaDe(ring) }));
       tile.barrio.city = city;
       // Barrios cerrados: el paredón perimetral (por celda) y los anillos (sin cercos de casa adentro).
       tile.barrio.gated = closed.rings;
