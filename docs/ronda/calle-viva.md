@@ -19,7 +19,20 @@ y le saca una foto.
   en Córdoba: por eso "pisa el cordón en un tercio" sigue saliendo en `esquinas-largos.mjs`, que las prueba todas, pero ya no las toma si tiene otra salida.
 - Una avenida que se abre en dos con más carriles que los que llegan (Vélez Sarsfield y San Juan, Córdoba): cada uno elegía rama, y el colectivo del carril derecho cruzaba por
   delante del que se abría. Ahora un solo carril puede ir para los dos lados.
-- Medidas: ver el cuadro del final.
+- Medidas con `LARGOS=0.3 SEMILLAS=24 node survey/transito-real.mjs 100 28 <lugar>`: 9 lugares, 216 corridas por versión, las mismas semillas. Media por semilla (los 9 lugares juntos) y
+  desvío entre semillas; p, por permutación adentro de cada lugar.
+
+| | base 6a2333d2 | ahora | p |
+|---|---|---|---|
+| sólidos | 22,5 ± 4,5 | 4,5 ± 1,7 | < 0,001 |
+| trabados (total) | 7 | 0 | 0,02 |
+| cruzados | 4,00 ± 1,7 | 4,21 ± 2,2 | 0,78 |
+| atravesados | 2,00 ± 1,3 | 1,88 ± 1,7 | 0,84 |
+| pisados | 4,9 ± 2,3 | 4,8 ± 2,3 | 0,89 |
+
+- El "35 a 43" de cruzados era azar: un total de 10 semillas se mueve ±6. Lo mismo el "30 a 23" de atravesados: no es una mejora. Repetida con 24 semillas contra el estado en que empezó
+  este agente (con CRIOLLO=1): cruzados 85 y 98 (p 0,42), atravesados 60 y 53 (p 0,61), sólidos 166 y 114 (p 0,002).
+- Para mirar si alguien sigue: en el Obelisco los cruzados suben en las dos comparaciones (11 a 18 y 7 a 14). Con 9 lugares alguno sale así por azar, pero no está descartado.
 
 ## 3. Colectivos urbanos y hormigonero
 
@@ -59,6 +72,7 @@ y le saca una foto.
 - Escuelas: a la hora de entrar y de salir se juntan chicos con sus madres, padres y abuelos en la puerta (`enEscuela`, gente.js), en las casas que OSM marca como escuela. Si la puerta
   da a una peatonal o al medio de la manzana, en la vereda de al lado o en la esquina (en Córdoba no se juntaba nadie).
 - Hora pico (`horaPico`, gente.js): las colas de las paradas crecen de 7 a 8:36 y de 17 a 19:24. El tope de gente es el mismo, así que no cuesta más.
+- El repartidor en bici no se veía nunca: `caja` en un vehículo de city.js es la cabina del peaje y el tránsito se la borraba en el primer paso. Ahora la seña es `reparto` (ciclistas.js, con prueba).
 - Nadie se queda parado ni barre arriba de las vías de un paso a nivel (`enVias`).
 - La hora pico de los autos, la doble fila y las ferias de las plazas ya estaban (`hourly`, criollo.js, barrios/calle-viva.js) y no se tocaron.
 
@@ -91,6 +105,6 @@ Pruebas: gente.test.js (atributos, el sombreador no repite las poses, `preparar`
 
 - En el juego (survey/cache/calle-viva/): urbanos con las puertas abiertas (j2), hormigonero con el tambor en dos posiciones (j7/mza3), cisterna y O 405 (j1), el móvil corriendo al rival hasta
   acorralarlo (j7/mza-rival*), caballos sin punteado (j3), guanacos, ñandúes y jote (j5, j6/scruz), vicuñas, llamas y un altar con dos personas (j6/puna), carancho, tero y cotorra (j7/scruz), motos con
-  cascos, mochila y gorro (j3, j5/mza2), taxi blanco de La Plata (j6/lp), amarillo de Córdoba (j7/cba), salida de escuela en La Plata (j6/lp), el que barre (j6/esc).
+  cascos, mochila y gorro (j3, j5/mza2), taxi blanco de La Plata (j6/lp), amarillo de Córdoba (j7/cba), salida de escuela en La Plata (j6/lp), la de Córdoba (j7/cba5), el que barre (j6/esc), el repartidor en bici (j8/esc).
 - Sólo en láminas: los urbanos de frente, de atrás y del lado izquierdo.
 - Herramienta: `survey/calle-viva.mjs` (en el encabezado, qué se le puede pedir).

@@ -287,8 +287,8 @@ export class CiclistasDibujo {
     let s = (Math.abs(b.id) * 48271) % 2147483647;
     const q = () => (s = (s * 16807) % 2147483647) / 2147483647;
     q();
-    const r = vestir(q, { ...clima, lluvia: 0, oficio: b.caja ? "adulto" : q() < 0.25 ? "deporte" : "adulto" });
-    Object.assign(r, { arriba: b.remera, talla: b.talla, ancho: 1, pollera: false, bolsa: false, paraguas: false, cartera: false, baston: false, calzado: "zapatilla", mochila: r.mochila && !b.caja, gorro: b.casco ? "nada" : r.gorro, peinado: b.casco ? (r.mujer ? "cola" : "rapado") : r.peinado, estampa: b.caja ? 0 : r.estampa });
+    const r = vestir(q, { ...clima, lluvia: 0, oficio: b.reparto ? "adulto" : q() < 0.25 ? "deporte" : "adulto" });
+    Object.assign(r, { arriba: b.remera, talla: b.talla, ancho: 1, pollera: false, bolsa: false, paraguas: false, cartera: false, baston: false, calzado: "zapatilla", mochila: r.mochila && !b.reparto, gorro: b.casco ? "nada" : r.gorro, peinado: b.casco ? (r.mujer ? "cola" : "rapado") : r.peinado, estampa: b.reparto ? 0 : r.estampa });
     if (["pollera", "larga"].includes(r.bajo)) r.bajo = "jean";
     return (b.persona = { id: b.id, ropa: r, alto: 0, pose: 14, rueda: (M, o) => {
       // Va con la bici: la misma matriz, inclinada en las curvas.
@@ -317,7 +317,7 @@ export class CiclistasDibujo {
         Object.assign(p, { x: b.x, y: b.y, z: b.z, h: b.h, fase: b.fase % (2 * PI), va: b.pie + 2 * Math.round(20 * Math.max(0, q)), gesto: 0.5 + 0.5 * b.dobla, mira: b.mira });
         this.gente.push(p);
       }
-      this.aire.setXYZW(n, b.mira, Math.max(0, q), (b.casco ? 1 : 0) + (b.caja ? 2 : 0) + (b.canasto ? 4 : 0) + (cerca ? 8 : 0), b.pantalon);
+      this.aire.setXYZW(n, b.mira, Math.max(0, q), (b.casco ? 1 : 0) + (b.reparto ? 2 : 0) + (b.canasto ? 4 : 0) + (cerca ? 8 : 0), b.pantalon);
       this.c.set(b.cuadro);
       this.cuadro.setXYZ(n++, this.c.r, this.c.g, this.c.b);
     }

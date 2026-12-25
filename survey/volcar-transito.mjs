@@ -17,7 +17,7 @@ for (const punto of process.argv.slice(2)) {
     t0 = Date.now(),
     p = await context.newPage();
   try {
-    await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&rumbo=0&calidad=baja`, { timeout: 60000 });
+    await p.goto(`http://localhost:${process.env.PUERTO || 5197}${process.env.RAIZ || "/"}?lat=${lat}&lon=${lon}&rumbo=0&calidad=baja`, { timeout: 60000 });
     await p.waitForFunction(() => globalThis.__world?.tile(0, 0) && document.querySelector("#coords").textContent, undefined, { timeout: 90000 });
     // Los estacionados y las teselas vecinas llegan después.
     await p.waitForTimeout(1000 * (process.env.ESPERA || 12));

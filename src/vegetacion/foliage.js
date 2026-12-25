@@ -6,6 +6,7 @@ import { conViento } from "../cielo/viento.js";
 import { hojasCine, cortezaCine } from "../graficos/cine-arboles.js"; // Ultra
 import { regional } from "../barrios/regional.js"; // arbolado de vereda por ciudad
 import { mesDelJuego } from "../campo/cultivos.js";
+import { dibujo as alcance } from "../graficos/graficos.js";
 import { ESPECIES, HOJA, LEJOS, PORTES, techoDe, temporada } from "./especies.js";
 import { CASILLAS, RAMAS, SILUETAS, dibujaHojas, dibujaSiluetas } from "./hojas-textura.js";
 // Luz que pasa a través de las hojas y rebota adentro de la copa. Una copa a la sombra de un
@@ -453,11 +454,58 @@ const card = new T.BufferGeometry();
   card.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11, 8, 11, 12, 8, 12, 9]);
 }
 
+// La sombra barata de Baja y Media: la de las tarjetas de lejos (16 triángulos por árbol) en vez de la de las matas y las ramas (unos 200).
+// Con el bosque de la cobertura las sombras de Baja pasaban de 0,5 a 2 millones de triángulos (RP 65).
+const lejosSombra = new T.MeshDepthMaterial({ map: siluetas, alphaTest: 0.42, side: T.DoubleSide });
+lejosSombra.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nflat varying vec2 vCasilla;")
+    .replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+vCasilla = vec2(0.);
+#ifdef USE_INSTANCING
+{ int cas = int(instanceMatrix[2].w * ${(1 / MARCA).toFixed(1)} + .5); bool techo = normal.y > .5; cas = techo ? cas / 16 : cas % 16;
+  vCasilla = vec2(float(cas % ${SILUETAS[0]}), float(cas / ${SILUETAS[0]}));
+  // La carpa, siempre: con el sol alto, los dos planos parados dan una cruz. El tronco, del grueso del de cerca.
+  if (techo) transformed = (gl_InstanceID & 1) == 1 ? vec3(0.) : vec3(transformed.xy, transformed.z * length(instanceMatrix[0].xyz));
+  else if (uv.x > 1.5) transformed.x *= 2.4; }
+#endif`,
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nflat varying vec2 vCasilla;")
+    .replace(
+      "#include <map_fragment>",
+      `if (vMapUv.x < 1.5) diffuseColor.a = texture2D(map, (clamp(vMapUv, .004, .996) + vCasilla) / vec2(${SILUETAS.map((n) => n.toFixed(1)).join()})).a;`,
+    )
+    // Moteada y rala en el borde, como la de las matas (leafDepth): el dibujo de la silueta es casi todo lleno.
+    .replace(
+      "#include <alphatest_fragment>",
+      `float leafCut = fract(sin(dot(floor(vMapUv * 24.), vec2(12.9898, 78.233))) * 43758.5453);
+if (vMapUv.x < 1.5 && diffuseColor.a * .88 < mix(.3, .98, leafCut)) discard;`,
+    );
+};
+lejosSombra.customProgramCacheKey = () => "copa-lejos-sombra";
+/** Quién hace la sombra de una celda: el árbol de cerca o, con `simple` (`sombra.copa` de graficos.js), las tarjetas de lejos, a cualquier distancia. */
+export function sombraArboles(cell, simple) {
+  if (cell.simple === simple) return;
+  cell.simple = simple;
+  for (const m of cell.near) m.castShadow = !simple;
+  for (const m of cell.far) m.castShadow = simple;
+}
+/** Qué se ve de una celda. Con la sombra simple, las tarjetas siguen prendidas de cerca: van al mapa de sombras y no al dibujo. */
+export function verArboles(cell, d, simple, lejos) {
+  sombraArboles(cell, simple);
+  const near = (cell.cerca = d < alcance.arbol);
+  for (const m of cell.near) m.visible = near;
+  for (const m of cell.far) m.visible = (simple || !near) && d < lejos;
+}
+
 /**
  * Árboles donde están en la ortofoto: posición, radio de copa y color medidos.
  * trees: [{ x, z, radius, color: [r, g, b] 0..1, forest }] en metros del mundo.
  * Por celda de 256 m arma dos niveles: cerca (tronco con ramas y cuatro matas de hojas, tres
- * alrededor y una arriba, con sombra) y lejos (dos planos cruzados, sin tronco ni sombra). Devuelve las celdas para que
+ * alrededor y una arriba, con sombra) y lejos (dos planos cruzados; dan sombra sólo en Baja y Media). Devuelve las celdas para que
  * World.cull elija cuál mostrar.
  */
 export const TREE_NEAR = 380;
@@ -627,12 +675,9 @@ export function measuredTrees(group, trees, height, rand, ll, mes = mesDelJuego(
       }
     });
     for (const m of [crowns, tops, far, trunks]) m.computeBoundingSphere();
-    crowns.castShadow = tops.castShadow = trunks.castShadow = true;
-    if (poles) {
-      poles.computeBoundingSphere();
-      poles.castShadow = true;
-    }
+    poles?.computeBoundingSphere();
     crowns.customDepthMaterial = tops.customDepthMaterial = leafDepth;
+    far.customDepthMaterial = lejosSombra;
     const cell = {
       x: ca * 256 + 128,
       z: cb * 256 + 128,
@@ -641,6 +686,11 @@ export function measuredTrees(group, trees, height, rand, ll, mes = mesDelJuego(
       // matas: cuántas instancias de crowns lleva cada árbol (hideTree, panorama.js).
       parts: poles ? { crowns, tops, trunks, far, poles, matas: MATAS - 1 } : { crowns, tops, trunks, far, matas: MATAS - 1 },
     };
+    // Ya con la sombra que toca: el juego prepara los programas de lo que la hace (Shadows, prepare.js).
+    sombraArboles(cell, !!alcance.copa);
+    // De cerca se ve el árbol entero: las tarjetas prendidas por la sombra no dibujan nada en la imagen.
+    far.onBeforeRender = () => cell.cerca && (far.count = 0);
+    far.onAfterRender = () => (far.count = 2 * list.length);
     for (const t of list) t.cell = cell;
     far.visible = false;
     group.add(crowns, tops, trunks, far);

@@ -32,7 +32,7 @@ export const MEZCLA_GLSL = `
  // Entre las matas no hay tierra limpia sino pasto pisado, corto y seco: el tono de la tierra c corrido al del yuyo, a manchones, hasta un ancho y medio adentro.
  vec3 pastoGastado(sampler2D t,vec3 c,vec2 p,float d,float ancho){
    float k=(1.-smoothstep(ancho*.55,ancho*1.5,d))*smoothstep(.38,.68,roadNoise(p/(ancho*.6)+41.)*.6+roadNoise(p/(ancho*.19)+7.)*.4);
-   return mix(c,vec3(.98,1.03,.6)*dot(c,vec3(.3,.59,.11))*(.3+.55*dot(texture2D(t,p*.41).rgb,vec3(.333))/.21),k*.6);
+   return mix(c,vec3(1.1,1.,.48)*dot(c,vec3(.3,.59,.11))*(.3+.55*dot(texture2D(t,p*.41).rgb,vec3(.333))/.21),k*.6);
  }
 `;
 
@@ -46,34 +46,19 @@ export function blando(m) {
   m.userData.piso = true; // cine-pasto.js no mira lo transparente, y esto es piso
   return m;
 }
+/**
+ * Reemplazos encadenados sobre el sombreador de la calle, que avisan si no encuentran lo que buscan. Con el `replace` común, cambiar una condición de
+ * roadMat dejaba el manto sin compilar y sin decir por qué. Uso: avisa(glsl, "manto").replace(a, b).replace(c, d).texto
+ */
+export function avisa(glsl, quien) {
+  return {
+    texto: glsl,
+    replace(busca, pone) {
+      if (!this.texto.includes(busca)) console.error(`${quien}: falta el ancla en el sombreador de la calle: ${busca}`);
+      this.texto = this.texto.replace(busca, pone);
+      return this;
+    },
+  };
+}
 /** El orden de cada uno entre lo transparente (los de abajo, primero). Más de -5: los espejos y el reflejo de los autos saltean lo de menos. */
 export const ORDEN = { manto: -4.4, banquina: -4.3, zanja: -4.2, tierra: -4.1, asfalto: -4.05 };
-export const ORDEN_PLAYA = ORDEN.tierra;
-
-const cambia = (s, de, a) => {
-  if (!s.includes(de)) console.warn("mezcla-suelo: falta el ancla", de.slice(0, 60));
-  return s.replace(de, a);
-};
-/**
- * La playa de un lote de la ruta (rutas-vida.js), a partir del material de los caminos de tierra (tierraMat, world.js): el mismo grano, como un cruce de medio
- * ancho 4 y tipo 3 (uv.x = 34, uv.y = 404,5 - metros al borde). El atributo `luz` es lo que la alumbra de noche.
- */
-export function materialPlaya(tierra) {
-  const m = blando(tierra.clone());
-  m.onBeforeCompile = (shader) => {
-    tierra.onBeforeCompile(shader);
-    shader.vertexShader = "attribute float luz; varying float vLuz;\n" + cambia(shader.vertexShader, "#include <begin_vertex>", "#include <begin_vertex>\n vLuz=luz;");
-    let f = "varying float vLuz;\n" + shader.fragmentShader;
-    f = cambia(f, "   if(borde>H+.1) discard;", `   float adentro=H+.5-abs(lat),tapa=mezclaSuelo(worldXZ,adentro,3.2,altoPasto(lawn,worldXZ*.29));
-   if(tapa<.02) discard;
-   diffuseColor.a=tapa;`);
-    f = cambia(f, "   c=mix(c,weed,max(lomo*.8,orilla));", "   c=mix(c,weed,max(lomo*.8,orilla));\n   c=pastoGastado(lawn,c,worldXZ,adentro,3.2);");
-    f = cambia(f, "   vec4 k=crater(", "   vec4 k=vec4(0.); if(tipo<2.5) k=crater("); // sin pozos: la nivelan
-    // El ripio, de la textura: con el ruido de los caminos salían lunares claros, como papel picado.
-    f = cambia(f, "   c=mix(c,c*(.7+1.1*roadNoise(worldXZ/.05+4.)),piedra*(tipo>1.5?.85:.5));", `   piedra=smoothstep(.35,.7,roadNoise(worldXZ/.8+4.))*(1.-smoothstep(12.,40.,lejos));
-   c*=mix(1.,clamp(.1+.9*dot(texture2D(asphaltColor,mat2(.8,-.6,.6,.8)*worldXZ/.95).rgb,vec3(.333))/.227,.5,1.6),piedra*.85);`);
-    shader.fragmentShader = cambia(f, "#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.66)*vLuz*(.08+.92*night);");
-  };
-  m.customProgramCacheKey = () => "playa|" + tierra.customProgramCacheKey();
-  return m;
-}

@@ -451,9 +451,17 @@ function analyze({ canvas, image, valid, blocks }, size, mpp, houses, offsets, r
     rgb = new Uint8Array(H * H * 3),
     free = new Uint8Array(H * H),
     lot = new Uint8Array(H * H),
-    onRoad = new Uint8Array(H * H);
+    onRoad = new Uint8Array(H * H),
+    // Brillo medio y variación de cada celda de 8 m: con eso se separa un claro del bosque cerrado (claros, en bosque.js).
+    TN = 256,
+    porCelda = size / TN,
+    suma = new Float64Array(TN * TN),
+    suma2 = new Float64Array(TN * TN),
+    hay = new Uint32Array(TN * TN);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < H; x++) {
+      const con = okAt(2 * x, 2 * y),
+        celda = Math.floor((2 * y) / porCelda) * TN + Math.floor((2 * x) / porCelda);
       let r = 0,
         gg = 0,
         bb = 0,
@@ -464,6 +472,12 @@ function analyze({ canvas, image, valid, blocks }, size, mpp, houses, offsets, r
           r += d[p];
           gg += d[p + 1];
           bb += d[p + 2];
+          if (con) {
+            const l = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+            suma[celda] += l;
+            suma2[celda] += l * l;
+            hay[celda]++;
+          }
           if (occupied[p] > 90 || occupied[p + 1] > 90) blocked = 1;
           if (occupied[p + 1] > 90 && occupied[p] <= 90) onRoad[y * H + x] = 1;
           if (occupied[p + 2] > 90) lot[y * H + x] = 1;
@@ -477,8 +491,15 @@ function analyze({ canvas, image, valid, blocks }, size, mpp, houses, offsets, r
       rgb[3 * n] = r;
       rgb[3 * n + 1] = gg;
       rgb[3 * n + 2] = bb;
-      free[n] = !blocked && okAt(2 * x, 2 * y) ? 1 : 0;
+      free[n] = !blocked && con ? 1 : 0;
     }
+  const tono = { n: TN, luz: new Uint8Array(TN * TN), grano: new Uint8Array(TN * TN) };
+  for (let k = 0; k < TN * TN; k++) {
+    if (!hay[k]) continue;
+    const m = suma[k] / hay[k];
+    tono.luz[k] = Math.max(1, m);
+    tono.grano[k] = Math.sqrt(Math.max(0, suma2[k] / hay[k] - m * m));
+  }
   // Copa: verde, más oscura que el pasto o con textura (luz y sombra entre hojas). Los umbrales son
   // relativos al pasto de la misma foto: antes "oscuro" era un brillo fijo (< 62) y en los vuelos
   // de invierno, oscuros (AMBA 2013), todo el pasto daba copa: el trébol de la Panamericana en
@@ -873,6 +894,7 @@ function analyze({ canvas, image, valid, blocks }, size, mpp, houses, offsets, r
     balance,
     grassGain,
     shares,
+    tono,
     trees: new Float32Array(trees),
     pools: new Float32Array(pools),
   };

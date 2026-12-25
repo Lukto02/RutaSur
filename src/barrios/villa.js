@@ -19,7 +19,7 @@ import * as T from "three";
 import earcut from "earcut";
 import { weathered } from "./walls.js";
 import { marcar } from "./desgaste.js";
-import { Anotador } from "./vidrios.js";
+import { Anotador, Vidriera } from "./vidrios.js";
 import { zapatillas } from "./basura.js";
 import { caracol, parabolica, antena, tanqueTorre } from "./villa-piezas.js";
 
@@ -320,13 +320,14 @@ const STRIPS = 14;
 const PX = 1024 / 5.5; // píxeles por metro a lo largo
 const PY = 256 / FLOOR; // píxeles por metro de alto
 
-function atlas(rec) {
+function atlas(ultra) {
+  const rec = ultra || new Vidriera(1024, 256 * STRIPS);
   const c = document.createElement("canvas");
   c.width = 1024;
   c.height = 256 * STRIPS;
-  if (rec) (c.width /= 2), (c.height /= 2);
+  if (ultra) (c.width /= 2), (c.height /= 2);
   const g = c.getContext("2d");
-  if (rec) g.scale(0.5, 0.5);
+  if (ultra) g.scale(0.5, 0.5);
   let state = 91;
   const rnd = () => (state = (state * 1664525 + 1013904223) >>> 0) / 4294967296;
   const rect = (x, y, w, h, color) => {
@@ -469,12 +470,12 @@ function atlas(rec) {
     dirt.addColorStop(1, "#4a38283a");
     rect(0, y + 200, 1024, 56, dirt);
   }
-  if (rec) return rec.texturas(c);
+  if (ultra) return ultra.texturas(c);
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.wrapS = T.RepeatWrapping;
-  return tex;
+  return rec.marcar(g, tex);
 }
 
 let materials = null;

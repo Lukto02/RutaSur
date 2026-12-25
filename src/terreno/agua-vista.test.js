@@ -154,3 +154,36 @@ test("el agua opaca no se corre para atrás: al ras y de lejos asomaba el fondo"
   for (const [tipo, m] of Object.entries(materiales)) assert.ok(!m.polygonOffset || m.polygonOffsetFactor <= 0, tipo + ": factor " + m.polygonOffsetFactor);
   assert.ok(materiales.hondo, "el material opaco");
 });
+
+test("con el cielo tapado el agua pierde el color, cerca y lejos: con lluvia el Nahuel Huapi seguía de un azul de verano", () => {
+  for (const tipo of ["hondo", "lejos", "playo", "orla"]) {
+    const s = { uniforms: {}, vertexShader: "#include <common>\n#include <begin_vertex>\n#include <project_vertex>", fragmentShader: "#include <common>\n#include <map_fragment>\n#include <color_fragment>\n#include <opaque_fragment>" };
+    materiales[tipo].onBeforeCompile(s);
+    assert.match(s.fragmentShader, /body=mix\(body,vec3\(dot\(body,vec3\(\.3,\.59,\.11\)\)\),\.55\*smoothstep\(\.4,1\.,aguaNubes\)\)/, tipo);
+  }
+});
+
+test("la textura de olas se adelanta de a poco y sale igual que de un tirón, también si alguien la pide a la mitad", async () => {
+  // Cada import con otro nombre es un módulo sin estrenar: la textura se guarda al terminarla.
+  const [a, b, c] = await Promise.all(["entera", "pasos", "mitad"].map((k) => import("./agua-vista.js?" + k))),
+    entera = a.texturaOlas().image.data;
+  let pasos = 0;
+  await b.pideOlas(async () => void pasos++);
+  assert.ok(pasos > 60, "en muchos pasos: " + pasos);
+  assert.ok(Buffer.compare(b.texturaOlas().image.data, entera) === 0);
+  let otra = null;
+  await c.pideOlas(async () => void (otra ??= c.texturaOlas()));
+  assert.ok(Buffer.compare(otra.image.data, entera) === 0);
+  assert.equal(c.texturaOlas(), otra, "una sola textura");
+});
+
+test("donde el lugar de la textura salta de una ola a la otra va con la pendiente a mano: quedaba una raya punteada en la rompiente", () => {
+  let vistas = 0;
+  for (const tipo of ["hondo", "orla"]) {
+    const s = { uniforms: {}, vertexShader: "#include <common>\n#include <begin_vertex>\n#include <project_vertex>", fragmentShader: "#include <common>\n#include <map_fragment>\n#include <color_fragment>\n#include <opaque_fragment>" };
+    materiales[tipo].onBeforeCompile(s);
+    assert.doesNotMatch(s.fragmentShader, /texture2D\([^;]*?\bid\b[^;]*?\)\./, tipo);
+    vistas += (s.fragmentShader.match(/textureGrad\([^;]*?\bid\b/g) || []).length;
+  }
+  assert.ok(vistas >= 3, "la rompiente en los dos y la resaca en la orla: " + vistas);
+});

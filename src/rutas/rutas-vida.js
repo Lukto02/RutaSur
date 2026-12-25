@@ -6,7 +6,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { NIGHT, parkedMeshes } from "../vehiculos/models.js";
 import { truckColor } from "../vehiculos/trucks.js";
 import { closest } from "../fisica/physics.js";
-import { ORDEN_PLAYA } from "../terreno/mezcla-suelo.js";
+import { ORDEN } from "../terreno/mezcla-suelo.js";
 import { alturaLote, CASA, MESAS, PARRILLA, PLAZAS, TOTEM } from "./rutas-vida-lote.js";
 import { ESPECIES } from "./animales.js";
 import { cuerpoFino, mallaAnimal, pelaje, sombraAnimal, vestirMalla } from "./animales-cuerpos.js";
@@ -580,7 +580,7 @@ export function* costadoSteps(s, group, { height, drawn = null, roads = [], tier
       const mesh = new T.Mesh(g.applyMatrix4(root.matrix), suelo);
       mesh.name = "playa";
       mesh.receiveShadow = true;
-      mesh.renderOrder = ORDEN_PLAYA;
+      mesh.renderOrder = ORDEN.tierra;
       mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
       group.add(mesh);
     } else

@@ -3,15 +3,26 @@
 // los últimos 9 m. Sin nada del navegador (borde-manto.test.js).
 const CELDA = 32;
 
-/** ring: [[x, z], ...] cerrado o no. Devuelve (x, z) => metros al borde, hasta 32. */
-export function alBorde(ring) {
+const punto = ([x, z]) => Math.round(x * 4) + "," + Math.round(z * 4);
+const clave = (p, q) => ((p = punto(p)), (q = punto(q)), p < q ? p + ";" + q : q + ";" + p);
+/** Los lados que tienen en común dos polígonos: el mapa parte un campo en pedazos, y ahí el pasto sigue del otro lado. */
+export function ladosComunes(rings) {
+  const vistos = new Set(),
+    comunes = new Set();
+  for (const ring of rings)
+    for (const k of new Set(ring.map((p, n) => clave(p, ring[(n + 1) % ring.length])))) vistos.has(k) ? comunes.add(k) : vistos.add(k);
+  return comunes;
+}
+
+/** ring: [[x, z], ...] cerrado o no. Devuelve (x, z) => metros al borde, hasta 32. Los lados de `comunes` (ladosComunes) no cuentan. */
+export function alBorde(ring, comunes) {
   const celdas = new Map(),
     n = ring.length;
   for (let k = 0; k < n; k++) {
     const [x, z] = ring[k],
       [u, v] = ring[(k + 1) % n],
       L = Math.hypot(u - x, v - z);
-    if (!L) continue;
+    if (!L || comunes?.has(clave(ring[k], ring[(k + 1) % n]))) continue;
     const lado = [x, z, (u - x) / L, (v - z) / L, L],
       vistas = new Set();
     for (let t = 0; ; t = Math.min(L, t + CELDA / 2)) {
@@ -35,10 +46,14 @@ export function alBorde(ring) {
   };
 }
 
-/** Al empezar la rama del pasto de coverMat. */
-export const bordeDelManto = ` if(roadUV.x<9.){
-   float finaM=mix(roadNoise(worldXZ/.35+11.),.5,smoothstep(25.,90.,length(cameraPosition.xz-worldXZ)));
-   if(roadUV.x<9.*(roadNoise(worldXZ/8.)*.48+roadNoise(worldXZ/2.1+5.)*.34+finaM*.18)) discard;
+/**
+ * Al empezar la rama del pasto de coverMat. En el campo entra en 24 m, a manchones y mezclado con lo de abajo (mezcla-suelo.js), y ni en el medio tapa
+ * del todo: el pasto de un campo deja ver los cambios del suelo. En la ciudad (uv.x hasta 64) tapa entero y termina donde termina.
+ */
+export const bordeDelManto = ` if(roadUV.x<63.){
+   float mantoK=mezclaSuelo(worldXZ,roadUV.x,24.,altoPasto(lawn,worldXZ*.29))*mix(.8,1.,smoothstep(33.,60.,roadUV.x));
+   if(mantoK<.02) discard;
+   diffuseColor.a=mantoK;
  }`;
 
 /**
@@ -70,6 +85,8 @@ export function enElCampo(campo) {
   return (d) => (x, z) => {
     const i = Math.round(x / 64), j = Math.round(z / 64), k = i * 1e5 + j;
     if (!guardado.has(k)) guardado.set(k, campo(i * 64, j * 64));
-    return Math.min(CELDA, d(x, z) + (1 - guardado.get(k)) * CELDA);
+    const ciudad = (1 - guardado.get(k)) * 2 * CELDA;
+    // En la ciudad ya está en el tope y la distancia no cambia nada: medirla era cerca de un tercio de armar el manto en el centro de Córdoba.
+    return ciudad >= 2 * CELDA ? 2 * CELDA : Math.min(2 * CELDA, d(x, z) + ciudad);
   };
 }

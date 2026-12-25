@@ -25,6 +25,48 @@ export function fichas(W, H, huecos, paso = 4) {
   return { w, h, data };
 }
 
+// Cuánto baja el alfa del atlas donde hay vidrio. Poco: el lienzo guarda el color multiplicado por el alfa.
+export const MARCA = 0.25;
+/**
+ * Dónde hay vidrio en un atlas, para todos los perfiles: se le pasa al dibujo en lugar del Anotador y al final `marcar` lo deja en el alfa del
+ * propio atlas (las paredes son opacas y no lo usaban). walls.js reconocía el vidrio por el color, oscuro y azulado, y con eso FARMACIA y
+ * PELUQUERÍA tenían cortina de día y de noche se prendían como ventanas, igual que las persianas grises y las puertas azules.
+ */
+export class Vidriera {
+  constructor(W, H) {
+    this.capa = document.createElement("canvas");
+    this.capa.width = W / 2;
+    this.capa.height = H / 2;
+    this.g = this.capa.getContext("2d");
+    this.g.scale(0.5, 0.5);
+    this.g.fillStyle = "#000";
+  }
+  hueco() {}
+  vidrio(x, y, w, h) {
+    this.g.fillRect(x, y, w, h);
+  }
+  /** Vidrio que Ultra no trata como tal (el paño de una puerta de calle). */
+  hoja(x, y, w, h) {
+    this.vidrio(x, y, w, h);
+  }
+  /** Lo que se pinta encima, si es opaco, ya no es vidrio. */
+  tapa(x, y, w, h, color) {
+    if (typeof color === "string" && color.length <= 7) this.g.clearRect(x, y, w, h);
+  }
+  /** Con el atlas de `g` terminado. Devuelve su textura, marcada para walls.js. */
+  marcar(g, tex) {
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = "destination-out";
+    g.globalAlpha = MARCA;
+    g.drawImage(this.capa, 0, 0, tex.image.width, tex.image.height);
+    g.restore();
+    this.capa = this.g = null;
+    tex.userData.vidrio = true;
+    return tex;
+  }
+}
+
 /** Anota lo que dibuja un atlas de W × H. Todo en píxeles del atlas; las mallas de datos salen a la mitad. */
 export class Anotador {
   constructor(W, H) {

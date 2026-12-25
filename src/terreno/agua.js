@@ -357,10 +357,10 @@ export class CampoAgua {
     for (const [k, c] of cuerpos) {
       const all = [...c.centros.map((p) => p.v), ...c.tramos.flatMap((t) => [t.v, ...t.ends.filter((v) => v != null)])];
       if (Math.max(...all) - Math.min(...all) < 0.02) {
-        this.cuerpos.set(k, { fijo: all[0] - (this.polys[k - 1].hondo || baja) });
+        this.cuerpos.set(k, { fijo: all[0] - (this.polys[k - 1].hondo || baja), baja: this.polys[k - 1].hondo || baja, suelto: !c.tramos.length });
         continue;
       }
-      this.cuerpos.set(k, { ...c, baja: this.polys[k - 1].hondo || baja });
+      this.cuerpos.set(k, { ...c, baja: this.polys[k - 1].hondo || baja, suelto: !c.tramos.length });
     }
     // Niveles ya calculados, por nudo (sólo los cuerpos de agua con pendiente).
     this.cotas = [...this.cuerpos.values()].some((c) => c.tramos) ? new Float32Array(N * N).fill(NaN) : null;
@@ -437,16 +437,16 @@ export class CampoAgua {
    * Nivel de un canal de piedra según el eje (relieve.js: pts [[x, z], ...] y la altura de la calle h, ya suavizada y que
    * nunca sube aguas abajo). Con las cotas más bajas del polígono, donde la calle sube quedaba a 7 m de hondo.
    */
-  perfil(pts, h) {
+  perfil(pts, h, cuesta = false) {
     const canales = new Map();
     pts.forEach(([x, z]) => {
-      const k = this.orilla(x, z) > 0 && this.canal(x, z) ? this.en1(this.who, x, z) : 0;
-      if (k) canales.set(this.raiz[k], this.polys[k - 1].hondo);
+      const k = this.orilla(x, z) > 0 && (this.canal(x, z) || (cuesta && this.cuesta(x, z))) ? this.en1(this.who, x, z) : 0;
+      if (k) canales.set(this.raiz[k], this.cuerpos.get(this.raiz[k])?.baja ?? this.polys[k - 1].hondo);
     });
     for (const [k, hondo] of canales) {
       const c = this.cuerpos.get(k),
         ejes = [...(c?.ejes || []), { pts, h }];
-      this.cuerpos.set(k, { tramos: [], centros: [], ejes, baja: hondo });
+      this.cuerpos.set(k, { tramos: [], centros: [], ejes, baja: hondo, suelto: c?.suelto });
       this.cotas ??= new Float32Array(N * N).fill(NaN);
       for (let p = 0; p < N * N; p++) if (this.raiz[this.who[p]] === k) this.cotas[p] = NaN;
     }
@@ -530,6 +530,14 @@ export class CampoAgua {
   cantos(x, z) {
     const k = this.polys[this.en1(this.who, x, z) - 1]?.piedra;
     return k ? k * smooth(0, 60, Math.min(x - this.X, this.X + this.S - x, z - this.Z, this.Z + this.S - z)) : 0;
+  }
+  /**
+   * Un río que el mapa corta debajo de cada puente: el pedazo entero en la tesela, sin tocar el borde. Quedaba plano como un lago, y lo que baja en
+   * 700 m caía todo en el puente siguiente, con un dique de pasto (Jujuy). En la montaña sigue a su línea, igual que un canal.
+   */
+  cuesta(x, z) {
+    const k = this.en1(this.who, x, z);
+    return !!k && this.polys[k - 1].cls === "river" && !this.polys[k - 1].hondo && !!this.cuerpos.get(this.raiz[k])?.suelto;
   }
   /** Si el agua más cercana es un canal de piedra (encauzado). */
   canal(x, z) {

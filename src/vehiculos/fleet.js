@@ -17,7 +17,7 @@
 import * as T from "three";
 import { DEL_ARRANQUE, MODELS, TAMBOR, addDent, brakeGeometry, loadModels, loadedLod, modelFor, modelMaterial, pide, giroEnFreno, RUNNING } from "./models.js";
 import { MOVILES } from "../policia/moviles.js";
-import { truckColor, truckModel } from "./trucks.js";
+import { sueltaCamion, truckColor, truckSteps } from "./trucks.js";
 import { motoFor } from "./motos.js";
 import { KINDS, shared, vehicleGeometry, vehicleMaterial } from "./vehicles.js";
 import { matiz } from "./mugre.js";
@@ -39,6 +39,10 @@ const alquiler = (n) => loadedLod.get(n) || (typeof document !== "undefined" && 
 // sigue haciendo la sombra y es la que leen choques.js y las balizas; a esa instancia se la esconde con brake.w.
 const CERCA = 24,
   LUGARES = 6;
+// Esa malla se prepara desde PREPARA metros, de a un paso por cuadro y de a un modelo (el más cercano): armada entera en el cuadro en que la moto
+// pasaba al lado eran los tirones más largos de Córdoba (hasta 235 ms). La que no usó nadie en OLVIDA cuadros se suelta.
+const PREPARA = 60,
+  OLVIDA = 1800;
 let procedural = null,
   plain = null;
 // Medidas de los tipos que no están en vehicles.js (si no hay modelo).
@@ -53,12 +57,32 @@ function giraRuedas({ full, geometry }) {
   if (e) for (let i = 0; i < e.count; i++) if (e.getW(i) > 3.5) continue; /* el tambor */ else if (e.getW(i) > 2.5) a = Math.max(a, e.getZ(i)); else if (e.getW(i) > 1.5) b = Math.min(b, e.getZ(i));
   return { batalla: a > b ? a - b : 0 };
 }
-const fina = (m) => {
-  if (m.moto) return m.cerca;
+function* fina(m) {
+  if (m.moto) return yield* m.pasosCerca();
   if (!m.truck) return null;
-  const [n, parte] = m.name.split(":"), t = truckModel(n, { lod: 0 });
+  const [n, parte] = m.name.split(":"), t = yield* truckSteps(n, { lod: 0 });
   return !parte ? t.geometry : (t.tractor.name === m.name ? t.tractor : t.trailer).geometry;
-};
+}
+// Media vuelta sin volver a medir la caja y la esfera vértice por vértice: la dan también ellas.
+function mediaVuelta(g) {
+  const { boundingBox: b, boundingSphere: e } = g;
+  g.boundingBox = g.boundingSphere = null;
+  g.rotateY(Math.PI);
+  if (b) [b.min.x, b.max.x, b.min.z, b.max.z] = [-b.max.x, -b.min.x, -b.max.z, -b.min.z];
+  if (e) (e.center.x *= -1), (e.center.z *= -1);
+  g.boundingBox = b;
+  g.boundingSphere = e;
+  return g;
+}
+/** La geometría de cerca de un modelo, lista para su InstancedMesh, en pasos. Devuelve null si no tiene. */
+function* pasosFina(m) {
+  const geo = yield* fina(m);
+  if (!geo) return null;
+  yield;
+  const g = brakeGeometry({ full: geo }, LUGARES);
+  yield;
+  return giraEje(mediaVuelta(g));
+}
 /** Geometría, material y medidas de un auto del tránsito (y del remolque, si articula). */
 function look({ kind, taxi, cop, movil, modelo, seed, ruta }, size) {
   // Motos (motos.js, agente "motos"): Wave, Titan, FZ y scooter con su motociclista (casco de color),
@@ -99,6 +123,9 @@ export class Fleet {
     this.root = root;
     this.size = size;
     this.groups = new Map();
+    this.cuadro = 0;
+    this.arma = null; // el grupo al que le toca un paso de `prepara` en este cuadro, y a qué distancia está
+    this.turno = Infinity;
     this.m = new T.Matrix4();
     this.mt = new T.Matrix4();
     this.q = new T.Quaternion();
@@ -221,31 +248,50 @@ export class Fleet {
       const ex = o.x - x, ez = o.z - z, a = ex * Math.sin(h) - ez * Math.cos(h), l = ex * Math.cos(h) + ez * Math.sin(h);
       lejos = Math.hypot(Math.max(0, Math.abs(a) - g.L / 2), l, o.y - y);
     }
+    if (lejos < PREPARA) {
+      g.visto = this.cuadro;
+      if (!g.cerca && lejos < this.turno) (this.turno = lejos), (this.arma = g);
+    }
     const D = g.model?.moto ? CERCA * 0.65 : CERCA;
     s.fina = lejos < (s.fina ? D + 3 : D) && this.afina(s);
     b.setXYZW(s.i, b.getX(s.i), s.rodado || 0, -(s.dobla || 0), s.fina ? 2 : 1 + 0.4 * (s.pie || 0));
     g.lit = true;
   }
-  // Pone la pieza en la malla de cerca de su grupo (la arma la primera vez). Falso si no entra.
-  afina(s) {
-    const g = s.g;
-    if (!g.cerca) {
-      // Armarla cuesta unos milisegundos: de a una por cuadro.
-      if (this.armo) return false;
-      this.armo = true;
-      const geo = fina(g.model);
-      if (!geo) return (g.model = null), false;
-      const m = new T.InstancedMesh(brakeGeometry({ full: geo }, LUGARES).rotateY(Math.PI), g.mesh.material, LUGARES);
-      giraEje(m.geometry);
-      m.setColorAt(0, this.color.setRGB(1, 1, 1));
-      m.frustumCulled = m.castShadow = false;
-      m.receiveShadow = true;
-      m.name = g.mesh.name + " cerca";
-      m.count = 0;
-      this.root.add(m);
-      g.cerca = { mesh: m, n: 0 };
+  // Un paso de la malla de cerca del modelo que está más cerca sin tenerla. Uno por cuadro, haya el tránsito que haya: no se junta ninguna fila.
+  prepara() {
+    const g = this.arma;
+    this.arma = null;
+    this.turno = Infinity;
+    if (++this.cuadro % 60 === 0) this.olvida();
+    if (!g || g.cerca || !g.model) return;
+    const r = (g.obra ??= pasosFina(g.model)).next();
+    if (!r.done) return;
+    g.obra = null;
+    if (!r.value) return void (g.model = null);
+    const m = new T.InstancedMesh(r.value, g.mesh.material, LUGARES);
+    m.setColorAt(0, this.color.setRGB(1, 1, 1));
+    m.frustumCulled = m.castShadow = false;
+    m.receiveShadow = true;
+    m.name = g.mesh.name + " cerca";
+    m.count = 0;
+    this.root.add(m);
+    g.cerca = { mesh: m, n: 0 };
+  }
+  // Suelta las que nadie tuvo a menos de PREPARA metros en un rato, también las que quedaron por la mitad.
+  olvida() {
+    for (const g of this.groups.values()) {
+      if ((!g.cerca && !g.obra) || this.cuadro - g.visto < OLVIDA) continue;
+      if (g.cerca) this.root.remove(g.cerca.mesh), g.cerca.mesh.geometry.dispose(), g.cerca.mesh.dispose();
+      g.cerca = g.obra = null;
+      g.model?.sueltaCerca?.();
+      if (g.model?.truck) sueltaCamion(g.model.name.split(":")[0]);
     }
-    const c = g.cerca, k = c.n;
+  }
+  // Pone la pieza en la malla de cerca de su grupo. Falso si todavía no está o no entra: sigue la de siempre.
+  afina(s) {
+    const c = s.g.cerca;
+    if (!c) return false;
+    const k = c.n;
     // Recién agregada, prepare.js la esconde (capas en 0) hasta que compila: mientras tanto sigue la de siempre. Si no, el camión desaparecía.
     if (k >= LUGARES || !c.mesh.layers.mask) return false;
     c.n++;
@@ -254,7 +300,7 @@ export class Fleet {
   }
   // Copia a cada malla de cerca lo que tienen sus instancias en la de siempre (después de todos los `set`, y de quien las haya escondido).
   copiaCerca() {
-    this.armo = false;
+    this.prepara();
     for (const g of this.groups.values()) {
       const c = g.cerca;
       if (!c || (!c.n && !c.mesh.count)) continue;

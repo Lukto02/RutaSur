@@ -18,9 +18,22 @@ import { CANTOS_GLSL, cintaDeLecho, costaDePiedra, DATOS, nuevoLecho, pintaCanto
 
 // Olas: en (r, g) la pendiente de una suma de ondas que se repite cada n texeles (0,5 es plano; ±0,5, cuatro veces la pendiente media),
 // en b el encaje de la espuma y en a un ruido de nubes. Una textura con mipmaps no titila lejos, donde las olas miden menos que un píxel.
-let waves = null;
+let waves = null,
+  olas = null; // la de 512, a medio hacer
 export function texturaOlas(n = 512) {
   if (n === 512 && waves) return waves;
+  const pasos = n === 512 ? (olas ??= olasSteps(n)) : olasSteps(n);
+  for (;;) {
+    const { done, value } = pasos.next();
+    if (done) return value;
+  }
+}
+/** La adelanta de a poco mientras bajan los datos (World.stream): son 0,5 s, y se hacían al compilar la primera agua. Quien la pida antes la termina. */
+export async function pideOlas(pausa = task) {
+  if (waves) return;
+  for (const _ of (olas ??= olasSteps(512))) await pausa();
+}
+function* olasSteps(n) {
   let seed = 7;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
     m = n - 1,
@@ -39,7 +52,8 @@ export function texturaOlas(n = 512) {
     gz = new Float32Array(n * n),
     dx = new Float32Array(n * n),
     dz = new Float32Array(n * n);
-  for (const [kx, kz, ph, ax, az, w] of list)
+  for (const [kx, kz, ph, ax, az, w] of list) {
+    yield;
     for (let j = 0; j < n; j++) {
       let c = (kz * j + ph) & m;
       for (let i = 0, p = j * n; i < n; i++, p++) {
@@ -52,6 +66,7 @@ export function texturaOlas(n = 512) {
         c = (c + kx) & m;
       }
     }
+  }
   let e = 0;
   for (let p = 0; p < n * n; p++) e += gx[p] ** 2 + gz[p] ** 2;
   e = Math.sqrt(e / (n * n));
@@ -100,7 +115,7 @@ export function texturaOlas(n = 512) {
     fina = celdas(53),
     data = new Uint8Array(n * n * 4),
     corre = (1.1 * n) / (2 * Math.PI) / (e * 9);
-  for (let j = 0, p = 0; j < n; j++)
+  for (let j = 0, p = 0; j < n; j++, j & 15 || (yield))
     for (let i = 0; i < n; i++, p++) {
       // La cresta se aprieta: cada punto toma la pendiente de más atrás.
       const x = Math.round(i + dx[p] * corre) & m,
@@ -204,6 +219,7 @@ const sombreador = (tipo) => `
   float turbia=1.-smoothstep(0.,.3,cla);
   // Color de adentro: se ve más donde la cara de la ola mira al que mira.
   vec3 body=diffuseColor.rgb*(.92+.16*mancha)*(1.+clamp(dot(n,V.xz),-.3,.4)*(.6+ole));
+  body=mix(body,vec3(dot(body,vec3(.3,.59,.11))),.55*smoothstep(.4,1.,aguaNubes)); // con el cielo tapado el agua pierde el color
   float K=mix(6.5,.35,sqrt(cla));
   float f=0.,lace=max(A.b*wA+B.b*wB,C.b*.7);
   ${tipo === "lejos" ? "" : `
@@ -230,7 +246,8 @@ const sombreador = (tipo) => `
    vec2 dx=dFdx(p),dy=dFdy(p); float de=dx.x*dy.y-dx.y*dy.x; vec2 g=vec2(dFdx(sd)*dy.y-dFdy(sd)*dx.y,dFdy(sd)*dx.x-dFdx(sd)*dy.x)/(abs(de)<1e-9?1e-9:de);
    g/=max(length(g),1.);
    float s1=sd+(texture2D(aguaOlas,p/131.).a-.5)*13.+(C.a-.5)*2.4,u=s1/13.+t*.15,id=floor(u),h=fract(u);
-   float tramo=texture2D(aguaOlas,p/88.+vec2(id*.371,id*.173)).a,alto=smoothstep(.34,.66,tramo)*esp;
+   // Con la pendiente a mano: donde cambia id el lugar salta, y la placa leía el nivel más borroso: una raya punteada de un píxel.
+   float tramo=textureGrad(aguaOlas,p/88.+vec2(id*.371,id*.173),dx/88.,dy/88.).a,alto=smoothstep(.34,.66,tramo)*esp;
    float zona=smoothstep(27.,17.,sd)*smoothstep(.5,5.,sd);
    float cara=smoothstep(.93,1.,h)+1.-smoothstep(0.,.07,h),lomo=smoothstep(0.,.1,h)*exp(-h*3.2);
    n+=g*zona*alto*(.42*cara-.1*lomo);
@@ -252,7 +269,7 @@ const sombreador = (tipo) => `
    // La ola que sube por la playa: rápido para arriba, despacio para abajo, cada una hasta donde le da.
    float sube=1.2+7.*esp,lado=texture2D(aguaOlas,p/173.).a,tt=t/8.5+lado*2.3,x=fract(tt),id=floor(tt);
    float va=x<.3?sin(x/.3*1.5708):.5+.5*cos((x-.3)/.7*3.1416);
-   float borde=(texture2D(aguaOlas,p/27.+id*.37).a-.5)*4.*min(1.,esp*1.4+.15)+(C.a-.5)*.9;
+   float borde=(textureGrad(aguaOlas,p/27.+id*.37,dFdx(p)/27.,dFdy(p)/27.).a-.5)*4.*min(1.,esp*1.4+.15)+(C.a-.5)*.9;
    float E=-1.2-sube*(.45+.55*aguaAzar(vec2(id,3.)))*va+borde,q=sd-E;
    // Más arriba, la arena que mojaron las de antes.
    float mx=-2.2-sube+(texture2D(aguaOlas,p/27.+.2).a-.5)*3.;
@@ -356,7 +373,7 @@ const LECHO = `
   if(gotas>0.&&dist<45.) n+=aguaGotas(p)*.5*gotas*(1.-smoothstep(12.,45.,dist));
   float turbia=1.-smoothstep(0.,.3,cla),ve=exp(-clamp(.05+.17*sd,0.,.55)*mix(6.5,.8,sqrt(cla)));
   // Espuma donde el agua corre entre las piedras.
-  float rizo=smoothstep(.5,.85,max(A.b*wA+B.b*wB,.0)*.7+Wa.a*.45)*clamp(v-.8,0.,1.)*.5*film*(1.-.6*smoothstep(.1,.8,fw));
+  float rizo=smoothstep(.5,.85,max(A.b*wA+B.b*wB,.0)*.7+Wa.a*.45)*clamp(v-.8,0.,1.)*.3*smoothstep(.42,.62,Wa.a)*film*(1.-.6*smoothstep(.1,.8,fw));
   vec3 N=normalize(vec3(-n.x,1.,-n.y)); float sv=sqrt(var),nv=max(dot(N,V),.015),F=(.02+.98*pow(1.-nv,5.*exp(-2.69*sv))/(1.+22.7*pow(sv,1.5)))*mix(1.,.8,turbia);
   vec3 sky=aguaCielo(min(1.,abs(reflect(-V,N).y)+1.1*sv),turbia),Ls=vec3(0.),Lc=vec3(0.);
   #if NUM_SUN_LIGHTS > 0

@@ -62,7 +62,7 @@ export function anchos(largo, seed, pisos = 2) {
  * estilo salen de la semilla de cada una en suburb.js). Devuelve [h] si es angosto, si OSM le dio la altura (ahí es uno
  * solo) o si es un galpón o un hipermercado. calle(x, z): ¿hay calle ahí?
  */
-export function parcelar(h, calle) {
+export function parcelar(h, calle, sem = semilla) {
   if (h.box || h.canopy || h.tagged || h.villa || h.zone === "industrial" || (h.area || 0) < 260 || (h.coverage ?? 0) < 0.38) return [h];
   const v = h.vertices,
     s = Math.sign(superficie(v)) || 1;
@@ -81,7 +81,7 @@ export function parcelar(h, calle) {
   if (!best || best.L < (h.osm ? 32 : 22)) return [h];
   const { a, b, ux, uz } = best,
     pisos = Math.max(1, Math.round(h.h / 3.1)),
-    seed = semilla(h.x, h.z);
+    seed = sem(h.x, h.z);
   let t0 = Infinity,
     t1 = -Infinity;
   for (const [x, z] of v) {
@@ -178,8 +178,17 @@ function continuo({ vale, hay, enLinea, pisos, cov }, capital) {
   // Donde hay torres no quedan manzanas peladas: el satélite sólo vio las altas y Mar del Plata salía de prismas sueltos en el pasto.
   // Tienen que estar cerca de la línea: las de un complejo (Lugano, Fuerte Apache) están adentro del parque.
   if (pisos > 4 && hay / vale > 0.2 && enLinea / hay > 0.25) return true;
-  if (cov < (capital ? 0.22 : 0.3)) return false;
-  return capital ? hay / vale > 0.25 : hay / vale > 0.45 && (enLinea / hay > 0.45 || (pisos > 2.6 && cov > 0.42));
+  // Lo construido alrededor sale de una grilla de 50 m y salta un par de centésimas según dónde cae: a la cuadra que ya está casi toda sobre la
+  // línea (Trelew, patios grandes atrás) se le pide menos.
+  const piso = capital ? 0.22 : hay / vale > 0.7 && enLinea / hay > 0.65 ? 0.25 : pisos > 2.6 && hay / vale > 0.65 ? 0.28 : 0.3;
+  if (cov < piso) return false;
+  if (capital) return hay / vale > 0.25;
+  // El satélite dibuja cuadras enteras a 6 u 8 m de la línea, y debajo de los árboles no ve la mitad. Contra la foto aérea de las peores cuadras de
+  // Mendoza, Mar del Plata, Córdoba, Rosario y Quilmes: casi llena y de edificios, o en una zona donde el 44 % es techo (contando la calle, que se lleva un cuarto), no
+  // hay jardín al frente; y con edificios que en su mayoría ya están sobre la línea, lo que falta es lo que no se vio. Los chalets quedan abajo de eso.
+  if (hay / vale > 0.65 && (pisos > 2.6 || cov > 0.44)) return true;
+  if (hay / vale > 0.25 && pisos > 2.6 && enLinea / hay > 0.5) return true;
+  return hay / vale > 0.45 && (enLinea / hay > 0.45 || (pisos > 2.6 && cov > 0.42));
 }
 
 /** Dos medidas en una: los metros se suman; los pisos van por metro con pared y lo construido, por metro de vereda. */
@@ -197,16 +206,20 @@ const sumar = (a, b) => ({
  * - uso(x, z): "libre" (plaza, vía, agua, un lugar hecho a mano: no se toca), "predio" (escuela, hospital, club: el
  *   hueco se cierra con reja) o nada.
  * - adentro(x, z): si el punto es de esta tesela (con margen).
+ * - origen: la esquina de la tesela, para que salga lo mismo se cargue donde se cargue.
  * - capital: la Capital, donde casi no hay jardín al frente fuera de los barrios parque.
  * Devuelve { casas, lotes }: las casas llevadas a la línea y las que tapan los huecos (relleno), y los lotes sin
  * construir [{ tipo, p: [cuatro puntas, las dos primeras al frente], n: hacia la calle, seed }].
  */
-export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adentro = () => true, capital = false }) {
+export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adentro = () => true, capital = false, origen = [0, 0] }) {
+  // Desde la esquina de la tesela: con las coordenadas del juego, que arrancan donde se carga, la misma cuadra se cerraba o no según de dónde se venía.
+  const [ox, oz] = origen,
+    sem = (x, z) => semilla(Math.round(x - ox), Math.round(z - oz)); // al metro: entre una carga y otra hay centímetros de diferencia
   const LINEA = lineaDe(capital);
   const casas = [];
   for (const h of entrada) {
     yield;
-    for (const q of parcelar(h, (x, z) => calle(x, z, 1))) casas.push(q.vertices === h.vertices ? { ...h, vertices: h.vertices.map((p) => [...p]) } : q);
+    for (const q of parcelar(h, (x, z) => calle(x, z, 1), sem)) casas.push(q.vertices === h.vertices ? { ...h, vertices: h.vertices.map((p) => [...p]) } : q);
   }
   const lotes = [];
   // Casas por celda de 32 m (por su caja) y lo construido en 150 m alrededor.
@@ -227,14 +240,38 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
   };
   for (const h of casas) {
     anotar(h);
-    const k = Math.floor(h.x / 50) + "," + Math.floor(h.z / 50);
+    const k = Math.floor((h.x - ox) / 50) + "," + Math.floor((h.z - oz) / 50);
     masa.set(k, (masa.get(k) || 0) + (h.area ??= Math.abs(superficie(h.vertices))));
   }
   yield;
-  const lleno = (x, z) => {
-    let s = 0;
-    for (let u = -1; u <= 1; u++) for (let w = -1; w <= 1; w++) s += masa.get(Math.floor(x / 50) + u + "," + (Math.floor(z / 50) + w)) || 0;
-    return s / 22500;
+  // Qué parte de cada celda cuenta. Del otro lado del borde de la tesela no se sabe qué hay, y como vacío dejaba abiertas las cuadras del borde. La
+  // plaza o el río de enfrente tampoco dicen nada de la cuadra (Colón, Mar del Plata, a 170 m del centro); de su mismo lado sí: es una cancha o un club.
+  const muestras = new Map(),
+    muestra = (i, j) => {
+      const k = i + "," + j;
+      if (!muestras.has(k)) {
+        const m = [];
+        for (const u of [12.5, 37.5])
+          for (const w of [12.5, 37.5]) {
+            const a = ox + i * 50 + u,
+              b = oz + j * 50 + w;
+            if (adentro(a, b)) m.push([a, b, uso(a, b) === "libre"]);
+          }
+        muestras.set(k, m);
+      }
+      return muestras.get(k);
+    };
+  const lleno = (x, z, enfrente) => {
+    const i = Math.floor((x - ox) / 50),
+      j = Math.floor((z - oz) / 50);
+    let s = 0,
+      n = 0;
+    for (let u = -1; u <= 1; u++)
+      for (let w = -1; w <= 1; w++) {
+        s += masa.get(i + u + "," + (j + w)) || 0;
+        for (const [a, b, libre] of muestra(i + u, j + w)) if (!libre || !enfrente(a, b)) n++;
+      }
+    return s / (625 * Math.max(n, 12)); // con menos de tres celdas es puro azar
   };
   const tocadas = new Set(),
     turnoDe = new Map(), // casa → cuándo se tocó por última vez
@@ -243,7 +280,9 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
   // De a una calle y una mano: se miden todas sus cuadras y después se cierran, cada una si alcanza sola o si alcanza la calle. Mirando cuadra por
   // cuadra, en Mar del Plata quedaban abiertas 303 que de corrido se cerraban. Una calle por vez, y no todas medidas al principio: lo que
   // cerró la transversal en la esquina cuenta para ésta. Por lo mismo, al final se mira otra vez lo que quedó abierto: si no, dependía de qué
-  // calle venía primero. Lo cerrado conserva su primera medida, para que media avenida cerrada no arrastre a la otra media.
+  // calle venía primero. Lo cerrado conserva su
+  // primera medida, para que media avenida cerrada no arrastre a la otra media. Donde no hay casi nada, ni alrededor, la
+  // calle no alcanza: es un lote de verdad.
   let turno = 0;
   const tocar = (h) => (tocadas.add(h), turnoDe.set(h, ++turno));
   const manos = [...enteras.values()].flatMap((cuadras) => [-1, 1].map((s) => ({ cuadras, s, medidas: new Map(), cerradas: new Set(), cierres: new Map() })));
@@ -253,7 +292,7 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
     for (const cerrar of [false, true]) for (const r of cuadras) {
       const [x, z, u, w, ancho, clase] = r,
         L = Math.hypot(u - x, w - z);
-      if (!CALLES.has(clase) || L < 9 || r.bridge || r.ramp || r.start || r.end || r.private || r.dirt || r.foso || r.quinta) continue;
+      if (!CALLES.has(clase) || L < 9 || r.bridge || r.ramp || ((r.start || r.end) && !r.lisa) || r.private || r.dirt || r.foso || r.quinta) continue;
       const dx = (u - x) / L,
         dz = (w - z) / L;
       yield;
@@ -263,12 +302,12 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
         if (!cerrar) calleEntera = sumar(calleEntera, medida);
         continue;
       }
-      if (cerrar && !(medida && (!medida.vale || continuo(medida, capital) || continuo(calleEntera, capital)))) continue;
+      if (cerrar && !(medida && (!medida.vale || continuo(medida, capital) || ((medida.hay > 0.1 * medida.vale || medida.cov > 0.4) && continuo(calleEntera, capital))))) continue;
       const P = (t, o) => [x + t * dx - s * (ancho / 2 + o) * dz, z + t * dz + s * (ancho / 2 + o) * dx],
         T = ([a, b]) => (a - x) * dx + (b - z) * dz,
         O = ([a, b]) => s * ((b - z) * dx - (a - x) * dz) - ancho / 2;
       const [mx, mz] = P(L / 2, 10),
-        cov = lleno(mx, mz);
+        cov = lleno(mx, mz, (a, b) => O([a, b]) < 0);
       if (cov < (capital ? 0.22 : 0.12)) continue;
       const n = Math.ceil(L),
         cerca = new Set();
@@ -310,7 +349,9 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
           const [a, b] = P(t, LINEA + 0.3);
           if (!adentro(a, b) || calle(a, b, 2.85, r)) cierre[t] = 1;
           else {
-            const que = uso(...P(t, 7)) || uso(a, b);
+            // A 12 m, sólo lo libre: con vereda ancha la plaza empieza a 11 (Independencia, Mendoza) y se le hacían casas en el borde. Un colegio a esa
+            // distancia sí tiene su pared en la línea.
+            const que = uso(...P(t, 7)) || uso(a, b) || (uso(...P(t, 12)) === "libre" && "libre");
             if (que) cierre[t] = que === "predio" ? 2 : 1;
           }
         }
@@ -417,7 +458,7 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
       // playón de estacionamiento u obra.
       // e0 y e1: si de ese lado está la esquina.
       function hueco(a, b, e0, e1) {
-        const seed0 = semilla(...P((a + b) / 2, 5)),
+        const seed0 = sem(...P((a + b) / 2, 5)),
           tipico = alturas.length ? alturas[pick(seed0, 303, alturas.length)] : 6;
         const ws = anchos(b - a, seed0, tipico / 3.1);
         let t = a;
@@ -429,7 +470,7 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
           for (const [tt, oo] of [[t0 + 0.4, o1], [(t0 + t1) / 2, o1], [t1 - 0.4, o1], [(t0 + t1) / 2, (LINEA + o1) / 2]])
             while (o1 > LINEA + 2 && (calle(...P(tt, Math.min(oo, o1)), 1.2, r) || uso(...P(tt, Math.min(oo, o1))) || !adentro(...P(tt, Math.min(oo, o1))))) o1 -= 1.5;
           const D = o1 - LINEA,
-            seed = semilla(...P((t0 + t1) / 2, 6)),
+            seed = sem(...P((t0 + t1) / 2, 6)),
             q = pick(seed, 304, 100),
             p = [P(t0, LINEA), P(t1, LINEA), P(t1, Math.max(o1, LINEA + 0.6)), P(t0, Math.max(o1, LINEA + 0.6))];
           const lote = (tipo) => lotes.push({ tipo, p, n: [s * dz, -s * dx], seed, x: (p[0][0] + p[2][0]) / 2, z: (p[0][1] + p[2][1]) / 2 });
@@ -459,7 +500,7 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
           if (!si && a !== null) {
             for (let q = a; q < t - 1; q += 12) {
               const e = Math.min(t - 1, q + 12);
-              if (e - q > 1) lotes.push({ tipo: "reja", p: [P(q, LINEA), P(e, LINEA), P(e, LINEA + 0.6), P(q, LINEA + 0.6)], n: [s * dz, -s * dx], seed: semilla(...P(a, 3)), x: P((q + e) / 2, LINEA)[0], z: P((q + e) / 2, LINEA)[1] });
+              if (e - q > 1) lotes.push({ tipo: "reja", p: [P(q, LINEA), P(e, LINEA), P(e, LINEA + 0.6), P(q, LINEA + 0.6)], n: [s * dz, -s * dx], seed: sem(...P(a, 3)), x: P((q + e) / 2, LINEA)[0], z: P((q + e) / 2, LINEA)[1] });
             }
             a = null;
           }

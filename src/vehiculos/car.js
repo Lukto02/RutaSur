@@ -294,7 +294,7 @@ export function makeCar() {
       return model;
     });
   }
-  choose(OWN.model, OWN.color);
+  car.userData.vestido = choose(OWN.model, OWN.color); // cuándo está puesto: recién ahí se lo puede compilar (main.js, load)
   // Siguiente del garaje (tecla G): devuelve el nombre para el aviso.
   function next() {
     const i = GARAGE.findIndex(([n]) => n === OWN.model);

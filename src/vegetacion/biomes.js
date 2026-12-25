@@ -181,7 +181,7 @@ export const BIOMAS = {
     campo: { molinos: 0.25, rodeos: 0.9, rollos: 0.2 },
   },
   [YUNGAS]: {
-    id: "yungas",
+    id: "yungas", yuyal: 1, // el capín de las rutas del norte, alto y verde casi todo el año
     nombre: "Yungas",
     aire: 0.78, // en los valles de Salta y Jujuy los cerros se ven de su color
     tierra: 0x7d5d45,
@@ -199,7 +199,7 @@ export const BIOMAS = {
     campo: { molinos: 0, rodeos: 0.1, rollos: 0 },
   },
   [SELVA]: {
-    id: "selva",
+    id: "selva", yuyal: 1.15,
     plantaciones: [["pino", 75], ["eucalipto", 25]],
     nombre: "Selva paranaense",
     tierra: 0xa44a2c,
@@ -481,9 +481,9 @@ export function biome(lat, lon, elev) {
     else if ((code === CHACO_SECO || code === ESPINAL) && lat < -29.4 && lat > -33.8 && lon > -66.6 && lon < -63.9 && elev > 750)
       code = elev > 1400 ? PASTIZAL : SERRANO;
   }
-  // Prepuna (cardonales): laderas secas del NOA entre ~1.800 y 3.400 m.
+  // Prepuna (cardonales): laderas secas del NOA entre ~1.800 y 3.400 m. Las Salinas Grandes (3.410 m) quedan afuera.
   const alto = known ? pisoDeAltura(code, lat, elev) : null;
-  const prepuna = lat > -30.5 && known && elev > 1700 && elev < 3500 && [MONTE, PUNA, YUNGAS, CHACO_SECO].includes(code);
+  const prepuna = lat > -30.5 && known && elev > 1700 && elev < 3380 && [MONTE, PUNA, YUNGAS, CHACO_SECO].includes(code);
   // Oasis regados de Cuyo y de los valles del NOA: lo que WorldCover marca como cultivo en el monte.
   const oasis = code === MONTE || (prepuna && code !== PUNA);
   return { code, costa, prepuna, oasis, ...BIOMAS[code], ...alto, geo: geologia(lat, lon, code) }; // geo: la roca de los cortes y las laderas (geologia.js)

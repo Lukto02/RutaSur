@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import * as T from "three";
 
 // El dibujo de los carteles usa un canvas: acá alcanza con uno que no haga nada.
-globalThis.document ??= { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) };
+const nada = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : nada), apply: () => nada, set: () => true });
+globalThis.document ??= { createElement: () => ({ getContext: () => nada }) };
 const { railways, pasaTren } = await import("./rail.js");
 
 // Una vía que cruza en ángulo recto una calle de 8 m (eje en x = 0), en una bajada del 5 %.
@@ -66,4 +67,26 @@ test("las señales van sólo donde hay una vía dibujada", () => {
   assert.equal(con([[[-30, 0], [30, 0]]]), 1);
   assert.equal(con([]), 0);
   assert.equal(con([[[-30, 40], [30, 40]]]), 0);
+});
+
+test("las vías y los semáforos se arman en pasos cortos, y sale lo mismo que de una vez", async () => {
+  const { railwaySteps } = await import("./rail.js"),
+    { furnitureSteps, streetFurniture } = await import("./signals.js"),
+    // Cuántas veces le preguntan al suelo en un paso: es lo que tarda.
+    arma = (f, entero) => {
+      let cuenta = 0, peor = 0, pasos = 0;
+      const group = new T.Group(), lote = [], anota = (...q) => void lote.push(q), g = f({ group, lote: { quad: anota, tri: anota }, pregunta: () => (cuenta++, 0) });
+      if (!entero) for (; ; pasos++) { cuenta = 0; if (g.next().done) break; peor = Math.max(peor, cuenta); }
+      const m = [];
+      group.traverse((o) => o.isInstancedMesh && m.push([...o.instanceMatrix.array]));
+      return { sale: JSON.stringify([lote, m]), peor, pasos };
+    },
+    calles = [[0, -200, 0, 0, 8, "primary", -4, 4, -200, 0], [0, 0, 0, 200, 8, "primary", -4, 4, 0, 200], [-200, 0, 0, 0, 8, "primary", -200, 0, -4, 4], [0, 0, 200, 0, 8, "primary", 0, 200, -4, 4]],
+    via = ({ group, lote, pregunta }) => ({ lines: [[[-300, 30], [300, 30]]], crossings: [[0, 30]], barriers: [], roads: calles, height: pregunta, group, batch: lote, balasto: lote, onRoad: (x, z, pad) => (pregunta(), Math.abs(x) < 4 + pad), inside: () => true }),
+    luces = ({ group, lote, pregunta }) => [{ signals: [[0, 0]], stops: [[0, -90]], yields: [[90, 0]], crossings: [[0, -20], [0, 20], [-20, 0], [20, 0]] }, calles, pregunta, group, lote, null];
+  const v = arma((o) => railwaySteps(via(o))), s = arma((o) => furnitureSteps(...luces(o)));
+  assert.equal(v.sale, arma((o) => railways(via(o)), true).sale);
+  assert.equal(s.sale, arma((o) => streetFurniture(...luces(o)), true).sale);
+  assert.ok(v.pasos > 200 && v.peor < 40, `vías: ${v.pasos} pasos, ${v.peor} preguntas en uno`);
+  assert.ok(s.pasos >= 7 && s.peor < 120, `semáforos: ${s.pasos} pasos, ${s.peor} preguntas en uno`);
 });

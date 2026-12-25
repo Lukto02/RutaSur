@@ -122,11 +122,11 @@ export function escalaDe(v, dpr = 1) {
   return v >= 2 ? Math.min(3, Math.max(d, 1.5)) : v >= 1 ? Math.min(d, 1.5) : v;
 }
 // Lado del mapa de cada cascada y hasta dónde llega la lejana (m); cada cuánto se redibuja: metros, coseno del giro y si también
-// por tiempo (lo que se mueve lejos).
+// por tiempo (lo que se mueve lejos). `copa`: la sombra de los árboles sale de sus tarjetas de lejos (foliage.js).
 const SOMBRAS = [
-  { mapa: 512, lejos: 60, cada: 5, giro: 0.993, tiempo: false },
-  { mapa: 1024, lejos: 170, cada: 5, giro: 0.993, tiempo: false },
-  { mapa: 1536, lejos: 230, cada: 4, giro: 0.997, tiempo: true },
+  { mapa: 512, lejos: 60, cada: 5, giro: 0.993, tiempo: false, copa: true },
+  { mapa: 1024, lejos: 170, cada: 5, giro: 0.993, tiempo: false, copa: true },
+  { mapa: 1536, lejos: 230, cada: 4, giro: 0.997, tiempo: true, copa: true },
   { mapa: 2048, lejos: 300, cada: 3, giro: 0.9985, tiempo: true },
   { mapa: 4096, lejos: 520, cada: 2, giro: 0.9992, tiempo: true },
 ];

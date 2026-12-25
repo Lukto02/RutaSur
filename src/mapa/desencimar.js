@@ -168,8 +168,9 @@ export function desencimar(casas, fijas) {
   return r.value;
 }
 
-/** Saca lo que el satélite (no OSM) o el cierre de frentes puso sobre las vías o en el agua. vias: [[[x, z], ...]]; agua(x, z). */
-export function fueraDeLugar(casas, { vias = [], agua = null, trocha = 1.9 } = {}) {
+/** Saca lo que el satélite (no OSM) o el cierre de frentes puso sobre las vías o en el agua. vias: [[[x, z], ...]]; agua(x, z).
+ * hondo(x, z): donde no se apoya ni una esquina (más de un metro adentro del agua, o una fuente): en Córdoba había un local en el borde de una. */
+export function fueraDeLugar(casas, { vias = [], agua = null, hondo = null, trocha = 1.9 } = {}) {
   const grilla = new Map();
   for (const v of vias)
     for (let k = 1; k < v.length; k++) {
@@ -198,11 +199,11 @@ export function fueraDeLugar(casas, { vias = [], agua = null, trocha = 1.9 } = {
       for (let i = 0; i < m; i++) {
         const x = a + ((c - a) * i) / m,
           z = b + ((d - b) * i) / m;
-        if (grilla.size && enVia(x, z)) return false;
+        if ((grilla.size && enVia(x, z)) || hondo?.(x, z)) return false;
         n++;
         if (agua?.(x, z)) mojadas++;
       }
     }
-    return mojadas < n * 0.4;
+    return mojadas < n * 0.4 && !hondo?.(h.x, h.z); // o una planta grande con una fuente chica en el medio
   });
 }

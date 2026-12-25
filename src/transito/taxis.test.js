@@ -90,3 +90,11 @@ test("cuando baja el modelo del taxi, parte de los que ya andaban pasan a ser ta
   assert.equal(antes, 0);
   assert.ok(despues >= 3, "taxis a los 10 s: " + despues);
 });
+
+test("un mundo con `ll` como dato (el banco de survey/transito-real.mjs) no rompe el tránsito", () => {
+  const seg = Object.assign([0, 0, 200, 0, 9, "secondary", 0, 200, 0, 0], { oneway: 0 }),
+    city = new City(null, { count: 6, seed: 3 }),
+    world = { tiles: new Map([["0,0", { roads: [seg], signals: [], mx: 0, mz: 0 }]]), obstacles: () => [], height: () => 0, bump: () => null, clock: 0, ll: [-31.419, -64.187] };
+  for (let i = 0; i < 10; i++) city.tick(1 / 30, world, { x: 0, z: 0, h: 0, vx: 0, vz: 0 });
+  assert.equal(city.librea, null);
+});

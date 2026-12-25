@@ -91,20 +91,55 @@ export function histogram(classes) {
   return h;
 }
 
-// Sólo en el navegador: baja y decodifica la tesela (512 × 512, ~4 m por píxel a z14).
-export async function loadCover(i, j, { timeout = 15000 } = {}) {
+/** ¿El servidor dice que ahí no hay dato? El mar no tiene recorte (404) y fuera del borde de uno contesta 424, "outside bounds". Lo demás es una falla. */
+export const sinDato = async (r) => r.status === 404 || r.status === 204 || (r.status === 424 && /outside bounds/i.test(await r.text().catch(() => "")));
+/** Retry-After en ms: viene en segundos o como fecha. Hasta diez minutos. */
+export function pideEsperar(valor, ahora = Date.now()) {
+  if (!valor) return 0;
+  const ms = /^\s*\d+\s*$/.test(valor) ? valor * 1000 : Date.parse(valor) - ahora;
+  return ms > 0 ? Math.min(600000, ms) : 0;
+}
+// Baja y decodifica la tesela (512 × 512, ~4 m por píxel a z14); null si no hay dato. Una falla se tira como error, con lo que pidió esperar el
+// servidor: callada, la tesela quedaba sin bosque ni campo para siempre (RP 65). `lee`, sólo en el navegador.
+export async function loadCover(i, j, { timeout = 15000, traer = fetch, lee = leePng } = {}) {
   const n = 512;
   const images = [];
   for (const item of itemsFor(i, j)) {
-    const r = await fetch(coverUrl(14, i, j, item), { signal: AbortSignal.timeout(timeout) });
-    if (!r.ok) continue;
-    const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
-    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-    ctx.canvas.width = ctx.canvas.height = n;
-    ctx.drawImage(img, 0, 0, n, n);
-    img.close();
-    images.push(ctx.getImageData(0, 0, n, n).data);
+    const r = await traer(coverUrl(14, i, j, item), { signal: AbortSignal.timeout(timeout) });
+    if (r.ok && r.status !== 204) images.push(await lee(r, n));
+    else if (!(await sinDato(r))) throw Object.assign(Error(r.status + " cobertura del suelo"), { estado: r.status, espera: pideEsperar(r.headers.get("retry-after")) });
   }
   if (!images.length) return null;
   return { n, classes: mergeClasses(images, n) };
+}
+async function leePng(r, n) {
+  const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  ctx.canvas.width = ctx.canvas.height = n;
+  ctx.drawImage(img, 0, 0, n, n);
+  img.close();
+  return ctx.getImageData(0, 0, n, n).data;
+}
+let freno = 0; // hasta cuándo no pedir nada: si el servidor dijo basta a una tesela, vale para todas
+/**
+ * La cobertura de la tesela, insistiendo mientras `vivo()`: 4 s, 8, 16… hasta dos minutos, o lo que pida el servidor si es más. Cada tesela espera
+ * un poco distinto, para no volver todas juntas. null: no hay dato, o la tesela ya se soltó.
+ */
+export async function pideCover(i, j, { vivo = () => true, baja = loadCover, ahora = Date.now, dormir = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
+  const hasta = async (t) => {
+    // De a ratos: una tesela soltada no queda dos minutos en memoria.
+    for (let falta; vivo() && (falta = t() - ahora()) > 0; ) await dormir(Math.min(5000, falta));
+  };
+  for (let k = 0; ; k++) {
+    await hasta(() => freno);
+    if (!vivo()) return null;
+    try {
+      // En Pinamar, con muchas teselas pedidas a la vez, el servidor pasaba los 15 s: la segunda vez se lo espera más.
+      return await baja(i, j, { timeout: k ? 60000 : 15000 });
+    } catch (e) {
+      const t = ahora() + Math.max(e.espera || 0, Math.min(120000, 4000 * 2 ** k)) * (1 + (((i * 7 + j * 13) % 10) + 10) % 10 / 40);
+      if (e.espera || e.estado === 429) freno = Math.max(freno, t);
+      await hasta(() => t);
+    }
+  }
 }

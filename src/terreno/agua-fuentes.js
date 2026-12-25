@@ -63,16 +63,69 @@ export const adentro = (r, x, z) => {
 
 const ALTO = 0.45, // m del borde; el de la de Neuquén mide medio metro (OSM)
   BORDE = 0xb9b3a6,
-  TAPA = 0xc9c4b7;
+  TAPA = 0xc9c4b7,
+  PASO = 1.5, // m entre dos apoyos del murete
+  CAIDA = 1, // m de desnivel que aguanta una sola pileta
+  SALTO = 0.7; // m entre dos terrazas
+/** Un anillo entre dos rectas: lo que queda con u·x + v·z entre a y b. */
+function franja(r, u, v, a, b) {
+  const corta = (q, f) =>
+    q.flatMap((p, k) => {
+      const w = q[(k + 1) % q.length],
+        s = f(p),
+        t = f(w);
+      return [...(s >= 0 ? [p] : []), ...(s >= 0 !== t >= 0 ? [[p[0] + ((w[0] - p[0]) * s) / (s - t), p[1] + ((w[1] - p[1]) * s) / (s - t)]] : [])];
+    });
+  return corta(corta(r, ([x, z]) => u * x + v * z - a), ([x, z]) => b - u * x - v * z);
+}
+/**
+ * Los anillos de una fuente, partidos en terrazas si está en una barranca: a un solo nivel, las del Pasaje Juramento (Rosario) eran un paredón
+ * de cuatro metros. Se corta a lo ancho de la bajada; la que tiene una isla queda entera.
+ */
+export function terrazas(rings, suelo) {
+  const r = rings[0],
+    n = r.length,
+    h = r.map((p) => suelo(...p)),
+    cae = Math.max(...h) - Math.min(...h);
+  if (rings.length > 1 || cae < CAIDA) return [rings];
+  // Para dónde baja: el plano que mejor pasa por el contorno.
+  const m = (f) => r.reduce((s, p, k) => s + f(p, k), 0) / n,
+    X = m((p) => p[0]), Z = m((p) => p[1]), H = m((_, k) => h[k]),
+    xx = m((p) => (p[0] - X) ** 2), zz = m((p) => (p[1] - Z) ** 2), xz = m((p) => (p[0] - X) * (p[1] - Z)),
+    xh = m((p, k) => (p[0] - X) * (h[k] - H)), zh = m((p, k) => (p[1] - Z) * (h[k] - H)),
+    D = xx * zz - xz * xz || 1,
+    [a, b] = [(xh * zz - zh * xz) / D, (zh * xx - xh * xz) / D],
+    L = Math.hypot(a, b);
+  if (!(L > 1e-4)) return [rings];
+  const [u, v] = [a / L, b / L],
+    s = r.map(([x, z]) => u * x + v * z),
+    [s0, s1] = [Math.min(...s), Math.max(...s)],
+    N = Math.min(24, Math.ceil(cae / SALTO));
+  return Array.from({ length: N }, (_, k) => [franja(r, u, v, s0 + ((s1 - s0) * k) / N, s0 + ((s1 - s0) * (k + 1)) / N)]).filter(([q]) => q.length > 2 && formaDe(q).area > 0.5);
+}
+/** Sin puntos repetidos: un lado sin largo da una dirección 0/0 y la malla sale con NaN. */
+const limpiar = (rings) => rings.map((r) => r.filter((p, k) => Math.hypot(p[0] - r[(k + 1) % r.length][0], p[1] - r[(k + 1) % r.length][1]) > 0.05)).filter((r) => r.length > 2);
 /**
  * Arma una fuente: el borde de hormigón en `quad` y el agua en `agua(posiciones [[x, y, z], ...], índices)`. suelo(x, z): la altura dibujada; triangula: earcut;
  * tope(ax, az, bx, bz, r, y): contra qué choca el auto. Devuelve la altura del agua.
  */
 export function armarFuente(rings, { quad, agua, suelo, triangula, tope }) {
-  const limpios = rings.map((r) => r.filter((p, k) => Math.hypot(p[0] - r[(k + 1) % r.length][0], p[1] - r[(k + 1) % r.length][1]) > 0.05)).filter((r) => r.length > 2);
+  const limpios = limpiar(rings);
   if (!limpios.length) return null;
-  const alturas = limpios[0].map((p) => suelo(...p)),
-    y = Math.max(...alturas) + ALTO, // a nivel: en una plaza en pendiente el borde de abajo es más alto
+  // El corte en terrazas deja dos puntos en el mismo lugar donde pasa por una esquina: se limpia otra vez.
+  const partes = terrazas(limpios, suelo).map(limpiar).filter((q) => q.length);
+  if (!partes.length) return null;
+  if (partes.length > 1) return partes.map((q) => pileta(q, { quad, agua, suelo, triangula, tope })).at(-1);
+  return pileta(partes[0], { quad, agua, suelo, triangula, tope });
+}
+function pileta(limpios, { quad, agua, suelo, triangula, tope }) {
+  // El suelo a lo largo de cada lado, no sólo en las esquinas: entre dos vértices la plaza sube o baja, y el murete quedaba en el aire.
+  const partir = ([a, b], [c, d]) => {
+      const m = Math.max(1, Math.ceil(Math.hypot(c - a, d - b) / PASO));
+      return Array.from({ length: m + 1 }, (_, i) => [a + ((c - a) * i) / m, b + ((d - b) * i) / m]);
+    },
+    alturas = limpios[0].flatMap((p, k) => partir(p, limpios[0][(k + 1) % limpios[0].length]).map((q) => suelo(...q))),
+    y = Math.max(...alturas) + ALTO, // a nivel: en una plaza en pendiente el murete es más alto del lado de abajo
     grueso = Math.min(0.35, 0.08 * Math.sqrt(formaDe(limpios[0]).area));
   limpios.forEach((r, n) => {
     let s = 0;
@@ -93,12 +146,25 @@ export function armarFuente(rings, { quad, agua, suelo, triangula, tope }) {
       en = (k, o, h) => [r[k][0] + dir[k][0] * o, h, r[k][1] + dir[k][1] * o];
     r.forEach((p, k) => {
       const m = (k + 1) % r.length,
-        abajo = (e) => Math.min(suelo(...r[e]), y - ALTO) - 0.3;
-      quad(en(k, 0, abajo(k)), en(m, 0, abajo(m)), en(m, 0, y), en(k, 0, y), BORDE);
+        L = Math.hypot(r[m][0] - p[0], r[m][1] - p[1]) || 1,
+        [nx, nz] = [(r[m][1] - p[1]) / L, (p[0] - r[m][0]) / L],
+        // Lo más bajo a los dos lados de la cara: la malla del suelo tiene triángulos de metros.
+        pie = partir(p, r[m]).map(([x, z]) => [x, Math.min(y - ALTO, suelo(x, z), suelo(x + nx * 0.4, z + nz * 0.4), suelo(x - nx * 0.4, z - nz * 0.4)) - 0.3, z]);
+      for (let i = 1; i < pie.length; i++) {
+        const [a, b] = [pie[i - 1], pie[i]];
+        quad(a, b, [b[0], y, b[2]], [a[0], y, a[2]], BORDE);
+      }
       quad(en(k, 0, y), en(m, 0, y), en(m, grueso, y), en(k, grueso, y), TAPA);
       quad(en(k, grueso, y), en(m, grueso, y), en(m, grueso, y - ALTO), en(k, grueso, y - ALTO), BORDE);
       if (!n) tope?.(...p, ...r[m], grueso, y);
     });
+    // La isla es el pedestal: va tapada, un escalón más arriba que el borde.
+    if (n) {
+      const P = r.map(([x, z]) => [x, y + 0.35, z]),
+        tri = triangula(r.flat());
+      for (let k = 0; k < tri.length; k += 3) quad(P[tri[k]], P[tri[k + 1]], P[tri[k + 2]], P[tri[k + 2]], TAPA);
+      P.forEach((p, k) => quad([p[0], y, p[2]], [P[(k + 1) % P.length][0], y, P[(k + 1) % P.length][2]], P[(k + 1) % P.length], p, BORDE));
+    }
   });
   const huecos = [],
     plano = [];

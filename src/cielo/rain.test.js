@@ -57,3 +57,10 @@ test("lloviendo el cielo es plomo y el asfalto conserva su reflejo", () => {
   assert.ok(gris(nublado.cloud) > 0.55 * gris(seco.cloud), `nublado a ${(gris(nublado.cloud) / gris(seco.cloud)).toFixed(2)}`);
   assert.ok(gris(lluvia.wetSky) > 0.25, "lo que refleja el asfalto no baja");
 });
+
+test("nublado sin lluvia deja ver tan lejos como con sol; con lluvia menos, y con tormenta menos todavía", () => {
+  const de = (k, o) => overcast(daylight(14), k, o).fogDensity,
+    sol = daylight(14).fogDensity ?? 0.0009, nublado = de(0.7, { wet: 0, fog: 0.04 }), llovizna = de(0.9, { fog: 0.1 }), lluvia = de(1), tormenta = de(1, { storm: 1 });
+  assert.ok(nublado < 1.05 * Math.max(sol, 0.0009), `${nublado}`); // 0,00095: el límite del aire seco en horizon.js
+  assert.ok(nublado < llovizna && llovizna < lluvia && lluvia < 0.6 * tormenta, `${llovizna} ${lluvia} ${tormenta}`);
+});

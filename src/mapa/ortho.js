@@ -158,6 +158,7 @@ export function requestOrtho(i, j, fallback) {
             balance: result.balance,
             grassGain: result.grassGain,
             shares: result.shares,
+            tono: result.tono,
             bands: result.bands,
             roofs: result.roofs,
             trees,

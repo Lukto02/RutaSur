@@ -34,7 +34,7 @@ import {
   kmMarks,
   kmByFunction,
   crosses,
-  fenceLine,
+  fenceSteps,
   FENCE,
 } from "./roadside-plan.js";
 
@@ -495,6 +495,7 @@ export function* roadsideSteps(o) {
   o.each?.("place", (p, r) => {
     if (p.name && CLASS[p.class] != null) placesTile.push({ name: p.name, cls: CLASS[p.class], x: r[0][0][0], z: r[0][0][1], pop: 0 });
   });
+  yield;
   const m = materials(),
     u = units();
   let seed = o.seed >>> 0 || 1;
@@ -537,13 +538,17 @@ export function* roadsideSteps(o) {
     6,
     (r) => RUTAS.has(r[5]),
   );
+  yield;
   // Velocidad máxima de OSM.
   matchLines(roads, data?.speeds || [], (r, w) => (r.maxspeed = w.kmh), 6, (r) => RUTAS.has(r[5]) || r.ramp);
+  yield;
 
   // Casas por celda de 50 m, para contar cuántas hay alrededor de un punto.
   const counts = new Map(),
     houseCells = new Map();
+  let vistas = 0;
   for (const h of o.houses || []) {
+    if ((++vistas & 63) === 0) yield; // son miles por tesela
     const k = Math.floor(h.x / 50) + "," + Math.floor(h.z / 50);
     // Un edificio grande vale por varias casas (hasta 4): en Almagro hay pocas huellas, de media manzana, y contaba como campo.
     let area = 0;
@@ -576,14 +581,17 @@ export function* roadsideSteps(o) {
   // borde cuentan de menos).
   const known = (x, z) => inside(x - 60, z - 60) && inside(x + 60, z + 60);
 
+  yield;
   // Lugares del país cerca de la tesela (lugares.json) o, sin ese archivo, los del mapa base.
   const [cx, cz] = o.center;
   let places = nearbyPlaces(data?.places, toWorld, cx, cz, 320000);
+  yield;
   if (!places.length) places = placesTile;
   const nearPlaces = places.filter((p) => Math.hypot(p.x - cx, p.z - cz) < 15000);
 
   // --------------------------------------------------------------------- cadenas y pueblos
   const routes = chains(roads).filter((c) => c.length > 30);
+  yield;
   const rural = chains(roads, (r) => (r[5] === "minor" || (r[5] === "tertiary" && r.dirt)) && !r.ramp && !r.bridge).filter((c) => c.length > 60);
   stats.cadenas = routes.length;
   for (const c of routes) {
@@ -1156,7 +1164,7 @@ export function* roadsideSteps(o) {
     } else sides = [reach, -reach];
     for (const off of sides) {
       yield;
-      const { spans, gates } = fenceLine(c, off, {
+      const { spans, gates } = yield* fenceSteps(c, off, {
         step: 10,
         runs: c.runs,
         onRoad: (x, z, pad) => onRoad(x, z, pad + 1),

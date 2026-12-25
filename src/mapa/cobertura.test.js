@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { worldcoverItem, itemsFor, mergeClasses, sampleClass, histogram, coverUrl } from "./cobertura.js";
+import * as cob from "./cobertura.js";
+const { worldcoverItem, itemsFor, mergeClasses, sampleClass, histogram, coverUrl } = cob;
 
 test("WorldCover: nombre de la tesela de 3° × 3°", () => {
   // Escobar: −34,35, −58,79 → S36W060 (de −36 a −33 y de −60 a −57).
@@ -39,4 +40,46 @@ test("clases: gana el primer ítem con dato y se muestrea el píxel correcto", (
   assert.equal(sampleClass(c, n, 0, 0, 100, 90, 10), 40);
   assert.equal(sampleClass(c, n, 0, 0, 100, 500, 500), 40); // afuera: el borde
   assert.deepEqual(histogram(c), { pasto: 0.5, cultivo: 0.5 });
+});
+
+const dice = (status, cuerpo = "", cabezas = {}) => new Response(status === 204 ? null : cuerpo, { status, headers: cabezas }),
+  monte = async () => new Uint8ClampedArray(512 * 512 * 4).fill(255).map((v, k) => (k % 4 ? v : 10));
+test("una falla del servidor no es lo mismo que no tener dato", async () => {
+  const con = (...r) => cob.loadCover(4940, 10299, { traer: async () => (r.length > 1 ? r.shift() : r[0]).clone(), lee: monte });
+  assert.equal((await con(dice(200))).classes[0], 10);
+  assert.equal(await con(dice(404)), null, "el mar no tiene recorte");
+  assert.equal(await con(dice(424, '{"error":{"message":"Tile(x=1, y=2, z=14) is outside bounds"}}')), null);
+  // Callada, la RP 65 quedaba sin bosque para siempre.
+  for (const s of [429, 500, 503, 424]) await assert.rejects(con(dice(s, "no")), (e) => e.estado === s, String(s));
+  await assert.rejects(con(dice(429, "", { "retry-after": "30" })), (e) => e.espera === 30000);
+});
+test("si falla la mitad de una tesela que cruza dos recortes, se pide de nuevo entera", async () => {
+  const [i, j] = [5597, 10299], items = itemsFor(i, j).length;
+  let k = 0;
+  if (items < 2) assert.fail("la tesela elegida no cruza el borde: " + items);
+  await assert.rejects(cob.loadCover(i, j, { traer: async () => dice(k++ ? 503 : 200), lee: monte }));
+});
+test("Retry-After, en segundos o como fecha", () => {
+  assert.equal(cob.pideEsperar("7"), 7000);
+  assert.equal(cob.pideEsperar(new Date(50000).toUTCString(), 20000), 30000);
+  assert.equal(cob.pideEsperar(null) + cob.pideEsperar("mañana"), 0);
+});
+test("la cobertura insiste cada vez más espaciado, le hace caso al servidor y para si la tesela se suelta", async () => {
+  let reloj = 1e12;
+  const ahora = () => reloj, dormir = async (ms) => void (reloj += ms), falla = (estado, espera = 0) => Object.assign(Error(estado), { estado, espera });
+  const con = async (fallas, vivo, i = 0) => {
+    const t0 = reloj, a = [];
+    const r = await cob.pideCover(i, 0, { ahora, dormir, vivo, baja: async () => { a.push(Math.round((reloj - t0) / 1000)); if (fallas.length) throw fallas.shift(); return "dato"; } });
+    return [r, a];
+  };
+  assert.deepEqual(await con([falla(503), falla(500), falla(503)]), ["dato", [0, 4, 12, 28]]);
+  assert.deepEqual(await con([falla(429, 45000)]), ["dato", [0, 45]], "espera lo que pide");
+  // El freno es de todas: otra tesela no pide mientras dure.
+  const t = reloj;
+  let primera = true;
+  await cob.pideCover(0, 0, { ahora, dormir: async (ms) => { if (primera) { primera = false; const [, a] = await con([]); assert.ok(a[0] >= 25, "pidió a los " + a[0]); } reloj += ms; }, baja: async () => { if (reloj === t) throw falla(429, 30000); return 1; } });
+  let a0 = 0;
+  const [r, a] = await con(Array.from({ length: 50 }, () => falla(503)), () => a0++ < 60, 1);
+  assert.equal(r, null);
+  assert.ok(a.length < 12, a.length + " pedidos");
 });

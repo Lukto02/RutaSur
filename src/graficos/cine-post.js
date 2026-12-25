@@ -25,7 +25,7 @@ vec3 punto(vec2 uv, float z){ return vec3(((uv*2.-1.)*lente.xy+lente.zw)*z,-z); 
 vec2 pantalla(vec3 p){ return ((p.xy/-p.z)-lente.zw)/lente.xy*.5+.5; }
 `;
 const geoShader = `
-uniform sampler2D tDepth;
+uniform sampler2D tDepth, tColor;
 uniform vec2 texel, planos;
 ${PUNTO}
 varying vec2 vUv;
@@ -40,7 +40,8 @@ void main(){
   vec3 u=en(uv+vec2(0.,texel.y))-P,b=P-en(uv-vec2(0.,texel.y));
   vec3 n=cross(abs(r.z)<abs(l.z)?r:l,abs(u.z)<abs(b.z)?u:b);
   float k=length(n);
-  gl_FragColor=vec4(k>1e-12?n/k:vec3(0.,0.,1.),-P.z);
+  // La normal de una lámina de pasto (alfa 2, viento.js) va a la mitad: es la marca para la oclusión.
+  gl_FragColor=vec4((k>1e-12?n/k:vec3(0.,0.,1.))*(texture2D(tColor,uv).a>1.5?.5:1.),-P.z);
 }`;
 const colShader = `
 uniform sampler2D tColor;
@@ -78,7 +79,7 @@ void main(){
   vec4 g=texture2D(tGeo,vUv);
   float z=g.a;
   if(z>900.){gl_FragColor=vec4(1.,1.,1.,z);return;}
-  vec3 n=g.xyz,P=punto(vUv,z);
+  vec3 n=normalize(g.xyz),P=punto(vUv,z);
   float azar=ign(gl_FragCoord.xy);
   // Radio en el mundo, con tope en la pantalla: de cerca, lo que entre en 110 píxeles.
   float R=2.6+z*.02,px=min(R*escalaPx/z,110.);
@@ -95,7 +96,7 @@ void main(){
     float vv=dot(v,v)+1e-6,inv=inversesqrt(vv);
     float cr=max(dot(n,v)*inv-.06,0.),cae=max(1.-vv/(R2*1.6),0.);
     // Oclusión: el ángulo que tapa, con más peso a lo cercano.
-    oc+=cr*cae*cae;
+    oc+=cr*cae*cae*(dot(q.xyz,q.xyz)<.5?.25:1.); // el pasto, casi nada
     // Rebote: factor de forma entre los dos pedacitos; dA es el anillo que le toca a la muestra.
     float ce=max(-dot(q.xyz,v)*inv,0.);
     if(cr*ce>0.) gi+=textureLod(tCol,uv,clamp(log2(px*a*.22),0.,4.)).rgb*(cr*ce*cae*2.*R2*a/(float(N)*(vv+.04*R2)));
@@ -116,8 +117,9 @@ void main(){
         vec3 q=A+solV*largo*t*t;
         vec2 uv=pantalla(q);
         if(q.z>-.05||uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) break;
-        float d=-q.z-texture2D(tGeo,uv).a;
-        if(d>.006+z*.0012&&d<grosor){contacto=smoothstep(.55,1.,t);break;}
+        vec4 que=texture2D(tGeo,uv);
+        float d=-q.z-que.a;
+        if(d>.006+z*.0012&&d<grosor){contacto=smoothstep(.55,1.,t);if(dot(que.xyz,que.xyz)<.5)contacto=mix(contacto,1.,.6);break;}
       }
       contacto=mix(contacto,1.,smoothstep(140.,220.,z));
     }
@@ -420,7 +422,7 @@ export class CinePost {
       Object.assign(m.uniforms, propios);
       return m;
     };
-    this.geoPass = pase(geoShader, { tDepth: v(depth), texel: v(new T.Vector2()) });
+    this.geoPass = pase(geoShader, { tDepth: v(depth), tColor: v(post.color.texture), texel: v(new T.Vector2()) });
     this.colPass = pase(colShader, { tColor: v(post.color.texture), texel: v(new T.Vector2()) });
     this.luzPass = pase(luzShader, { escalaPx: v(1), rebote: v(1) });
     this.suave = pase(suaveShader, { tColor: v(null), dir: v(new T.Vector2()) });

@@ -21,6 +21,7 @@ import { Ritmo } from "./ritmo.js";
 import { FUERZAS, MOVILES } from "../policia/moviles.js";
 import { ladoMixto, noPasar } from "../rutas/rutas-detalle-plan.js";
 import { crash, flat, pair, resolve } from "../fisica/collide.js";
+import { entero } from "../fisica/sano.js";
 import { clamp } from "../fisica/physics.js";
 import { CYCLE, signalState } from "../calles/signals.js";
 import { apurar, cantar, dobleFila, pasaEnAmarillo, sinGuiño } from "./criollo.js";
@@ -956,6 +957,8 @@ export class City {
     };
     for (const c of this.cars) {
       const d = Math.hypot(c.x - me.x, c.z - me.z);
+      // Uno con la posición o la velocidad en NaN no se ve ni está lejos de nadie: no se iba más. Se avisa, que la causa está en otro lado.
+      if (!entero(c) && !c.gone) (c.gone = true), console.error("Se saca un auto del tránsito con datos rotos: " + c.kind + ", " + c.state + (c.why ? ", " + c.why : ""));
       if (d > R + (c.caravana ? 260 : 70) || c.gone || ((c.lost || c.stuck > (c.end && c.why === "fin" ? 2 : 25) || c.route[0]?.e.shut) && !visible(c.x, c.z))) c.remove = true;
     }
     // En ruta o autopista y andando: que haya a quién pasar (ritmo.js).
@@ -1008,7 +1011,7 @@ export class City {
       // Cuánto tiene de centro (los semáforos de alrededor) y de qué color es el taxi acá (taxis.js).
       this.centro = Math.min(1, this.pool.filter(({ e }) => e.lights).length / 60);
       // Del mundo y no de la policía: apagada (opciones), no sabe dónde anda y en toda la Argentina salían los taxis de Buenos Aires.
-      const lugar = this.world?.ll?.(me.x, me.z);
+      const lugar = typeof this.world?.ll === "function" ? this.world.ll(me.x, me.z) : null; // en el banco (survey/transito-real.mjs) es un dato
       this.librea = lugar ? libreaDe(...lugar) : null;
       // Su modelo baja recién acá: hasta que esté no salen taxis, que irían con el color y sin cartel.
       const faltaba = this.sinTaxi;

@@ -34,6 +34,7 @@ export function muellesDe(casas, agua) {
     if (!h.osm || agua.orilla(h.x, h.z) < 0) continue;
     const v = h.vertices, mojadas = v.filter(([x, z]) => agua.orilla(x, z) > 0).length, nivel = agua.nivel(h.x, h.z);
     if (mojadas * 2 < v.length || nivel == null) continue;
+    h.sobreAgua = true; // una toma de agua o una sala de bombas: sin local al azar (suburb.js)
     const xs = v.map((p) => p[0]), zs = v.map((p) => p[1]), m = VEREDA + 0.4;
     out.push({ v, x: h.x, z: h.z, nivel, y: nivel + SOBRE, orilla: orillaDe(v, h.x, h.z, agua), caja: [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m] });
   }

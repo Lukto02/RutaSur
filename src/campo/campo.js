@@ -13,7 +13,7 @@ import { matasCine } from "../graficos/cine-arboles.js"; // Ultra
 import { tonosDe, yuyal } from "../vegetacion/yuyal.js";
 import { enFlor, manchon } from "../vegetacion/flores.js";
 import { floresDibujo } from "../vegetacion/flores-dibujo.js";
-import { TACUARA, tacuara } from "../vegetacion/tacuara.js";
+import { TACUARA, chachi, tacuara } from "../vegetacion/tacuara.js";
 import { mesDelJuego } from "./cultivos.js";
 import { FENCE } from "../rutas/roadside-plan.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -288,6 +288,33 @@ function costillas() {
   tex.repeat.set(1, 3);
   return tex;
 }
+/** Agujas y ramitas caídas: tupido al medio y suelto hacia el borde. Era un cuadrado marrón liso por casillero, como una chapa en el piso. */
+export function dibujaPinocha(g, S) {
+  let s = 5;
+  const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  g.fillStyle = "rgba(150,135,118,0.02)";
+  g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 15000; k++) {
+    // El borde entra y sale, y cada vez hay menos: la tierra y el pasto asoman entre las agujas.
+    const a = r() * Math.PI * 2, orilla = 0.36 + 0.06 * Math.sin(a * 3 + 1) + 0.045 * Math.sin(a * 7) + 0.025 * Math.sin(a * 13 + 2), d = orilla * Math.sqrt(r()) * (r() < 0.22 ? 1.22 : 1);
+    const x = (0.5 + Math.cos(a) * d) * S, y = (0.5 + Math.sin(a) * d) * S, b = r() * Math.PI, L = 6 + 9 * r();
+    g.strokeStyle = `hsl(${26 + 14 * r()},${7 + 13 * r()}%,${38 + 46 * r() ** 1.4}%)`;
+    g.lineWidth = r() < 0.03 ? 3.2 : 1.4;
+    g.beginPath();
+    g.moveTo(x - (Math.cos(b) * L) / 2, y - (Math.sin(b) * L) / 2);
+    g.lineTo(x + (Math.cos(b) * L) / 2, y + (Math.sin(b) * L) / 2);
+    g.stroke();
+  }
+}
+function pinochaTexture() {
+  const g = document.createElement("canvas").getContext("2d");
+  g.canvas.width = g.canvas.height = 512;
+  dibujaPinocha(g, 512);
+  const tex = new T.CanvasTexture(g.canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 8; // se mira casi de canto: sin esto las agujas se borronean
+  return tex;
+}
 function lambert(o) {
   const m = new T.MeshLambertMaterial(o);
   m.userData.local = false; // compartido entre teselas: destroy() no lo libera
@@ -409,13 +436,15 @@ float rockN(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   rockMat.customProgramCacheKey = () => "granito";
   // Pinocha: el suelo de agujas bajo las plantaciones (un cuadro por píxel, inclinado con el terreno).
   const litter = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const litterMat = lambert({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const litterMat = lambert({ map: pinochaTexture(), alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   // Espaldera: tres planos verticales a lo largo de la hilera (el medio y las dos caras), de 1 × 1, centrados.
   const vine = flatNormalsUp(mergeGeometries([-0.5, 0, 0.5].map((z) => new T.PlaneGeometry(1, 1).translate(0, 0, z))));
   const vineMat = litFromAbove(lambert({ map: vineTexture(), alphaTest: 0.45, side: T.DoubleSide }));
   const cana = tacuara(),
-    canaMat = conViento(litFromAbove(lambert({ map: cana.textura, alphaTest: 0.4, side: T.DoubleSide })), "mata");
-  parts = { cana: cana.geometria, canaMat, vine, vineMat, litter, litterMat, tuft, tuftMat, pasto, pastoMat, plumeMat, cardon, cardonLejos, cactus, crown, frondMat, palmTrunk, trunkMat, rock, rockMat, ...piezas() };
+    canaMat = conViento(litFromAbove(lambert({ map: cana.textura, alphaTest: 0.4, side: T.DoubleSide })), "mata"),
+    helecho = chachi(),
+    helechoMat = litFromAbove(lambert({ map: helecho.textura, alphaTest: 0.4, side: T.DoubleSide }));
+  parts = { helecho: helecho.geometria, helechoMat, cana: cana.geometria, canaMat, vine, vineMat, litter, litterMat, tuft, tuftMat, pasto, pastoMat, plumeMat, cardon, cardonLejos, cactus, crown, frondMat, palmTrunk, trunkMat, rock, rockMat, ...piezas() };
   return parts;
 }
 
@@ -453,6 +482,11 @@ const TUFTS = {
 // En el pastizal los arbustos se juntan de a tramos de 70 m y quedan claros: uno cada tanto, todos a la misma distancia, desde arriba eran
 // puntitos (La Pampa). Promedia 1, así que no hay más plantas que antes.
 export const enManchon = (x, z) => 9.6 * Math.max(0, manchon(x, z, 70, 9) - 0.42) ** 1.2;
+/** Cuántos arbustos por píxel tocan junto a la calle y más adentro para no pasar de `tope` en la tesela. */
+export function reparto(cerca, lejos, pide, tope) {
+  const k = Math.min(1, tope / Math.max(1, cerca * pide));
+  return [pide * k, Math.min(2, Math.max(0, tope - cerca * pide * k) / Math.max(1, lejos))];
+}
 const PALMS = new Set(["palmera", "pindo"]);
 const ROLL = (rand) => rand() * Math.PI * 2;
 
@@ -571,6 +605,15 @@ export function campo(tile, o) {
   if (b.matasK) for (let p = 0; p < G * G; p++) if (road[p] <= 6 && (cls[p] === PASTO || cls[p] === ARBUSTO || cls[p] === DESNUDO)) tuftPx += road[p] <= 3 ? 1.6 : 0.5;
   const maxTufts = b.matasK ? 2 * MAX_TUFTS : MAX_TUFTS, // se dibujan sólo hasta 170 m
     tuftFit = (maxTufts * 0.9) / Math.max(1, tuftPx) / 3;
+  // El sotobosque, repartido igual: contado antes, y si no entra se ralea primero lo de más de 40 m de la calle.
+  let sotoK = [0, 0],
+    altoK = 1; // tacuaras y helechos arborescentes
+  if (b.monte && !o.ortho) {
+    let cerca = 0, lejos = 0;
+    for (let p = 0; p < G * G; p++) if (cls[p] === ARBOL && road[p] < 8) road[p] < 4 ? cerca++ : lejos++;
+    sotoK = reparto(cerca, lejos, b.sotobosque || 2, MAX_SHRUBS * 1.4);
+    altoK = Math.min(1, 2300 / Math.max(1, (cerca + lejos) * Math.max(b.tacuaras || 0, b.helechos || 0)));
+  }
   const canes = [];
   // Plantaciones (landuse=forest de OSM en Misiones, Corrientes, el Delta): especie por polígono.
   const plant = new Uint16Array(G * G),
@@ -594,7 +637,8 @@ export function campo(tile, o) {
       cx = X + (gx + 0.5) * px,
       cz = Z + (gy + 0.5) * px,
       u0 = cx * ca + cz * sa,
-      v0 = -cx * sa + cz * ca;
+      v0 = -cx * sa + cz * ca,
+      antes = plantN;
     for (let u = Math.ceil((u0 - 7) / 4) * 4; u < u0 + 7; u += 4)
       for (let v = Math.ceil((v0 - 7) / 5) * 5; v < v0 + 7; v += 5) {
         const x = u * ca - v * sa,
@@ -606,7 +650,7 @@ export function campo(tile, o) {
         if (main[p] < 8) plantRuta++;
       }
     // Pinocha bajo los pinos, hojarasca bajo los eucaliptos; bajo álamos y sauces del Delta queda el pasto.
-    if (sp === "pino" || sp === "eucalipto") litter.push({ gx, gy, color: sp === "pino" ? 0x5f4a35 : 0x5e5240 });
+    if (plantN > antes && (sp === "pino" || sp === "eucalipto")) litter.push({ gx, gy, color: sp === "pino" ? 0xa58a68 : 0x9a8f74 });
   };
   const litter = [];
   let calle = 0;
@@ -651,9 +695,9 @@ export function campo(tile, o) {
         const joven = c === ARBUSTO;
         const k = (joven ? b.renoval : 1) * b.denso * (road[p] < 12 ? nearK : farK * (road[p] < 30 ? 1 : 0.45));
         // Sotobosque del borde del monte: arbustos, helechos arborescentes y tacuaras.
-        if (b.monte && road[p] < 8 && shrubs.length < MAX_SHRUBS * 1.4) {
+        if (b.monte && road[p] < 8) {
           // En la selva y las yungas el borde del camino es una pared verde hasta el piso (`sotobosque`); más adentro no se ve.
-          for (let n = road[p] < 4 ? b.sotobosque || 2 : 2; n > 0; n--) {
+          for (let n = Math.floor((road[p] < 4 ? sotoK[0] : sotoK[1]) + rand()); n > 0; n--) {
             const [x, z] = spot(gx, gy);
             if (!silvestre(x, z, 1.5)) continue;
             const [col, w, h] = SHRUBS[pick(b.arbustos, rand())] || SHRUBS.selva_baja,
@@ -661,8 +705,8 @@ export function campo(tile, o) {
             shrubs.push({ x, z, w: w * s, h: h * s, color: col });
           }
           const [x, z] = spot(gx, gy);
-          if (b.tacuaras && canes.length < 2500 && rand() < b.tacuaras && silvestre(x, z, 2)) canes.push({ x, z, s: 0.7 + 0.6 * rand() });
-          else if (b.helechos && palms.length < 2500 && rand() < b.helechos && silvestre(x, z, 2)) palms.push({ x, z, h: 2 + 2.5 * rand(), fern: true });
+          if (b.tacuaras && canes.length < 2500 && rand() < b.tacuaras * altoK && silvestre(x, z, 2)) canes.push({ x, z, s: 0.7 + 0.6 * rand() });
+          else if (b.helechos && palms.length < 2500 && rand() < b.helechos * altoK && silvestre(x, z, 2)) palms.push({ x, z, h: 2 + 2.5 * rand(), fern: true });
         }
         for (let n = Math.floor(k + rand()); n > 0; n--) {
           const [x, z] = spot(gx, gy);
@@ -826,11 +870,11 @@ export function campo(tile, o) {
     group,
     P.litter,
     P.litterMat,
-    litter.map(({ gx, gy, color }) => {
+    litter.map(({ gx, gy, color }, n) => {
       const x = X + (gx + 0.5) * px,
         z = Z + (gy + 0.5) * px,
         h = px / 2;
-      return { x, z, y: height(x, z) + 0.04, sx: px * 1.04, sy: 1, sz: px * 1.04, tilt: Math.atan((height(x, z + h) - height(x, z - h)) / px), roll: -Math.atan((height(x + h, z) - height(x - h, z)) / px), color };
+      return { x, z, y: height(x, z) + 0.04 + (n % 7) * 0.004, sx: px * (1.75 + (n % 3) * 0.2), sy: 1, sz: px * (2.15 - (n % 3) * 0.2), tilt: Math.atan((height(x, z + h) - height(x, z - h)) / px), roll: -Math.atan((height(x + h, z) - height(x - h, z)) / px), color };
     }),
     { cell: 256, far: 900 },
   );
@@ -889,8 +933,15 @@ export function campo(tile, o) {
     group,
     P.crown,
     P.frondMat,
-    palms.map((q) => ({ x: q.x, y: y(q.x, q.z) + q.h, z: q.z, sx: q.fern ? 1.5 : 2, sy: q.fern ? 1.3 : 2, yaw: ROLL(rand), color: q.fern ? 0x4f7f2e : 0x6f8f4a })),
+    palms.filter((q) => !q.fern).map((q) => ({ x: q.x, y: y(q.x, q.z) + q.h, z: q.z, sx: 2, sy: 2, yaw: ROLL(rand), color: 0x6f8f4a })),
     { shadow: true, far: 1200 },
+  );
+  zoned(
+    group,
+    P.helecho,
+    P.helechoMat,
+    palms.filter((q) => q.fern).map((q) => ({ x: q.x, y: y(q.x, q.z) + q.h, z: q.z, sx: 1.5, sy: 1.35, yaw: ROLL(rand), color: 0xffffff })),
+    { shadow: true, far: 400 },
   );
   zoned(group, P.rock, P.rockMat, rocks.map((r) => ({ x: r.x, y: low(r.x, r.z, r.r * 0.6) - r.r * 0.12, z: r.z, sx: r.r * (r.flat ? 1.3 : 1), sy: r.r * (r.flat || 1), sz: r.r * (0.7 + 0.6 * rand()), yaw: ROLL(rand), color: b.roca ?? 0x77706a, k: 0.85 + 0.35 * rand() })), {
     shadow: true,

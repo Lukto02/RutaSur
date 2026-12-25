@@ -1754,7 +1754,8 @@ export function impostorMaterial() {
   if (impostorMat) return impostorMat;
   // El color de la instancia (la pintura) sólo en la carrocería (color por vértice de más de 1, ver loft):
   // three lo multiplica en todo y los vidrios salían de un rojo o azul casi negro, una cabina negra
-  // que de lejos era lo que más se veía. Y un relleno de 0,3 de su color (menos de noche): las caras
+  // que de lejos era lo que más se veía. Y un relleno de 0,3 de su color (de noche nada: en una cuadra sin luz
+  // el blanco daba 57 de 255 y el modelo 16, un auto con luz propia; ahora 20): las caras
   // a la sombra salían negras (con la luz del cielo sola, a 1 m del piso: 64, 0, 29 con relleno
   // contra casi 0 sin él), cuando las del modelo, con sus texturas, no.
   impostorMat = new T.MeshLambertMaterial({ vertexColors: true });
@@ -1764,7 +1765,7 @@ export function impostorMaterial() {
       .replace("#include <common>", "#include <common>\nuniform float night;")
       .replace(
         "#include <emissivemap_fragment>",
-        "#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.3 * (1.0 - 0.85 * night);",
+        "#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.3 * (1.0 - night);",
       );
     shader.vertexShader = shader.vertexShader.replace(
       "#include <color_vertex>",

@@ -763,7 +763,9 @@ export class Relief {
           pts.push([ax + ((bx - ax) * s) / n, az + ((bz - az) * s) / n]);
       }
       // En un canal de piedra, el dato pelado: su nivel sale de acá (perfil, abajo) y no al revés.
-      const dato = (x, z) => (this.agua && this.agua.orilla(x, z) > -TOPE && this.agua.canal(x, z) ? this.raw : this.base)(x, z);
+      // Lo mismo un río de montaña cortado en pedazos por los puentes.
+      const cuesta = c.w >= 6 && line.cls === "river" && this.pedregal?.(...pts[pts.length >> 1]) > 0,
+        dato = (x, z) => (this.agua && this.agua.orilla(x, z) > -TOPE && (this.agua.canal(x, z) || (cuesta && this.agua.cuesta(x, z))) ? this.raw : this.base)(x, z);
       const nodes = pts.map(([x, z]) => ({ b: dato(x, z), w: 1 }));
       const edges = [];
       for (let k = 1; k < pts.length; k++) {
@@ -799,7 +801,7 @@ export class Relief {
       }
       // Donde entra a un río, un lago o el mar (agua.js), al nivel de ése; aguas arriba, nunca más bajo.
       const A = this.agua;
-      A?.perfil(pts, Array.from(water, (h) => h + c.f));
+      A?.perfil(pts, Array.from(water, (h) => h + c.f), cuesta);
       const dentro = A && pts.map(([x, z]) => A.orilla(x, z));
       if (A)
         for (let k = pts.length - 1, L = -Infinity; k >= 0; k--) {
@@ -834,7 +836,7 @@ export class Relief {
       // playo con el agua en brazos. En el mapa es una línea, y de 10 m parejos y hondos parecía un camino de tierra (Jujuy).
       if (libre && (line.cls === "river" || line.cls === "stream") && !/canal|cañada|zanj|acequia/i.test(line.name || "")) {
         const L = pts.reduce((v, p, k) => v + (k ? Math.hypot(p[0] - pts[k - 1][0], p[1] - pts[k - 1][1]) : 0), 0),
-          piedra = this.pedregal(...pts[pts.length >> 1]) * (L < 150 ? 1 : smooth(0.002, 0.006, (smoothH[0] - smoothH[smoothH.length - 1]) / L));
+          piedra = this.pedregal(...pts[pts.length >> 1]) * (L < 150 ? 1 : smooth(0.0008, 0.0025, (smoothH[0] - smoothH[smoothH.length - 1]) / L));
         if (piedra > 0.15) {
           s.piedra = piedra;
           if (line.cls === "river") {
@@ -1880,7 +1882,9 @@ export class Relief {
     for (const s of this.streams) {
       // Un poco más ancha que el espejo: el borde queda enterrado en la orilla.
       const half = s.c.w / 2 + BANK * (s.c.d + 0.3),
-        P = s.pts;
+        P = s.pts,
+        PASA = 4.5, // m
+        pierde = s.lecho || s.piedra > 0.3;
       let run = null;
       const corta = () => {
         if (run && run.length > 1) out.push(run);
@@ -1908,8 +1912,27 @@ export class Relief {
           // Justo en la orilla, no en el punto de antes: quedaba una punta de hasta 10 m adentro o faltaban 10 m de arroyo.
           const f = k && run && e > 0 ? entra(k - 1) / (entra(k - 1) - e) : 0;
           if (f > 0.05 && f < 1) pone(P[k - 1][0] + (x - P[k - 1][0]) * f, s.water[k - 1] + offset + (y - s.water[k - 1] - offset) * f, P[k - 1][1] + (z - P[k - 1][1]) * f, nx, nz, s.lecho?.[k]);
+          // Las piedras pasan de la orilla y ahí se pierden (agua-lecho.js): terminaban en un corte recto (Cosquín).
+          if (e > 0 && run && pierde) {
+            const u = run.at(-1)[1];
+            pone(u[0] + ((bx - ax) / L) * PASA, u[1], u[2] + ((bz - az) / L) * PASA, nx, nz, s.lecho?.[k]);
+            run.hasta = true;
+          }
           corta();
           continue;
+        }
+        // Lo mismo al salir: arrancaba en el punto siguiente y quedaban hasta 10 m de pasto entre un pedazo de río y el otro.
+        const de = k && !run ? entra(k - 1) : 0;
+        if (de > 0) {
+          const f = de / (de - e);
+          const u = P[k - 1][0] + (x - P[k - 1][0]) * f,
+            v = P[k - 1][1] + (z - P[k - 1][1]) * f,
+            h = s.water[k - 1] + offset + (y - s.water[k - 1] - offset) * f;
+          if (pierde) {
+            pone(u - ((bx - ax) / L) * PASA, h, v - ((bz - az) / L) * PASA, nx, nz, s.lecho?.[k]);
+            run.desde = true;
+          }
+          if (f < 0.95) pone(u, h, v, nx, nz, s.lecho?.[k]);
         }
         pone(x, y, z, nx, nz, s.lecho?.[k]);
       }

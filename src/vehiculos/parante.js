@@ -133,7 +133,7 @@ function forra(filas, { u, z, n, medio = 1.1, nk = 0 }) {
   const en = (f, k) => (!nk ? f.a + ((f.b - f.a) * k) / n : k <= nk ? f.a + ((f.k - f.a) * k) / nk : f.k + ((f.b - f.k) * (k - nk)) / (n - nk));
   let hunde = filas.map((f) => Array.from({ length: n + 1 }, (_, k) => {
     const i = en(f, k), hay = Math.min(...[-1, 0, 1, 2].map((e) => Math.floor(i) + e).flatMap((q) => [f.chapa[q], f.vidrio[q]])); // (el vidrio también: el borde lo pisa)
-    return hay < 9 ? Math.max(0, r(base(f.y, i)) - aire - hay + 0.003) : 0;
+    return hay < 9 ? Math.max(0, r(base(f.y, i)) - aire - hay + 0.006) : 0;
   }));
   const vecinos = (V, h, w, junta) => V.map((q, j) => q.map((_, k) => {
     const l = [];
@@ -147,11 +147,12 @@ function forra(filas, { u, z, n, medio = 1.1, nk = 0 }) {
   }));
 }
 
-/** El parante de atrás, de la luneta a la última ventanilla: el de adelante dado vuelta. Tapa la junta de la puerta de atrás y la del portón. */
+/** El parante de atrás, de la luneta a la última ventanilla: el de adelante dado vuelta. Tapa la junta de la puerta de atrás y la del portón.
+ * Termina cinco centímetros antes de y1: ahí ya empieza el tapizado del techo, y la punta le quedaba encima (Renault 12). */
 export function trasero(g, s, { y0, y1, z }) {
   const p = g.attributes.position.array.slice();
   for (let i = 2; i < p.length; i += 3) p[i] = -p[i];
-  return parante({ attributes: { position: { array: p }, rm: g.attributes.rm } }, s, { y0, y1, z: -z, puerta: null, largo: -0.1 }).map((f) => f.map(([x, y, w]) => [x, y, -w]).reverse());
+  return parante({ attributes: { position: { array: p }, rm: g.attributes.rm } }, s, { y0, y1: y1 - 0.05, z: -z, puerta: null, largo: -0.1 }).map((f) => f.map(([x, y, w]) => [x, y, -w]).reverse());
 }
 
 /** El parante del medio, tapizado: entre la puerta y la carrocería el modelo deja una rendija de arriba abajo (Uno, Argo, Gol) y el canto del marco viene

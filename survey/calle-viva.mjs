@@ -131,7 +131,7 @@ for (const q of pedidos) {
       return { hay: s.length, gente: g.length, d: Math.hypot(c.x - me.x, c.z - me.z) | 0 };
     }
     if (kind === "gente" || kind === "bici" || kind === "taxi") {
-      const de = () => (kind === "gente" ? __gente.list.filter((q) => q.tipo === modelo) : kind === "bici" ? __bicis.lista.filter((q) => modelo !== "reparto" || q.caja) : city.cars.filter((q) => q.taxi && (!modelo || q.slot?.g?.model?.name === modelo)));
+      const de = () => (kind === "gente" ? __gente.list.filter((q) => q.tipo === modelo) : kind === "bici" ? __bicis.lista.filter((q) => modelo !== "reparto" || q.reparto) : city.cars.filter((q) => q.taxi && (!modelo || q.slot?.g?.model?.name === modelo)));
       if (modelo === "escuela") {
         // Al lado de la escuela más cercana: la gente se junta sólo si está a menos de cien metros.
         const h = [...__world.tiles.values()].flatMap((t) => [...(t.neighborhood?.cells?.values() || [])].flatMap((c) => c.houses || [])).filter((h) => h.school && h.publico !== "biblioteca").sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];

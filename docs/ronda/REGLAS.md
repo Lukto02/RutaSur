@@ -68,4 +68,15 @@ mejoras que seguirían en el área.
 - **interfaz** terminó: src/interfaz, src/style.css, index.html y src/viajes quedan sin dueño, con ediciones chicas
 - **suelo**: transiciones entre materiales del suelo: roadMat, coverMat y el sombreador del suelo en world.js, src/calles/borde-ruta.js, src/calles/cuneta-tierra.js, src/terreno/borde-manto.js ("agua 2" sigue con la orilla y el color de la arena; "naturaleza" con las plantas y el terreno lejano)
 - **inspector 2**: no edita el juego; escribe `docs/ronda/hallazgos-2.md` (manejando, de noche, con lluvia)
-- Sin dueño por ahora: src/aeropuertos
+- **aeropuertos** (ex agua 2, 25/12): src/aeropuertos, public/aeropuertos
+- **avioneta** (ex autos 2, 25/12): src/vuelo
+- **paisaje aéreo** (ex naturaleza 2, 25/12): lod.js, lod-malla.js, lod.worker.js, horizon.js y cómo se ve el mundo volando
+- **motos** (ex autos nuevos, 25/12): src/motos
+- **calles** (25/12): anchos reales y autos estacionados
+- main.js, garaje.js y world.js: motos y avioneta sólo al final, avisando
+- Sin dueño por ahora: nada
+
+## Base de comparación y documentación (25/12, 01:50)
+
+- El juego de antes de esta ronda es el commit `6a2333d2`. Usarlo de forma explícita: `HEAD` ya no sirve como base.
+- El README quedó corto, para quien llega. El detalle técnico y las lecciones van en `docs/BITACORA.md`.

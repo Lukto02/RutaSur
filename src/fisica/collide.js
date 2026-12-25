@@ -14,6 +14,7 @@
 // contra la pared (con un poco de rebote y de roce): roza y sigue, y un golpe de costado lo hace
 // girar.
 import { clamp } from "./physics.js";
+import { entero } from "./sano.js";
 
 export const CAR = { A: 2.2, W: 0.98, rr: 0.3 };
 
@@ -481,6 +482,8 @@ export function pair(p, q, carP = CAR, carQ = CAR) {
  * contra la normal) o 0 si no se tocan.
  */
 export function crash(p, q, { mp = 1200, mq = 1200, ip = 1750, iq = 1750, restitution = 0.15, friction = 0.3, carP = CAR, carQ = CAR, body = null, log = null } = {}) {
+  // Uno con la velocidad en NaN pasaba todas las comparaciones de abajo y se la contagiaba al otro: del tránsito al auto propio, y pantalla negra.
+  if (!entero(p) || !entero(q)) return 0;
   pasa(carQ.huecos);
   const cp = body || flat(p, mp, ip),
     cq = flat(q, mq, iq),
@@ -592,7 +595,7 @@ function rozando(p, q, A, B, carP, carQ, con, log) {
     } else {
       hunde(o, h, c, lado, Math.max(0.01, falta / 2), -l, l, lado > 0 ? con : p, 5);
       r[k] = h[h.length - 1];
-      r[k].roce = true;
+      if (r[k]) r[k].roce = true; // sin nada hundido no hay qué marcar
     }
   };
   pone(p, hs, 1);

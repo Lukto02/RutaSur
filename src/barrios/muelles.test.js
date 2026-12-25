@@ -37,3 +37,23 @@ test("lejos de la orilla queda sola", () => {
   assert.equal(m.orilla, null);
   armarMuelle(() => {}, m, height, false);
 });
+
+test("lo que OSM marca sobre el agua no lleva local ni cartel al azar, aunque sea una calle comercial; con un negocio adentro, sí", async () => {
+  const nada = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : nada), apply: () => nada, set: () => true });
+  globalThis.document ??= { createElement: () => nada, createElementNS: () => nada };
+  const { Neighborhood } = await import("./suburb.js");
+  const armar = (nivel, extra = {}) => {
+    // Diez plantas sobre una avenida con un negocio marcado en la vereda de cada una.
+    const casas = Array.from({ length: 10 }, (_, k) => ({ vertices: [[k * 12, 8], [k * 12 + 12, 8], [k * 12 + 12, 30], [k * 12, 30]], h: 6.6, x: k * 12 + 6, z: 19, area: 264, coverage: 0.6, osm: true })),
+      n = (muellesDe(casas, nivel), new Neighborhood({ add() {} }, casas, [], () => 0, (x, z, r = 0) => Math.abs(z) < 5 + r && [-500, 0, 500, 0, 10, "secondary"], extra.shops || [], { all: 200, shops: casas.map((h) => ({ x: h.x, z: extra.adentro ? 19 : 6, sure: true })) }));
+    n.ll = () => [-31.419, -64.193];
+    for (const c of n.cells.values()) n.build(c);
+    return casas.filter((h) => h.storefront || h.shop >= 0 || h.carteles?.length).length;
+  };
+  const lago = { orilla: () => 5, nivel: () => 0 },
+    vereda = { shops: [{ x: 6, z: 6, type: "pharmacy" }, { x: 18, z: 6, type: "bakery" }] };
+  assert.ok(armar(null) >= 8, "en tierra firme es una cuadra comercial");
+  assert.equal(armar(lago), 0);
+  assert.equal(armar(lago, vereda), 0, "ni el del punto de al lado");
+  assert.ok(armar(lago, { adentro: true }) >= 8, "el restaurante del muelle conserva su cartel");
+});

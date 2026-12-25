@@ -31,10 +31,14 @@ const LAYERS = [
 ];
 // Cuánto las tapa la bruma, 0 a 1. Esto va después de colorspace_fragment: sin linearToOutputTexel, en Baja (que dibuja derecho a la
 // pantalla) la bruma salía gris oscura.
-const TAPA = { value: 0 };
+const TAPA = { value: 0 },
+  GRIS = { value: 0 }; // cuánto se le va el celeste: es la luz del cielo azul, y bajo las nubes no está
+/** Cuánto tapa la bruma lo pintado: base, la de siempre a esa distancia de dibujo; densidad, la de ahora; tiempo, la que pide el clima. */
+export const tapaPintado = (base, densidad, cubierto, tiempo) =>
+  Math.max(smooth(base * 1.1, Math.max(0.0045, base * 1.5), densidad), 0.25 * cubierto, smooth(0.0011, 0.002, tiempo));
 const conBruma = (fog) => (sh) => {
-  Object.assign(sh.uniforms, { tapaBruma: TAPA, colorBruma: { value: fog?.color ?? new T.Color() } });
-  sh.fragmentShader = "uniform float tapaBruma; uniform vec3 colorBruma;\n" + sh.fragmentShader.replace("#include <fog_fragment>", "gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(colorBruma,1.)).rgb,tapaBruma);");
+  Object.assign(sh.uniforms, { tapaBruma: TAPA, grisCielo: GRIS, colorBruma: { value: fog?.color ?? new T.Color() } });
+  sh.fragmentShader = "uniform float tapaBruma,grisCielo; uniform vec3 colorBruma;\n" + sh.fragmentShader.replace("#include <fog_fragment>", "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(dot(gl_FragColor.rgb,vec3(.3,.59,.11))),grisCielo);gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(colorBruma,1.)).rgb,tapaBruma);");
 };
 // Tinte de la hora del día (daylight.js lo mueve): el material es sin luz y de noche las sierras
 // brillaban celestes. Lo comparten todas las capas (también las que se rearman al moverse).
@@ -191,6 +195,12 @@ export class Horizon {
       .then((ok) => ok && (this.center = [lat, lon, eye, radio]))
       .finally(() => (this.armando = false));
   }
+  /** main.js, con la luz del momento: cuánto cielo tapan las nubes y la bruma que pide el clima. */
+  clima({ cover = 0, fogDensity = 0 }) {
+    this.cubierto = cover;
+    this.tiempo = fogDensity;
+    GRIS.value = 0.8 * cover;
+  }
   /** main.js, al empezar a cargar otro lugar (o null si se dejó el viaje). */
   prepara(world) {
     this.lod.pon(this.alcance());
@@ -217,7 +227,7 @@ export class Horizon {
       if (this.far) this.far.visible = true;
       // Desde un poco más que la bruma de siempre de cada distancia de dibujo (graficos.js).
       const base = { 340: 0.0034, 560: 0.0016 }[dibujo.limite] || 0.0012;
-      TAPA.value = smooth(base * 1.1, Math.max(0.0045, base * 1.5), Math.abs(this.scene.fog?.density || 0));
+      TAPA.value = tapaPintado(base, Math.abs(this.scene.fog?.density || 0), this.cubierto || 0, this.tiempo || 0);
       return;
     }
     const now = performance.now(),

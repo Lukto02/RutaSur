@@ -72,6 +72,16 @@ vec3 cantosRodados(vec2 p, float tono, out float mata){
 export const DATOS = { position: 3, color: 3, lado: 4, brazo: 4, corre: 2 };
 export const nuevoLecho = () => ({ ...Object.fromEntries(Object.keys(DATOS).map((k) => [k, []])), index: [] });
 
+/** Cuánto cae el agua en unos 30 m para cada lado: entre dos puntos seguidos, un escaloncito de 30 cm pintaba de espuma todo el tramo (Jujuy). */
+export function caida(run, k, lejos = 30) {
+  const hasta = (paso) => {
+    let i = k, d = 0;
+    while (run[i + paso] && d < lejos) (d += Math.hypot(run[i + paso][1][0] - run[i][1][0], run[i + paso][1][2] - run[i][1][2])), (i += paso);
+    return [run[i][1][1], d];
+  };
+  const [a, da] = hasta(-1), [b, db] = hasta(1);
+  return Math.abs(a - b) / Math.max(da + db, 20);
+}
 /**
  * Una cinta de `Relief.cintas` con `lecho` pasa a `m` (nuevoLecho). suelo(x, z): la altura del suelo dibujado; tapado(x, z): si hay una calzada
  * cerca, donde las piedras no se suben a la barranca; ver(x, z): { color, claridad }; tono: el de las piedras.
@@ -79,7 +89,11 @@ export const nuevoLecho = () => ({ ...Object.fromEntries(Object.keys(DATOS).map(
  */
 export function cintaDeLecho(m, run, { suelo, tapado, ver, tono }) {
   let antes = -1;
+  // Metros hasta la punta que entra en otra agua: ahí las piedras se pierden de a poco.
+  const largo = [0];
+  for (let k = 1; k < run.length; k++) largo.push(largo[k - 1] + Math.hypot(run[k][1][0] - run[k - 1][1][0], run[k][1][2] - run[k - 1][1][2]));
   run.forEach((sec, k) => {
+    const punta = Math.min(run.desde ? largo[k] : 99, run.hasta ? largo.at(-1) - largo[k] : 99);
     const q = run.lecho?.[k] ?? 0,
       [x, y, z] = sec[1],
       v = ver(x, z),
@@ -89,7 +103,7 @@ export function cintaDeLecho(m, run, { suelo, tapado, ver, tono }) {
       L = Math.hypot(sec[2][0] - sec[0][0], sec[2][2] - sec[0][2]) || 1,
       nx = (sec[2][0] - sec[0][0]) / L,
       nz = (sec[2][2] - sec[0][2]) / L,
-      cae = Math.abs((run[k - 1] || sec)[1][1] - (run[k + 1] || sec)[1][1]) / (Math.hypot((run[k + 1] || sec)[1][0] - (run[k - 1] || sec)[1][0], (run[k + 1] || sec)[1][2] - (run[k - 1] || sec)[1][2]) || 1),
+      cae = caida(run, k),
       rapido = Math.min(2.4, 0.6 + 8 * Math.sqrt(cae)),
       // Aun angosto (contra un puente o una casa) asoman piedras en las orillas: agua de lado a lado era una cinta marrón, como un camino de tierra.
       B = run.lecho ? brazos(x, z, Math.max(q, 0.3)).map((v) => (q < 0.3 ? (v * cauceDe(q).w) / cauceDe(0.3).w : v)) : [0.35 * Math.sin(x / 7 + z / 9), 0.95 + 0.3 * Math.sin(x / 11 - z / 6), 0, -9],
@@ -102,7 +116,7 @@ export function cintaDeLecho(m, run, { suelo, tapado, ver, tono }) {
         h = orilla ? (tapado?.(a, b) ? y - 0.3 : Math.min(y + 2.5, Math.max(y, suelo(a, b) + 0.05))) : y;
       m.position.push(a, h, b);
       m.color.push(...v.color);
-      m.lado.push(u, w + afuera - Math.abs(u), v.claridad, tono);
+      m.lado.push(u, Math.min(w + afuera - Math.abs(u), punta), v.claridad, tono);
       m.brazo.push(...B);
       m.corre.push(nz * rapido, -nx * rapido); // el eje: la normal, girada
     }

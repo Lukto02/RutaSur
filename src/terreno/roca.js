@@ -7,6 +7,7 @@
 import * as T from "three";
 import { BANDA, BUZ, COLUMNA, columnaDeCapas, enNumeros, LADERA_SUR, LARGO, lineaDeNieve, mesActual, VUELTA } from "./geologia.js";
 import { dibujo } from "../graficos/graficos.js";
+import { ruidoGLSL } from "../graficos/ruido-glsl.js";
 import { snowline } from "./nieve.js";
 
 export const METROS = 9; // lo que tapa la textura de roca
@@ -129,8 +130,7 @@ vec3 rocaCara(vec3 q, vec3 N, vec3 dx, vec3 dy, vec3 c1, vec3 c2, float est){
 `;
 export const NIEVE_GLSL = `
 uniform float nieveL;
-float nieveH(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-float nieveR(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(nieveH(i),nieveH(i+vec2(1,0)),f.x),mix(nieveH(i+vec2(0,1)),nieveH(i+1.),f.x),f.y); }
+${ruidoGLSL("nieveR")}
 // Como nieve() de geologia.js, más las manchas chicas: el borde del manto es a parches, no una línea. Lejos, donde la mancha mide
 // menos que un píxel, queda el promedio.
 float nieveK(vec3 q, vec3 N, vec3 dx, vec3 dy){

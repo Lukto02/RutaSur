@@ -8,17 +8,17 @@ export const HOJA = { ancha: 0, fina: 1, larga: 2, aguja: 3, menuda: 4 };
 // tronco. fuste: el grosor. porte: cómo se reparte la copa (PORTES, foliage.js):
 //   redonda, copon (plátano: abierto arriba), sombrilla (chata y ancha), columna (álamo criollo), cono (pinos), caida (sauce), manojos
 //   (eucalipto: ramilletes separados en ramas altas), pisos (araucaria, coihue).
-// caduca: pierde la hoja. otono: el color antes de caer. flor: [color, desde, hasta (meses; puede dar la vuelta al año), qué parte de los
+// caduca: pierde la hoja. otono: el color antes de caer. (El dibujo de la hoja ya tira a verde: con el amarillo de la foto, salía limón.) flor: [color, desde, hasta (meses; puede dar la vuelta al año), qué parte de los
 // árboles florece a la vez, si florece sin hojas].
 export const ESPECIES = {
-  fresno: { color: [0.105, 0.17, 0.045], caduca: 1, otono: [0.42, 0.3, 0.03] },
-  platano: { color: [0.14, 0.205, 0.055], size: 1.12, porte: "copon", fuste: 1.45, caduca: 1, otono: [0.3, 0.19, 0.05] },
-  pelado: { color: [0.13, 0.185, 0.055], size: 1.1, porte: "copon", fuste: 1.2, caduca: 1.4, otono: [0.28, 0.17, 0.05] }, // brota tarde y se pela antes
+  fresno: { color: [0.105, 0.17, 0.045], caduca: 1, otono: [0.46, 0.235, 0.025] },
+  platano: { color: [0.14, 0.205, 0.055], size: 1.12, porte: "copon", fuste: 1.45, caduca: 1, otono: [0.36, 0.165, 0.045] },
+  pelado: { color: [0.13, 0.185, 0.055], size: 1.1, porte: "copon", fuste: 1.2, caduca: 1.4, otono: [0.34, 0.15, 0.045] }, // brota tarde y se pela antes
   tipa: { color: [0.09, 0.145, 0.04], size: 1.25, porte: "sombrilla", hoja: "fina", fuste: 1.4, flor: [[1.25, 0.86, 0.05], 10.8, 12.7, 0.4] },
   jacaranda: { color: [0.085, 0.145, 0.07], porte: "sombrilla", hoja: "fina", caduca: 0.5, otono: [0.3, 0.26, 0.05], flor: [[0.84, 0.5, 1.6], 10.3, 12.4, 0.8, 1] },
-  paraiso: { color: [0.105, 0.165, 0.045], size: 0.85, hoja: "fina", caduca: 1, otono: [0.42, 0.33, 0.04], flor: [[0.62, 0.5, 0.85], 9.6, 10.8, 0.6] },
-  morera: { color: [0.125, 0.2, 0.04], size: 0.95, caduca: 1, otono: [0.45, 0.36, 0.03] },
-  alamo: { color: [0.125, 0.18, 0.05], size: 1.15, porte: "columna", caduca: 1, otono: [0.62, 0.42, 0.02] },
+  paraiso: { color: [0.105, 0.165, 0.045], size: 0.85, hoja: "fina", caduca: 1, otono: [0.45, 0.26, 0.035], flor: [[0.62, 0.5, 0.85], 9.6, 10.8, 0.6] },
+  morera: { color: [0.125, 0.2, 0.04], size: 0.95, caduca: 1, otono: [0.48, 0.29, 0.03] },
+  alamo: { color: [0.125, 0.18, 0.05], size: 1.15, porte: "columna", caduca: 1, otono: [0.62, 0.35, 0.02] },
   lapacho: { color: [0.075, 0.14, 0.04], size: 1.05, caduca: 0.6, otono: [0.2, 0.18, 0.04], flor: [[1.45, 1.0, 0.06], 8.4, 9.9, 0.75, 1] },
   lapachoRosa: { color: [0.075, 0.14, 0.04], size: 1.05, caduca: 0.6, otono: [0.2, 0.18, 0.04], flor: [[1.3, 0.4, 0.85], 7.6, 9.4, 0.85, 1] },
   naranjo: { color: [0.05, 0.1, 0.032], size: 0.6, hoja: "menuda" },
@@ -58,7 +58,7 @@ export const ESPECIES = {
   chivato: { color: [0.1, 0.17, 0.045], size: 1.1, porte: "sombrilla", hoja: "fina", trunk: 0.8, caduca: 0.4, otono: [0.25, 0.22, 0.05], flor: [[1.12, 0.17, 0.05], 10.7, 13.2, 0.7] },
   ficus: { color: [0.045, 0.095, 0.03], size: 0.9, hoja: "menuda", trunk: 0.8 },
   siempreverde: { color: [0.06, 0.112, 0.034], size: 0.75, hoja: "menuda", trunk: 0.8 },
-  olmo: { color: [0.09, 0.155, 0.04], size: 0.95, hoja: "menuda", caduca: 1, otono: [0.4, 0.32, 0.03] },
+  olmo: { color: [0.09, 0.155, 0.04], size: 0.95, hoja: "menuda", caduca: 1, otono: [0.44, 0.25, 0.03] },
   serbal: { color: [0.1, 0.155, 0.055], size: 0.6, hoja: "fina", trunk: 0.85, caduca: 1.1, otono: [0.6, 0.2, 0.03], flor: [[0.75, 0.2, 0.08], 12.6, 16.5, 0.6] }, // los frutos
   // Ciruelo de hoja púrpura (Prunus cerasifera), el árbol de vereda de los pueblos de la cordillera.
   ciruelo: { color: [0.21, 0.045, 0.07], size: 0.72, hoja: "menuda", trunk: 0.8, caduca: 1, otono: [0.3, 0.06, 0.05], flor: [[1.2, 0.8, 0.9], 8.3, 9.6, 0.9, 1] },

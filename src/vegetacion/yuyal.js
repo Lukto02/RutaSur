@@ -22,7 +22,7 @@ const entre = (a, b, t) => [16, 8, 0].reduce((s, k) => s | (Math.round(((a >> k)
 export function tonosDe(id, mes) {
   if (id === "estepa" || id === "monte") return COIRON;
   // En el norte y el litoral el invierno seca menos.
-  const fuerza = id === "serrano" ? 0.95 : id === "chacoHumedo" || id === "campos" || id === "ibera" || id === "delta" ? 0.5 : 0.8,
+  const fuerza = id === "serrano" ? 0.95 : id === "selva" || id === "yungas" ? 0.3 : id === "chacoHumedo" || id === "campos" || id === "ibera" || id === "delta" ? 0.5 : 0.8,
     d = Math.abs(((mes - 8 + 18) % 12) - 6), // meses hasta agosto
     t = fuerza * Math.max(id === "serrano" ? 0.45 : 0.04, 1 - Math.max(0, d - 1.5) / 1.5);
   return TONOS.map((c, k) => entre(c, SECO[k], Math.min(1, t)));

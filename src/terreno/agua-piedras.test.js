@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { aguaEn, brazos, CampoAgua, cauceDe, empalmar, holgura, lechoDe, pedregal } from "./agua.js";
-import { cintaDeLecho, costaDePiedra, nuevoLecho, pintaCantos } from "./agua-lecho.js";
+import { caida, cintaDeLecho, costaDePiedra, nuevoLecho, pintaCantos } from "./agua-lecho.js";
 import { aguaDeTesela, materiales } from "./agua-vista.js";
 import { drawnHeight, finish, Relief } from "./relieve.js";
 
@@ -244,4 +244,82 @@ test("un río no hace un salto de agua debajo de un puente", () => {
   }
   assert.ok(peor < 0.06, "pendiente " + peor);
   assert.ok(Math.abs(s.water[0] - (baja(-32) + 4)) < 2.5, "en el borde de la tesela no cambia: " + s.water[0]);
+});
+
+test("un río de montaña que el mapa corta bajo un puente baja de a poco: ni plano como un lago ni con un dique en el hueco", () => {
+  const banda = (a, b) => [[a, 992], [b, 992], [b, 1008], [a, 1008], [a, 992]],
+    // Cae 1,2 %, y el dato de alturas trae el puente como un lomo de 4 m.
+    base = (x, z) => 60 - x * 0.012 + (Math.abs(x - 1000) < 60 ? 4 * Math.min(1, (60 - Math.abs(x - 1000)) / 40) : 0) + Math.min(3, Math.abs(z - 1000) / 12),
+    each = (n, f) => {
+      if (n === "water") f({ class: "river" }, [banda(300, 989)], 3), f({ class: "river" }, [banda(1011, 1700)], 3);
+      if (n === "waterway") f({ class: "river", name: "Xibi Xibi" }, [[[300, 1000], [989, 1000], [1011, 1000], [1700, 1000]]], 2);
+    },
+    arma = (cerro) => {
+      const r = new Relief(base, { X: 0, Z: 0, S: 2000 });
+      if (cerro) r.pedregal = () => 1;
+      r.fromLayers(each, [Object.assign([1000, 940, 1000, 1060, 14], { bridge: true })]);
+      return r;
+    },
+    r = arma(true),
+    agua = [];
+  for (let x = 400; x <= 1600; x += 20) agua.push(r.agua.orilla(x, 1000) > 0 ? r.agua.nivel(x, 1000) : r.enRio(x, 1000).nivel);
+  for (let k = 1; k < agua.length; k++) assert.ok(agua[k] <= agua[k - 1] + 0.02 && agua[k - 1] - agua[k] < 0.9, `el agua salta ${agua[k - 1] - agua[k]} m en ${400 + k * 20}`);
+  assert.ok(r.agua.nivel(400, 1000) - r.agua.nivel(900, 1000) > 3, "el polígono de arriba baja con el terreno");
+  for (let x = 985; x <= 1016; x += 3) assert.ok(r.at(x, 1000) < r.agua.nivel(960, 1000) - 0.5, "el piso tapa el agua en " + x);
+  // En la llanura, como siempre: a un nivel.
+  const llano = arma(false);
+  assert.ok(Math.abs(llano.agua.nivel(400, 1000) - llano.agua.nivel(900, 1000)) < 0.01);
+});
+
+test("entre dos pedazos de río no falta agua: la cinta sale de la orilla de uno y termina en la del otro", () => {
+  for (const [a, b] of [[981, 1019], [984, 1012], [987, 1016]]) {
+    const banda = (p, q) => [[p, 992], [q, 992], [q, 1008], [p, 1008], [p, 992]],
+      r = new Relief((x) => 60 - x * 0.012, { X: 0, Z: 0, S: 2000 });
+    r.pedregal = () => 1;
+    r.fromLayers((n, f) => {
+      if (n === "water") f({ class: "river" }, [banda(300, a)], 3), f({ class: "river" }, [banda(b, 1700)], 3);
+      if (n === "waterway") f({ class: "river", name: "Xibi Xibi" }, [[[300, 1000], [1700, 1000]]], 2);
+    }, []);
+    const X = r.cintas(-0.12).flat().map((sec) => sec[1][0]).filter((x) => x > 900 && x < 1100);
+    assert.ok(Math.min(...X) < a + 1.5, `sale en ${Math.min(...X)} y la orilla está en ${a}`);
+    assert.ok(Math.max(...X) > b - 1.5, `termina en ${Math.max(...X)} y la orilla está en ${b}`);
+  }
+});
+
+test("un escalón chico no pinta de espuma el tramo: la caída se mide en 60 m", () => {
+  const run = (y) => Array.from({ length: 13 }, (_, k) => [[0, 0, 0], [k * 10, y(k * 10), 0], [0, 0, 0]]),
+    suave = run((x) => 50 - x * 0.01 - (x > 55 ? 0.3 : 0)),
+    fuerte = run((x) => 50 - x * 0.05);
+  assert.ok(caida(suave, 5) < 0.018, "escalón de 30 cm: " + caida(suave, 5));
+  assert.ok(Math.abs(caida(fuerte, 5) - 0.05) < 1e-9 && Math.abs(caida(fuerte, 0) - 0.05) < 1e-9, "un rápido de verdad, también en la punta");
+  assert.ok(caida(run(() => 50).slice(0, 1), 0) === 0);
+});
+
+test("un río de valle serrano, que cae 0,22 %, también tiene lecho de piedras; uno casi quieto, no (Cosquín)", () => {
+  const lecho = (m) => {
+    const r = new Relief((x) => 700 - x * m, { X: 0, Z: 0, S: 2000 });
+    r.pedregal = () => 0.8;
+    r.fromLayers((n, f) => n === "waterway" && f({ class: "river", name: "Río Cosquín" }, [[[300, 1000], [1700, 1000]]], 2), []);
+    return r.streams[0].piedra || 0;
+  };
+  assert.ok(lecho(0.0022) > 0.6, "0,22 %: " + lecho(0.0022));
+  assert.ok(lecho(0.0004) < 0.15, "0,04 %: " + lecho(0.0004));
+});
+
+test("donde el lecho entra en otra agua las piedras se pierden de a poco, sin corte recto; contra una calle, no", () => {
+  const r = new Relief((x) => 60 - x * 0.012, { X: 0, Z: 0, S: 2000 });
+  r.pedregal = () => 1;
+  r.fromLayers((n, f) => {
+    if (n === "water") f({ class: "lake" }, [[[1000, 900], [1300, 900], [1300, 1100], [1000, 1100], [1000, 900]]], 3);
+    if (n === "waterway") f({ class: "river" }, [[[300, 1000], [1150, 1000]]], 2);
+  }, []);
+  const run = r.cintas(-0.12).find((c) => c.hasta),
+    m = nuevoLecho();
+  assert.ok(run && !run.desde, "entra al lago y no sale de ninguna otra agua");
+  assert.ok(run.at(-1)[1][0] > 1003 && run.at(-1)[1][0] < 1007, "pasa de la orilla: " + run.at(-1)[1][0]);
+  cintaDeLecho(m, run, { suelo: () => 0, tapado: () => false, ver: () => ({ color: [0, 0, 0], claridad: 0.5 }), tono: 0 });
+  const adentro = (k) => Math.max(...m.lado.slice(k * 28, (k + 1) * 28).filter((_, i) => i % 4 === 1));
+  assert.equal(adentro(run.length - 1), 0, "en la punta no queda piedra");
+  assert.ok(adentro(run.length - 2) > 3, "y en la orilla ya está entera");
+  assert.ok(adentro(0) > 5, "la otra punta, sin tocar");
 });

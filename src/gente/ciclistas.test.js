@@ -157,16 +157,33 @@ test("de cerca el que va arriba es una figura de gente-dibujo; de lejos o sin el
   const { CiclistasDibujo } = await import("./ciclistas-dibujo.js"),
     T = await import("three"),
     D = new CiclistasDibujo(new T.Scene()),
-    b = (id, x, o = {}) => ({ id, x, y: 1, z: 0, h: 0.4, fase: 9, giro: 0, pie: 0, dobla: 0.5, mira: 0.3, queja: 0, rolido: 0.1, cabeceo: 0, talla: 1, remera: 0xff0000, cuadro: 0x00ff00, pantalon: 0.2, casco: false, caja: false, canasto: true, ...o }),
-    lista = [b(-1001, 10), b(-1002, 50, { caja: true, casco: true }), b(-1003, 120)];
+    b = (id, x, o = {}) => ({ id, x, y: 1, z: 0, h: 0.4, fase: 9, giro: 0, pie: 0, dobla: 0.5, mira: 0.3, queja: 0, rolido: 0.1, cabeceo: 0, talla: 1, remera: 0xff0000, cuadro: 0x00ff00, pantalon: 0.2, casco: false, reparto: false, canasto: true, ...o }),
+    lista = [b(-1001, 10), b(-1002, 50, { reparto: true, casco: true }), b(-1003, 120)];
   D.update(lista, { x: 0, z: 0 }, { grados: 5, hora: 9 });
   assert.deepEqual(D.gente.map((p) => p.id), [-1001, -1002]);
   const quien = (i) => D.aire.getZ(i) >= 8;
   assert.deepEqual([quien(0), quien(1), quien(2)], [true, true, false]);
   for (const p of D.gente) assert.ok(p.pose === 14 && p.fase < 6.3 && !p.ropa.pollera && !p.ropa.bolsa && p.ropa.arriba === 0xff0000);
-  assert.equal(D.gente[0].ropa.mochila && lista[0].caja, false);
+  assert.equal(D.gente[0].ropa.mochila && lista[0].reparto, false);
   // El manubrio y la cabeza, para el mismo lado que el ciclista: iban al revés.
   assert.ok(D.anda.getW(0) > 0 && D.aire.getX(0) > 0);
   D.update(lista, { x: 0, z: 0 });
   assert.ok(!D.gente.length && !quien(0));
+});
+test("el repartidor sigue llevando la caja después de andar", async () => {
+  // `caja` en un vehículo de city.js es la cabina del peaje: el tránsito se la borraba en el primer paso y no se vio nunca un repartidor.
+  const { CiclistasDibujo } = await import("./ciclistas-dibujo.js"),
+    T = await import("three"),
+    D = new CiclistasDibujo(new T.Scene());
+  let nacen = 0, llevan = 0;
+  for (const semilla of [11, 12, 13, 14, 15]) {
+    const { B, paso } = armar(world(grid()), 0, semilla), me = { x: 0, z: 40, h: 0, vx: 0, vz: 0 }, nuevo = B.nuevo;
+    const son = new Set();
+    B.nuevo = (...a) => { const b = nuevo.apply(B, a); if (b.reparto || b.caja) son.add(b.id); return b; };
+    for (let i = 0; i < 12 * 30; i++) paso(1 / 30, me);
+    D.update(B.lista, { x: 0, z: 40 });
+    B.lista.forEach((b, i) => { if (son.has(b.id)) nacen++, (llevan += (D.aire.getZ(i) >> 1) & 1); });
+  }
+  assert.ok(nacen >= 3, "repartidores: " + nacen);
+  assert.equal(llevan, nacen);
 });

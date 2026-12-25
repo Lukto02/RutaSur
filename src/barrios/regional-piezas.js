@@ -7,7 +7,7 @@
 // arman sólo cuadriláteros: pocas caras por casa (ver README, "Rendimiento").
 import * as T from "three";
 import { weathered } from "./walls.js";
-import { Anotador } from "./vidrios.js";
+import { Anotador, Vidriera } from "./vidrios.js";
 import { FRONTS } from "./frentes.js";
 import { techoPB } from "./cuadra.js";
 import { apagar, LOSA_GLSL } from "./azoteas.js"; // techos planos
@@ -35,7 +35,8 @@ export const REGION_STRIPS = 32;
 const NATURAL = [0xf4f1ea, 0xebe5da, 0xfaf8f3, 0xe6e0d6];
 export const naturalTint = (seed) => NATURAL[Math.abs(seed) % NATURAL.length];
 
-function regionalAtlas(rec) {
+function regionalAtlas(ultra) {
+  const rec = ultra || new Vidriera(1024, 256 * REGION_STRIPS);
   // 512 × 128 por franja (el atlas de suburb.js es 1024 × 256): se dibuja en coordenadas de 1024 × 256
   // con la escala a la mitad, así las aberturas usan las mismas medidas de frentes.js.
   const c = document.createElement("canvas");
@@ -449,7 +450,7 @@ function regionalAtlas(rec) {
     rect(0, y, 1024, 256, shade);
     g.restore();
   }
-  if (rec) return rec.texturas(c);
+  if (ultra) return ultra.texturas(c);
   const img = g.getImageData(0, 0, c.width, c.height);
   for (let k = 0; k < img.data.length; k += 4) {
     const v = (rnd() - 0.5) * 16;
@@ -460,7 +461,7 @@ function regionalAtlas(rec) {
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.wrapS = T.RepeatWrapping;
-  return tex;
+  return rec.marcar(g, tex);
 }
 let material;
 // El material de las paredes regionales; se arma la primera vez que una celda lo usa.

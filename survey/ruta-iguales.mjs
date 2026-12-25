@@ -36,6 +36,7 @@ for (const l of process.argv.slice(2)) {
         bytes(new Float64Array(choques.flat().filter(Number.isFinite)));
         return [h >>> 0, mallas, vertices, choques.length].join("/");
       };
+      const largos = [];
       let iguales = 0, distintas = [], peor = 0, total = 0, vertices = 0;
       const lista = [...__rutas];
       for (const o of lista) {
@@ -43,10 +44,11 @@ for (const l of process.argv.slice(2)) {
         const a = una(vieja.roadside), c = una(nueva.roadside);
         a === c ? iguales++ : distintas.push([a, c]);
         vertices += +c.split("/")[2];
-        const pasos = nueva.roadsideSteps({ ...o, group: new G() });
-        for (let fin = false; !fin; ) { const t = performance.now(); fin = pasos.next().done; const d = performance.now() - t; (total += d), (peor = Math.max(peor, d)); }
+        const pasos = nueva.roadsideSteps({ ...o, group: new G() }), dura = [];
+        for (let fin = false; !fin; ) { const t = performance.now(); fin = pasos.next().done; const d = performance.now() - t; (total += d), (peor = Math.max(peor, d)); dura.push(d); }
+        largos.push(dura.map((d, k) => [d, k]).sort((x, y) => y[0] - x[0]).slice(0, 5).map(([d, k]) => `${k + 1}º de ${dura.length}: ${d.toFixed(0)}`).join(" · "));
       }
-      return { teselas: lista.length, iguales, distintas, vertices, "paso más largo, ms": +peor.toFixed(1), "ms por tesela": +(total / lista.length).toFixed(1) };
+      return { largos, teselas: lista.length, iguales, distintas, vertices, "paso más largo, ms": +peor.toFixed(1), "ms por tesela": +(total / lista.length).toFixed(1) };
     }, VIEJA));
   } catch (e) { console.log(l, "FALLÓ", e.message.slice(0, 300)); }
   await p.close();

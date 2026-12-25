@@ -4,7 +4,7 @@ import { detailHouse, isCovered } from "./frontage.js";
 import { FRONTS, frontParts } from "./frentes.js";
 import { weathered } from "./walls.js";
 import { marcar, mirarClima } from "./desgaste.js";
-import { Anotador, CARTEL, CORTINA, PORTON, VIDRIERA, derrame } from "./vidrios.js";
+import { Anotador, CARTEL, CORTINA, PORTON, VIDRIERA, Vidriera, derrame } from "./vidrios.js";
 import { nightUniforms } from "../cielo/daylight.js";
 import * as T from "three";
 import earcut from "earcut";
@@ -63,19 +63,22 @@ export function readHouses(bytes, ox, oz, size) {
 // bajas (LOCALES de cuadra.js, de a medio módulo), 19 carteles de los locales.
 // 20 a 29: medianeras, más frentes de edificio, galpones, escuelas y sus rótulos (fachadas.js).
 const WALL_STRIPS = FRANJAS;
-// Con `rec` (un Anotador, vidrios.js) lo dibuja a la mitad y apunta las aberturas, para el relieve y los vidrios de Ultra.
-function siding(rec) {
+// Con `ultra` (un Anotador, vidrios.js) lo dibuja a la mitad y apunta las aberturas, para el relieve y los vidrios de Ultra. Sin él, sólo
+// marca dónde hay vidrio (Vidriera).
+function siding(ultra) {
+  const rec = ultra || new Vidriera(1024, 256 * WALL_STRIPS);
   // Each strip is a distinct residential elevation. UVs on industrial bays use the roller door strip.
   const c = document.createElement("canvas");
   c.width = 1024;
   c.height = 256 * WALL_STRIPS;
-  if (rec) (c.width /= 2), (c.height /= 2);
+  if (ultra) (c.width /= 2), (c.height /= 2);
   const g = c.getContext("2d");
-  if (rec) g.scale(0.5, 0.5);
+  if (ultra) g.scale(0.5, 0.5);
+  let hecho = false;
   const rect = (x, y, w, h, color) => {
     g.fillStyle = color;
     g.fillRect(x, y, w, h);
-    rec?.tapa(x, y, w, h, color);
+    if (!hecho) rec.tapa(x, y, w, h, color);
   };
   function windowAt(x, y, w, h) {
     rect(x - 6, y - 6, w + 12, h + 12, "#eee8de");
@@ -215,6 +218,7 @@ function siding(rec) {
     rec?.hueco(D, y + 54, 90, 202, PORTON);
     rect(D + 6, y + 60, 78, 196, i === 2 ? "#5b3f2c" : "#725d50");
     rect(D + 15, y + 73, 58, 94, "#354551");
+    rec.hoja?.(D + 15, y + 73, 58, 94);
     rect(D + 70, y + 165, 8, 6, "#ddd3b4");
     for (const [wx, wy, ww, wh, blind] of F.win) {
       windowAt(wx, y + wy, ww, wh);
@@ -233,7 +237,8 @@ function siding(rec) {
         for (let q = wx + 4; q < wx + ww - 2; q += 13) rect(q, y + wy - 4, 2, wh + 6, "#1f2527");
     }
   }
-  if (rec) return rec.texturas(c);
+  if (ultra) return ultra.texturas(c);
+  hecho = true;
   // Bake recesses, weathering and hardware into the shared atlas.
   let state = 37;
   const random = () =>
@@ -283,7 +288,7 @@ function siding(rec) {
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.wrapS = T.RepeatWrapping;
-  return tex;
+  return rec.marcar(g, tex);
 }
 const shopNames = ["supermarket", "pharmacy", "bakery", "bank", "restaurant"],
   PUBLICOS = new Set(["hospital", "comisaria", "bomberos", "biblioteca"]); // features.js
@@ -301,7 +306,8 @@ function retailAtlas() {
   const c = document.createElement("canvas");
   c.width = 1024;
   c.height = 2048;
-  const g = c.getContext("2d"), rect = (x, y, w, h, col) => ((g.fillStyle = col), g.fillRect(x, y, w, h));
+  const vid = new Vidriera(1024, 2048);
+  const g = c.getContext("2d"), rect = (x, y, w, h, col) => ((g.fillStyle = col), g.fillRect(x, y, w, h), vid.tapa(x, y, w, h, col));
   let s = 5;
   const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
   RETAIL.forEach(({ titulo, color, muro, vanos }, i) => {
@@ -327,6 +333,7 @@ function retailAtlas() {
       // Adentro: mostrador, góndolas o mesas, apenas, y las luces del salón.
       for (let k = 0; k < w / 22; k++) rect(x + 3 + k * 22, y + 68 + H - 20 - rnd() * 46, 19, 66, ["#4c4a45", "#3d4245", "#565047"][Math.floor(rnd() * 3)]);
       for (let k = 0; k < w / 70; k++) rect(x + 12 + k * 70, y + 84, 40, 3, "#c9cdc4");
+      vid.vidrio(x, y + 68, w, H);
       rect(x, y + 68 + H - 6, w, 6, "#2a2f32");
       const hojas = Math.max(1, Math.round(w / 92));
       for (let k = 1; k < hojas; k++) rect(x + (w * k) / hojas - 2, y + 68, 4, H, "#9a9d9b");
@@ -354,7 +361,7 @@ function retailAtlas() {
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.wrapS = T.RepeatWrapping;
-  return tex;
+  return vid.marcar(g, tex);
 }
 // weathered (walls.js, agente gráficos): revoque, zócalo, rebote y vidrios.
 function huecosRetail() {
@@ -1712,7 +1719,7 @@ export class Neighborhood {
               match = home;
               break;
             }
-            if (Math.hypot(home.x - shop.x, home.z - shop.z) > 45) continue;
+            if (home.sobreAgua || Math.hypot(home.x - shop.x, home.z - shop.z) > 45) continue; // el del muelle, sólo si el punto cae adentro
             for (let k = 0; k < v.length; k++) {
               const gap = closest(shop.x, shop.z, [
                 ...v[k],
@@ -1781,7 +1788,7 @@ export class Neighborhood {
               match = home;
               break;
             }
-            if (Math.hypot(home.x - p.x, home.z - p.z) > 45) continue;
+            if (home.sobreAgua || Math.hypot(home.x - p.x, home.z - p.z) > 45) continue;
             for (let k = 0; k < v.length; k++) {
               const gap = closest(p.x, p.z, [...v[k], ...v[(k + 1) % v.length]]).d;
               if (gap < dist) {
@@ -2429,7 +2436,7 @@ export class Neighborhood {
         !house.institucion &&
         !block &&
         !(shop >= 0) &&
-        (house.pois > 0 ? fronted : trait(seed, 15, 100) < (house.vidriado === undefined ? chance : 0.12) * 100)),
+        (house.pois > 0 ? fronted : !house.sobreAgua && trait(seed, 15, 100) < (house.vidriado === undefined ? chance : 0.12) * 100)),
         storefront = comercio && !(look && !look.vidriera && !house.station);
       let letrero = comercio && !storefront && fronted;
       house.balconies = null;

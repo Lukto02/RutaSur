@@ -131,14 +131,14 @@ test("la ochava de un edificio de esquina no queda detrás de una tapia", () => 
 
 // Cuatro manzanas sobre una avenida: tres llenas y sobre la línea, y una (la tercera) con las casas hundidas y huecos. Partida en los cruces, como la
 // deja nudos.js, o de corrido, como venía antes.
-const avenida = (partida) => {
+const avenida = (partida, vacia = false) => {
   const largo = 4 * M,
     eje = partida ? [0, 1, 2, 3].map((k) => [k * M, 0, (k + 1) * M, 0]) : [[0, 0, largo, 0]],
     otras = [0, 1, 2, 3, 4].flatMap((k) => [[k * M, 0, k * M, 90], [k * M, -90, k * M, 0]]),
     vias = [...eje, ...otras].map((q) => [...q, W, "minor"]),
     casas = [];
   for (let k = 0; k < 4; k++)
-    for (let x = k * M + 8; x < k * M + 84; x += 14) if (k !== 2 || x < k * M + 60) casas.push(caja(x, k === 2 ? 9.5 : 7, x + (k === 2 ? 11 : 13.8), 28));
+    for (let x = k * M + 8; x < k * M + 84; x += 14) if (k !== 2 || (!vacia && x < k * M + 60)) casas.push(caja(x, k === 2 ? 9.5 : 7, x + (k === 2 ? 11 : 13.8), 28));
   for (let x = 8; x < largo; x += 30) casas.push(caja(x, 34, x + 29, 90), caja(x, -90, x + 29, -30));
   const g = cerrarFrentes(casas, vias, { calle: (x, z, pad = 0, ig) => vias.find((r) => r !== ig && distancia(x, z, r) < r[4] / 2 + pad) });
   let r;
@@ -158,6 +158,26 @@ test("una cuadra céntrica no pierde su frente porque la calle venga partida en 
     partida = avenida(true);
   assert.ok(corrida[2] > 60, `de corrido se cierra: ${corrida}`);
   partida.forEach((m, k) => assert.ok(m >= corrida[k] - 12, `cuadra ${k}: ${m} m partida, ${corrida[k]} m de corrido`));
+});
+
+test("a la cuadra casi toda sobre la línea se le pide menos construido alrededor (Trelew); a la de jardín, no", () => {
+  const f = (z) => fila(z, 3.5).map(([a, b, c, d, h], k) => [a, b, k === 3 ? c - 6 : c, b + 8, h]);
+  assert.ok(cuadra(f(6.8), { resto: 3.5, hasta: 100 }) > 90, "se tapa el hueco de 6 m");
+  assert.equal(cuadra(f(11), { resto: 3.5, hasta: 100 }), 0);
+});
+
+test("la plaza de enfrente no cuenta como terreno vacío (Colón, Mar del Plata); la cancha del mismo lado, sí", () => {
+  const f = fila(6.8, 3.5).map(([a, b, c, d, h], k) => [a, b, k === 3 ? c - 6 : c, b + 8, h]),
+    con = (uso) => cuadra(f, { o: { uso }, resto: 3.5, hasta: 70 });
+  assert.ok(con((x, z) => (z < -6 ? "libre" : null)) > 90);
+  assert.ok(con((x, z) => (z > 50 ? "libre" : null)) < 80);
+  assert.ok(con(() => null) < 80);
+});
+
+test("la cuadra vacía de una avenida llena es un lote: la calle no alcanza para cerrarla", () => {
+  const m = avenida(true, true);
+  assert.equal(m[2], 0);
+  assert.ok(m[0] > 60 && m[1] > 60 && m[3] > 60, `${m}`);
 });
 
 test("la calle se arma con los tramos que siguen derecho en un cruce, y nada más", () => {
@@ -232,4 +252,53 @@ test("la casa de una esquina en ángulo que corren dos calles no vuelve a quedar
       assert.ok(!calle(a + (c - a) * t, b + (d - b) * t, 2.35), `pared ${k} a menos de 2,35 m del cordón`);
     }
   assert.ok(r.value.casas.every((h) => !("previas" in h)), "no quedan copias guardadas");
+});
+
+// Una calle sola de 100 m con lo que se le ponga del lado de abajo (z > 0) y manzanas alrededor. Devuelve los metros cerrados de ese lado.
+const cuadra = (frente, { o = {}, calle: extra = {}, mover = [0, 0], resto = 6, hasta = 160 } = {}) => {
+  const [mx, mz] = mover,
+    via = Object.assign([mx, mz, M + mx, mz, W, "minor"], extra),
+    casas = frente.map(([a, b, c, d, h = 6]) => caja(a + mx, b + mz, c + mx, d + mz, h));
+  for (let x = -60; x < hasta; x += 30) casas.push(caja(x + mx, 45 + mz, x + 29 + mx, 95 + mz, resto), caja(x + mx, -90 + mz, x + 29 + mx, -30 + mz, resto));
+  const g = cerrarFrentes(casas, [via], { calle: (x, z, pad = 0, ig) => (via !== ig && distancia(x, z, via) < W / 2 + pad ? via : null), ...o });
+  let r;
+  do r = g.next();
+  while (!r.done);
+  let m = 0;
+  for (let x = 2; x < M - 2; x++)
+    if (r.value.casas.some(({ vertices: v }) => v.some(([a, b], i) => { const [c, d] = v[(i + 1) % v.length]; return x + mx >= Math.min(a, c) && x + mx < Math.max(a, c) && Math.max(b, d) - mz < W / 2 + 5.2 && Math.min(b, d) - mz > 0; }))) m++;
+  return m;
+};
+// Edificios de ocho pisos cada 14 m, con la pared a `z` del eje.
+const fila = (z, h, hasta = 98) => Array.from({ length: 7 }, (_, k) => [2 + k * 14, z, 15.8 + k * 14, z + 18, h]).filter((q) => q[2] <= hasta);
+
+test("una cuadra de edificios que el satélite dibujó corridos se cierra; una de chalets con jardín, no", () => {
+  assert.ok(cuadra(fila(11, 16)) > 70, "edificios de cinco pisos a 7 m del cordón");
+  assert.equal(cuadra(fila(11, 4), { resto: 4 }), 0, "casas bajas a 7 m: es el jardín");
+});
+
+test("con pocos edificios, pero sobre la línea, se cierra lo que los árboles taparon; un lote vacío queda", () => {
+  assert.ok(cuadra([[2, 7, 30, 30, 12]]) > 60, "calle Chile, Mendoza");
+  assert.ok(cuadra([[2, 7, 8, 30, 12]]) < 15, "con el 6 % construido es un lote");
+});
+
+test("la plaza que empieza a 11 m del cordón es plaza y no se cierra; un colegio a esa distancia, sí", () => {
+  const uso = (que) => ({ o: { uso: (x, z) => (z > W / 2 + 11 && z < 60 ? que : null) } });
+  assert.equal(cuadra([[2, 7, 40, 14, 12]], uso("libre")) > 40, false);
+  assert.ok(cuadra([[2, 7, 40, 14, 12]], uso("predio")) > 60);
+});
+
+test("la calle apenas emparejada (lisa) se cierra; la que sube a un puente, no", () => {
+  const f = fila(7, 6).filter((_, k) => k !== 3);
+  assert.ok(cuadra(f, { calle: { start: 1e-6, end: 1e-6, lisa: true } }) > 80);
+  assert.equal(cuadra(f, { calle: { start: 3, end: 1e-6 } }), cuadra(f, { calle: { bridge: true } }));
+});
+
+test("la misma cuadra sale igual se cargue donde se cargue, y al lado del borde de la tesela también se cierra", () => {
+  const f = fila(9.5, 9).filter((_, k) => k % 3 !== 1),
+    a = cuadra(f, { o: { origen: [-200, -200] } });
+  for (const m of [[13, 29], [-31, 7], [777, -1234]]) assert.equal(cuadra(f, { mover: m, o: { origen: [m[0] - 200, m[1] - 200] } }), a);
+  // La tesela termina en x = 104: lo que hay más allá no se sabe, no es que esté vacío.
+  const g = fila(7, 6).filter((_, k) => k % 3 !== 1);
+  assert.ok(cuadra(g, { o: { origen: [-200, -200], adentro: (x) => x < 104 }, resto: 6, hasta: 80 }) > 90);
 });

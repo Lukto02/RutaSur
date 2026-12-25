@@ -125,7 +125,7 @@ export class Ciclistas {
       shape: { A: BICI.largo / 2, W: BICI.medio, rr: 0.2 }, shift: 0, orilla: 0.4, wait: 0, leftWait: 0, dwell: 0, stuck: 0, y: 0, lift: 0, laneAt: Infinity,
       // Lo que se ve.
       remera: REMERAS[Math.floor(g() * REMERAS.length)], cuadro: CUADROS[Math.floor(g() * CUADROS.length)], pantalon: g(), talla: 0.95 + 0.1 * g(),
-      casco: g() < (reparto ? 0.45 : 0.3), caja: reparto, canasto: !reparto && g() < 0.4,
+      casco: g() < (reparto ? 0.45 : 0.3), reparto, canasto: !reparto && g() < 0.4,
       fase: g() * 2 * PI, giro: 0, pie: 0, dobla: 0, mira: 0, queja: 0, rolido: 0, cabeceo: 0, susto: 0, lado: 0, ex: 0, ez: 0,
     };
     this.lista.push(b);

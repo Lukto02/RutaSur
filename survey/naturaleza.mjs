@@ -138,7 +138,7 @@ for (const l of lugares) {
               if (d < d0) (d0 = d), (m.hacia = [a[12], a[13], a[14]]), (m.desde = [a[12] + l * a[8] * 3.5 + a[0] * 0.8, a[13] - 0.4, a[14] + l * a[10] * 3.5 + a[2] * 0.8]);
             }
           });
-        }, m.malla);
+        }, m.malla), console.log(nombre, m.malla, await p.evaluate(() => JSON.stringify({ desde: __mira.desde, hacia: __mira.hacia, auto: [__car.x, __car.z], suelo: __mira.hacia && __world.height(__mira.hacia[0], __mira.hacia[2]) })));
       if (pasos[n]) await p.evaluate(pasos[n]);
       await p.waitForTimeout(1000 * +(E.ESPERA || 2.5));
       await p.evaluate(() => document.querySelectorAll("vite-error-overlay").forEach((q) => q.remove())); // errores de copias de otros

@@ -384,6 +384,11 @@ function nivelar(calle, borde, compile) {
     .then(() => pedido === n && pone())
     .finally(() => (g.dispose(), requestAnimationFrame(() => requestAnimationFrame(() => grupo.children.forEach((m) => m.material.dispose())))));
 }
+/**
+ * El nivel antes de compilar la primera tesela (World.stream). Se ponía recién en el primer cuadro: la calle se compilaba dos veces, y la primera, sin
+ * huellas ni grietas, no se dibujaba nunca (es de los programas más lentos: varios segundos).
+ */
+export const nivelInicial = (calle, borde) => puesto === null && nivelar(calle, borde);
 /** En cada cuadro (World.cull): el nivel según la calidad y qué se dibuja alrededor de (x, z). limite: distancia de dibujo de esta cámara. */
 export function detalleDeRutas(x, z, limite, calle, borde, compile) {
   nivelar(calle, borde, compile);
@@ -735,15 +740,19 @@ export const huellaDeRuta = `
 #endif
 `;
 
-/** Franja a caballo del borde: uv.x, metros desde el borde (negativo, sobre el asfalto); uv.y como la banquina de roadside.js. */
-export function bordeGastado(lote, pt, t, end, lado, w, color) {
+/**
+ * Franja a caballo del borde: uv.x, metros desde el borde (negativo, sobre el asfalto); uv.y como la banquina de roadside.js. suave: la ruta con banquina
+ * pavimentada (la línea a 0,6 m del borde), más nueva y mejor cuidada, se muerde menos; va en 0,08 más de uv.y.
+ */
+export function bordeGastado(lote, pt, t, end, lado, w, color, suave = false) {
   if (apagado) return;
   const A = 0.55,
     B = 0.6,
+    v = suave ? 1.08 : 1,
     e = (tt, o, h) => pt(tt, lado * (w / 2 + o), h),
     p = [e(t, -A, 0.012), e(end, -A, 0.012), e(end, B, 0.02), e(t, B, 0.02)];
-  lote.tri(p[0], p[1], p[2], color, [-A, 1, -A, 1, B, 1.2]);
-  lote.tri(p[0], p[2], p[3], color, [-A, 1, B, 1.2, B, 1.2]);
+  lote.tri(p[0], p[1], p[2], color, [-A, v, -A, v, B, v + 0.2]);
+  lote.tri(p[0], p[2], p[3], color, [-A, v, B, v + 0.2, B, v + 0.2]);
 }
 /**
  * Tierra arrastrada sobre el asfalto donde sale un camino: un abanico de radio `r` a lo ancho del camino, con centro en el borde de
@@ -778,14 +787,23 @@ export function materialBorde(m, base) {
    float pxB=length(fwidth(worldXZ)),tapaB;
    float tramo=smoothstep(.34,.66,roadNoise(worldXZ/17.+5.));
    float n=roadNoise(worldXZ/1.15)*.55+roadNoise(worldXZ/.34+9.)*.3+roadNoise(worldXZ/.09)*.15;
-   // Adentro: la mordida, más honda en los tramos rotos, y piedritas sueltas. Afuera se deshace en la banquina.
-   float mordida=(n-.42)*(.14+.62*tramo);
-   // Cada piedrita con su lugar y su tamaño adentro de la celda: con la celda entera se veían cuadraditos.
-   vec2 gq=worldXZ*15.,gc=floor(gq),go=fract(gq)-.5-(vec2(roadHash(gc+3.1),roadHash(gc+7.7))-.5)*.5;
-   float gr=.12+.2*roadHash(gc+11.3);
-   float piedra=step(.93-.06*tramo,roadHash(gc))*(1.-smoothstep(gr*.75,gr+15.*pxB,length(go)))*step(-roadUV.x,.5*roadNoise(worldXZ/2.3)+.15*tramo)*(1.-smoothstep(16.,28.,lejosB));
+   // Adentro: la mordida, más honda en los tramos rotos. Donde no está rota, igual le entra un dedo de tierra: el borde de una ruta nunca es una regla.
+   float cuidado=step(.04,roadUV.y-1.-(roadUV.x+.55)*.174);
+   float mordida=max(0.,n-.36)*(.2+.75*tramo)+.24*tramo*smoothstep(.5,.72,roadNoise(worldXZ/1.9+60.));
+   mordida=min(.045+mordida*mix(1.,.38,cuidado),.42); // 4 cm siempre: justo en el canto asomaba un hilo de pasto
+   // Más adentro, una película que se afina: el polvo queda en los poros del asfalto y el grano asoma.
+   float alcance=(.1+.6*smoothstep(.35,.7,roadNoise(worldXZ/4.3+31.)*.7+roadNoise(worldXZ/.8+13.)*.3))*mix(1.,.6,cuidado);
+   float pelicula=clamp(1.+(roadUV.x+mordida)/alcance,0.,1.)*smoothstep(-.55,-.42,roadUV.x);
+   pelicula*=pelicula*clamp(1.45-.75*dot(texture2D(asphaltColor,worldXZ/1.1).rgb,vec3(.333))/.227-.5*roadNoise(worldXZ/.05),0.,1.)*.8;
+   // Piedritas de 5 a 15 mm, cada una con su lugar, su giro y su tono, y más ralas hacia adentro: redondas y parejas parecían lentejas.
+   vec2 gq=worldXZ*32.,gc=floor(gq),go=fract(gq)-.5-(vec2(roadHash(gc+3.1),roadHash(gc+7.7))-.5)*.4;
+   float ga=6.28*roadHash(gc+5.9),gr=.1+.17*roadHash(gc+11.3)*roadHash(gc+2.3);
+   go=mat2(cos(ga),sin(ga),-sin(ga),cos(ga))*go; go.x*=1.3+.9*roadHash(gc+8.1); go.y+=.35*abs(go.x);
+   float suelta=roadHash(gc),cerca=clamp(1.+(roadUV.x+mordida)/.38,0.,1.);
+   float piedra=step(1.-.2*cerca*cerca*(.35+tramo)*mix(1.,.5,cuidado),suelta)*(1.-smoothstep(gr*.8,gr+24.*pxB,length(go)+.09*(roadNoise(gq*3.7)-.5)))*(1.-smoothstep(7.,15.,lejosB))*step(roadUV.x,0.)*step(.97,roadUV.y);
+   diffuseColor.rgb*=mix(1.,.6+.8*roadHash(gc+17.),piedra);
    if(roadUV.y<.97) tapaB=smoothstep(0.,.22,n+.12+.25*tramo-roadUV.x*1.05)*smoothstep(-.06,.08,n+roadUV.x*.4-.34);
-   else if(roadUV.x<0.) tapaB=max(smoothstep(-.02-pxB,.05+pxB,mordida+roadUV.x),piedra);
+   else if(roadUV.x<0.) tapaB=max(max(smoothstep(-.015-pxB,.035+pxB,mordida+roadUV.x),pelicula),piedra*.9);
    else tapaB=1.-smoothstep(.06+.5*n,.24+.62*n,roadUV.x);
    tapaB*=1.-smoothstep(BORDE_RUTA*.7,BORDE_RUTA,lejosB);
    if(tapaB<.02) discard;

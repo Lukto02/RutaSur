@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import * as T from "three";
 import { Costado, TIPOS } from "../rutas/rutas-vida-lote.js";
 import { buildCostado } from "../rutas/rutas-vida.js";
-import { materialPlaya, MEZCLA_GLSL } from "./mezcla-suelo.js";
+import { MEZCLA_GLSL } from "./mezcla-suelo.js";
 
 const lote = (tipo) => new Costado(tipo, 0, 0, 0.7, { gap: TIPOS[tipo].gap, seed: 5, vende: "salame", santo: "gauchito" });
 function playaDe(tipo) {
@@ -55,24 +55,33 @@ test("mezclaSuelo: 0 en el borde de la malla y 1 adentro, con cualquier ruido y 
   assert.ok(tapa(0.5, 0, 0.6, 0.13) < 0.05 && tapa(0.5, 0, -0.6, 0.13) > 0.95, "en el medio manda la altura del grano");
 });
 
-test("materialPlaya encuentra en el sombreador de la tierra (world.js) todo lo que reemplaza", () => {
-  const src = readFileSync(new URL("../mapa/world.js", import.meta.url), "utf8"),
-    trozo = src.slice(src.indexOf("const tierraMat"), src.indexOf("conCine(tierraMat")),
-    base = new T.MeshLambertMaterial(),
-    avisos = [],
-    antes = console.warn;
-  base.onBeforeCompile = (s) => {
-    s.fragmentShader = "void main() {\n#include <color_fragment>\n" + trozo + "\n#include <emissivemap_fragment>\n}";
-  };
-  base.customProgramCacheKey = () => "tierra";
-  console.warn = (...a) => avisos.push(a.join(" "));
-  const sh = { uniforms: {}, vertexShader: "#include <begin_vertex>", fragmentShader: "" };
-  try {
-    materialPlaya(base).onBeforeCompile(sh);
-  } finally {
-    console.warn = antes;
+test("lo que cada material derivado de la calle reemplaza por texto existe tal cual en ese sombreador", () => {
+  // Cambiar una condición de roadMat sin tocar estos reemplazos dejó el manto sin compilar: el juego cargaba igual, sin pasto.
+  const lee = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8").replaceAll("\r\n", "\n"),
+    entre = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a))),
+    world = lee("mapa/world.js"),
+    calle = entre(world, "roadMat.onBeforeCompile = ", "conCine(roadMat") + lee("terreno/mezcla-suelo.js") + lee("calles/cuneta-tierra.js") + lee("calles/borde-ruta.js"),
+    three = T.ShaderLib.lambert.vertexShader + T.ShaderLib.lambert.fragmentShader,
+    derivados = {
+      tierraMat: entre(world, "tierraMat.onBeforeCompile = ", "tierraMat.customProgramCacheKey"),
+      coverMat: entre(world, "coverMat.onBeforeCompile = ", "coverMat.customProgramCacheKey"),
+      veredas: entre(lee("calles/veredas.js"), "material.onBeforeCompile = ", "material.customProgramCacheKey"),
+      calleCine: entre(lee("graficos/cine-suelo.js"), "export function calleCine", "\n}\n"),
+    };
+  for (const [quien, trozo] of Object.entries(derivados)) {
+    const buscan = [...trozo.matchAll(/(?:\.replace\(|cambia\(\s*f,)\s*"((?:[^"\\]|\\.)*)"/g)].map(([, s]) => JSON.parse(`"${s}"`));
+    assert.ok(buscan.length > 0, quien + ": no encontró ningún reemplazo");
+    for (const b of buscan) assert.ok(calle.includes(b) || three.includes(b) || (quien === "coverMat" && b === "}else if(true){"), `${quien} busca «${b}»`);
   }
-  assert.deepEqual(avisos, []);
-  assert.ok(sh.fragmentShader.includes("diffuseColor.a=tapa"));
-  assert.ok(!sh.fragmentShader.includes("if(borde>H+.1) discard"), "seguía el recorte duro");
+});
+
+test("los caminos de tierra, las playas y las vías (tierraMat, world.js) se mezclan con lo de al lado; nada se corta con un discard duro", () => {
+  const src = readFileSync(new URL("../mapa/world.js", import.meta.url), "utf8"),
+    trozo = src.slice(src.indexOf("const tierraMat"), src.indexOf("conCine(tierraMat"));
+  assert.match(trozo, /^const tierraMat = blando\(/);
+  assert.ok(trozo.includes("mezclaSuelo(worldXZ,adentro,franja") && trozo.includes("diffuseColor.a=tapa"));
+  assert.ok(!trozo.includes("if(borde>H+.1) discard"), "seguía el recorte duro");
+  // Todo lo que usa ese material va en el orden de ORDEN: si no, tapa el borde del asfalto o queda abajo del manto.
+  for (const lote of ["zanja", "tierra"]) assert.ok(src.includes(`B.${lote}.addSoft(into, tierraMat, ORDEN.${lote}, rest)`), lote);
+  assert.ok(src.includes("balasto.addSoft(group, tierraMat, ORDEN.tierra, relax)"));
 });

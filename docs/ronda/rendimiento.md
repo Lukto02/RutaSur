@@ -193,6 +193,104 @@ Los "1,6 a 1,9 s al hacerse de noche en Córdoba" y los 1.000 a 1.250 ms de la n
 Windows no le dio turno al juego (6,9 s en una corrida de 80). Se notaba en que el segundo entero caía en una sola muestra del perfil, en funciones de diez cuentas. Tampoco eran de la noche: sin cambio de hora
 hay cuadros igual de largos, con las mismas funciones. `survey/tareas-largas.mjs` ahora parte por tarea del navegador y las ordena por **tiempo de procesador** del hilo, que sale del rastreo de Chrome.
 
+## Lo de la calle, en pasos: banquina, motos y camiones de cerca
+
+Armar algo entero en un cuadro es un tirón aunque sea poco trabajo. Se partió lo que aparecía en los cuadros más largos, sin cambiar una malla:
+
+- **Banquina, alambrados y carteles** (`roadsideSteps`, `src/rutas/roadside.js`). `stepped` (world.js) ahora mira el reloj en cada paso. Mallas y choques iguales byte a byte contra la versión vieja en
+  teselas de Córdoba, Laferrere, RN 2 y Copina (`survey/ruta-iguales.mjs`).
+- **Motos de cerca** (`pasosCerca`, `src/vehiculos/motos.js`). La primera de cada modelo costaba 93 a 137 ms de reloj; ahora 31 a 62 en total, en varios cuadros. Las 20 mallas dan la misma huella
+  (`survey/moto-cerca-ms.mjs`).
+- **Camiones de cerca** (`truckSteps`, `src/vehiculos/trucks.js`). Un semi costaba 63 a 219 ms de procesador de una vez. Las 52 mallas (26 camiones, de lejos y de cerca), con sus enganches, dan la misma huella.
+- **Cómo se usan** (`prepara`, `src/vehiculos/fleet.js`): desde 60 m se va armando, un paso por cuadro y sólo el modelo más cercano; mientras tanto se ve la malla de siempre, así que nada desaparece. Lo que nadie
+  tuvo cerca en 1.800 cuadros se suelta. Prueba: `fleet-cerca.test.js`.
+- **Suelo en bloques** (`partirSueloPasos`): era una tarea de hasta 165 ms por tesela en Córdoba.
+
+La peor tarea de cada una, en ms de procesador, Córdoba, Alta, 120 km/h, 80 s, una corrida por versión (la columna del medio, sin camiones ni suelo; la última, con todo):
+
+| | antes | motos y banquina | todo |
+|---|---|---|---|
+| Moto de cerca | 171 (3 tareas de más de 50) | 65 (1) | 60 (1) |
+| Camión de cerca | 77 (de noche) | 82 | no aparece |
+| Partir el suelo | 112 | 165 | no aparece |
+| Banquina, su paso más largo (reloj, medido aparte) | | 85 | 17 |
+| La peor tarea de todas | 292 | 239 | 231 |
+| Tareas de más de 50 ms, en total | 92 (6,9 s) | 109 (7,9 s) | 124 (8,7 s) |
+
+Se fueron los tirones que se buscaban, pero **el total de tareas largas no bajó en estas corridas**. Cada una tuvo la PC más cargada que la anterior (2.479, 1.901 y 1.467 cuadros en los mismos 80 s) y eso también
+estira el tiempo de procesador, así que tampoco prueba que haya subido. Lo que queda es sobre todo el cuadro normal (`frame`, la mitad de esas tareas) y pasos de la carga de una tesela: veredas y esquinas (`load`,
+186), `gradeRoads` (94), narices de cantero (104), campo (122), bajo nivel (92), y el modelo de siempre de un auto nuevo (`add`, 71).
+
+### Vías del tren y semáforos
+
+`railways` (rail.js) y `streetFurniture` (signals.js) eran las tareas más largas del Obelisco al llegar una tesela: 339 y 227 ms de procesador. Ahora van en pasos (`railwaySteps`, `furnitureSteps`). Contra las
+versiones de la misma noche, en 9 teselas de Obelisco, Córdoba, Laferrere y Escobar: mallas, piedra del balasto, pintura de las sendas, choques y barreras iguales byte a byte (`survey/vias-iguales.mjs`). El paso más largo
+fue de 14 ms de reloj, salvo uno de 47 en Escobar. Una tesela entra a la escena entera, con vías y semáforos ya puestos, así que no se la puede ver sin ellos; lo que podría cambiar es que entre más tarde.
+
+**Sin resolver: la tesela de adelante no llega a tiempo a 120 km/h.** `survey/borde.mjs` sale derecho al borde más cercano sin cargar (el peor caso: 864 m en el Obelisco, 1.012 en Córdoba, 1.601 en Laferrere) y espera
+hasta 400 m después del borde. Con las vías y los semáforos de una vez no llegó en 5 de 6 corridas, y en la otra entró 368 m tarde; en pasos no llegó en 6 de 6. Las dos versiones fallan, así que no lo trajo este
+cambio, pero estas corridas tampoco alcanzan para decir que no lo empeora un poco. La PC estaba muy cargada (12 a 34 cuadros por segundo). Hay que repetirlo con la PC libre y contra 6a2333d2.
+
+En el Obelisco ya no aparecen ni vías ni semáforos entre las tareas largas, y la peor pasó de 370 a 204 ms.
+
+### ¿Se ve un barrio vacío por repartir las celdas? Laferrere, a 120 km/h
+
+Las celdas a más de 500 m tienen ahora 9 ms por cuadro, 12 las de menos y 20 a menos de 300 m. Dos corridas seguidas de 60 s (`survey/celdas-ms.mjs`), una por versión, con 1.161 y 1.123 cuadros:
+
+| | de una vez | en pasos |
+|---|---|---|
+| Pasos de más de 15 ms manejando, casas | 95 | 8 |
+| Pasos de más de 15 ms manejando, veredas | 80 | 7 |
+| Paso p95, casas / veredas | 27,6 / 81,4 ms | 12,8 / 11,2 ms |
+| La celda sin armar más cercana que hubo: mínimo / p5 | 152 / 798 m | 750 / 775 m |
+| Celdas vacías a menos de 400 m con la tesela puesta hace más de 2 s | 0 | 0 |
+| Veredas listas, la más cercana | a 68 m | a 269 m |
+
+En otra corrida, con la PC mucho más cargada (562 de 802 cuadros de más de 50 ms), hubo vacías a 305 m apenas llegaba una tesela, y ninguna que durara 2 s.
+
+### Lo mismo en más lugares
+
+- **Suelo en bloques contra entero**, misma escena, seis rumbos en cada lugar (`survey/imagen-igual.mjs`): Obelisco, Escobar, Mendoza, Bariloche y Copina. En 29 de 30 vistas no hay más diferencia que la de dibujar
+  dos veces lo mismo; en una de Copina cambian 5 valores de color, 2 de 255 como máximo. Se dibujan de 1 a 20 % menos triángulos y de 9 a 58 llamadas más.
+- **Geometría que espera entrar en cuadro**, Laferrere (`survey/memoria-espera.mjs`): a los 25 s de llegar eran 165 MB en 768 mallas y ahora 5 MB en 138. El total de JS bajó menos, de 1.344 a 1.219 MB.
+- **Diez kilómetros por las calles de Laferrere**, a 120 km/h (`survey/viaje-largo.mjs`): 1.316 MB de JS al salir y 1.430 al final, con un pico de 1.656 en el km 4. Vuelve a bajar, no crece sin límite. El auto no tuvo
+  que esperar ninguna tesela.
+- **Semáforos de lejos**: en Laferrere, acercándose de 121 a 29 m, cambian de 69 a 334 puntos de toda la pantalla. En Ultra cambian más, pero casi todo es el pasto que se mueve; mirado, no se ve ningún salto.
+
+## La limpieza de memoria
+
+Córdoba, 80 s: entre 1,4 y 2,7 s limpiando de día. El juego pide unos **12 GB en 80 s** (`BASURA=1 node survey/tareas-largas.mjs`, muestreado), muy repartidos: world.js 2,0 GB, city.js 1,1, suburb.js 1,1, relieve.js
+0,8. Lo más grande de un solo lugar es `drive` de city.js, 0,5 GB, un 4 %. No hay un culpable para sacar; bajarlo es reescribir muchos lugares de a poco, empezando por el tránsito, que pide en cada cuadro.
+
+Las pausas de más de un segundo son espera, no trabajo: en una de 2,8 s el hilo del juego usó 123 ms de procesador y casi todo el resto figura como limpieza. Es la PC compartida; en una PC sola no está medido.
+
+## El cuadro largo después del cambio de sombras
+
+Queda **sin causa encontrada**. Salió en 2 de 4 corridas (567 y 667 ms, menos de un segundo después de cambiar). En la última, ya con los hilos de la placa a la vista, no se repitió: el cambio cayó a los 26 s y no hubo
+ningún cuadro de más de 200 ms después. Los cuadros largos de antes del cambio, mientras se compilaba, tenían el hilo de la placa casi quieto (39 a 155 ms). Lo que se sabe: no es una cuenta del juego.
+
+## Por qué tardaba más en llegar a la RN 2: esperar los programas de la placa
+
+Se esperaba, con el hilo del juego quieto, que se compilaran los sombreadores (13,9 → 30,5 s de espera, un perfil por versión). Los de la calle pasaron de 1,5-4 s a 5-15 s cada uno. Se mide con `survey/programas.mjs`
+(cuántos se piden y cuándo) y `survey/compila.mjs` (cuánto tarda uno).
+
+Segundos hasta que aparece el juego en la RN 2, en Alta, perfil nuevo de Chrome, PC cargada, vueltas alternadas. Las dos tandas no se comparan entre sí, por la carga:
+
+| Versión | Tanda 1 | Tanda 2 | Programas antes de aparecer |
+|---|---|---|---|
+| 6a2333d2 | 51,5 · 38,8 · 54,6 | 35,0 · 41,2 · 45,3 | 152 |
+| antes de estos arreglos | 63,4 · 85,1 · 66,0 | | 172-176 |
+| + el nivel de la calle se elige antes de compilar (`nivelInicial`) | 56,1 · 55,7 · 64,6 | | 174-178 |
+| + la noche se compila cuando se acerca, no al llegar (`main.js`) | 45,6 · 46,5 · 44,5 | | 93-98 |
+| + ruido de cuatro esquinas (`src/graficos/ruido-glsl.js`) | 44,0 · 49,4 · 41,2 | | 93-100 |
+| + textura de olas en pasos (`pideOlas`) | | 34,4 · 33,8 · 36,9 | 93-100 |
+
+- **El ruido** solo no está demostrado en la llegada; compilando de a uno, baja un 20 % (calle 6,7 → 5,3 s, tierra 13,7 → 10,6 s). Da el mismo valor en 3 millones de puntos, en esta placa.
+- **Compilar mientras bajan los datos no entró.** La primera versión empeoraba (59,5 · 61,7 · 53,0 s, tanda 1): compilaba sin el cielo que se refleja y contaba dos veces el foco del auto, y salían otros programas.
+  Corregida dio 29,5 · 25,8 · 41,0 s en la tanda 2: gana dos vueltas de tres. Faltan seis más; entra con siete de nueve.
+- **Las seis versiones de la calle** (asfalto con huellas y grietas, tierra, costado, verde deshilachado, campo, borde de ruta) son distintas de verdad: no se unieron.
+- **Chrome guarda los programas en disco, pero sólo unos 7 MB**: en la segunda visita se recompila casi todo. Medido en el navegador de pruebas; falta en el Chrome instalado.
+
 ## Dos cuadros más lentos anotados por otros
 
 - **calles.md, 40 → 49 ms de placa en Córdoba, sospecha del asfalto.** El mismo cuadro quieto, tres copias que difieren sólo en `asfalto-ciudad.js`, abiertas a la vez y por turno (`survey/placa-fija.mjs`, 70

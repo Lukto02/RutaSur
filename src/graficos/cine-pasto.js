@@ -10,6 +10,7 @@ import * as T from "three";
 import { cine } from "./cine.js";
 import { LAMP_GLSL, nightUniforms, region, regionUniforms } from "../cielo/daylight.js";
 import { rainUniforms } from "../cielo/rain.js";
+import { sampleClass } from "../mapa/cobertura.js";
 
 export const LADO = 96, // m que cubre el plano
   RADIO = 44, // m hasta donde hay hojas
@@ -221,7 +222,10 @@ void main(){
         // La arena de la playa (agua.js): el satélite la mezcla con lo de al lado y en Mar del Plata había pasto hasta el agua.
         const ax = this.x + (i + 0.5) * px - LADO / 2,
           az = this.z + (j + 0.5) * px - LADO / 2;
-        d[(j * CUBRE + i) * 4 + 2] = (world.tile?.(ax, az)?.terrain?.agua?.pinta(ax, az)[0] || 0) * 255;
+        // Lo marcado como agua (80) tampoco: ahí entran los salares y el lecho de un río, donde el pajonal de la Puna mandaba igual.
+        const t = world.tile?.(ax, az),
+          k = t?.marcada;
+        d[(j * CUBRE + i) * 4 + 2] = k && sampleClass(k.classes, k.n, t.X, t.Z, world.size, ax, az) === 80 ? 255 : (t?.terrain?.agua?.pinta(ax, az)[0] || 0) * 255;
       }
     this.cubre.needsUpdate = true;
   }
@@ -240,6 +244,9 @@ void main(){
         mat = [].concat(m.material)[0];
       q.geometry = m.geometry;
       q.matrixWorld.copy(m.matrixWorld);
+      // Los pisos que se mezclan (mezcla-suelo.js) van uno arriba del otro por orden y no por altura: el manto queda unos cm más alto que el talud, y
+      // mirando sólo la altura le crecía pasto en parches de borde recto.
+      if (mat.userData.piso) q.matrixWorld.elements[13] += (m.renderOrder + 4.4) * 1.2;
       const clave = Object.hasOwn(mat, "customProgramCacheKey") ? mat.customProgramCacheKey() : "";
       if (clave.startsWith("suelo") || mat.userData.terreno) {
         let s = this.suelos.get(mat);

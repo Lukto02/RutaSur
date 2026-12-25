@@ -161,9 +161,7 @@ Los espejos se midieron aparte, con la cámara de adentro en el Obelisco, Alta y
 ## Qué falta
 
 - En el Uno, mirando para atrás, entra un hilo de luz por la junta del portón.
-- Los parantes de atrás y el central siguen con la chapa del modelo: en el Gol y el Corolla se ven restos dentados mirando para atrás.
-- En el Renault 4 el cuadro de instrumentos queda en parte detrás del aro.
-- En el Argo y el Gol, donde el burlete de la puerta se junta con el forro del parante, queda un bultito (`x-mix.jpg`).
+- (Los parantes del medio y de atrás, el cuadro del Renault 4 y el bultito del Argo y el Gol los hizo "autos nuevos": `autos-nuevos.md`.)
 - Los autos del tránsito no tienen interior: vidrio oscuro.
 - El costo de carga del interior quedó adentro del ruido de la medida; con la PC libre convendría repetirlo.
 

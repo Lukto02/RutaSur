@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alBorde, colorCorrido, enElCampo } from "./borde-manto.js";
+import { alBorde, colorCorrido, enElCampo, ladosComunes } from "./borde-manto.js";
 
 test("metros al borde del polígono, con lados largos y sin importar si está cerrado", () => {
   const lote = [[0, 0], [400, 0], [400, 300], [0, 300]];
@@ -27,8 +27,29 @@ test("el color coincide en el borde de dos teselas de distinto bioma", () => {
 test("en la ciudad el borde no se deshace; en el campo, sí", () => {
   let veces = 0;
   const f = enElCampo((x) => (veces++, x > 500 ? 1 : 0))(() => 2);
-  assert.equal(f(0, 0), 32);
+  assert.equal(f(0, 0), 64); // entero
   assert.equal(f(1000, 0), 2);
   f(5, 5), f(1003, 4);
   assert.equal(veces, 2); // una vez por cuadro
+});
+test("en la ciudad no mide la distancia, que no cambia nada; en el campo y en el paso de uno a otro, sí", () => {
+  let medidas = 0;
+  const f = enElCampo((x) => (x > 900 ? 1 : x > 500 ? 0.25 : 0))(() => (medidas++, 5));
+  assert.equal(f(0, 0), 64);
+  assert.equal(medidas, 0);
+  assert.equal(f(1000, 0), 5);
+  assert.equal(f(700, 0), 5 + 48);
+  assert.equal(medidas, 2);
+});
+test("entre dos pedazos del mismo campo no hay borde", () => {
+  // Como vienen en la RP 36: comparten el lado de [414, 0] a [545, 198], cada uno en su sentido.
+  const a = [[414, 0], [545, 198], [0, 469], [0, 0], [414, 0]],
+    b = [[1032, 0], [545, 198], [414, 0], [1032, 0]],
+    comunes = ladosComunes([a, b]);
+  assert.equal(comunes.size, 1);
+  for (const r of [a, b]) {
+    assert.ok(alBorde(r)(480, 99) < 1);
+    assert.equal(alBorde(r, comunes)(480, 99), 32);
+  }
+  assert.ok(alBorde(a, comunes)(3, 200) < 4, "el lado de afuera sigue siendo borde");
 });

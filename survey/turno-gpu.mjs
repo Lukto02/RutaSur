@@ -34,7 +34,9 @@ const vencido = (f) => {
 let mio = null;
 if (process.env.GPU) {
   fs.mkdirSync(dir, { recursive: true });
-  const inicio = Date.now();
+  // PRIMERO=1: adelante de la fila (sólo para lo que frena una publicación).
+  const llegada = Date.now(),
+    inicio = process.env.PRIMERO ? 1 : llegada;
   let avisado = false;
   const papel = `espera-${inicio}-${process.pid}.json`;
   fs.writeFileSync(path.join(dir, papel), "{}");
@@ -67,7 +69,7 @@ if (process.env.GPU) {
     }
   }
   romper();
-  if (avisado) console.error(`turno-gpu: lugar tomado después de ${Math.round((Date.now() - inicio) / 1000)} s`);
+  if (avisado) console.error(`turno-gpu: lugar tomado después de ${Math.round((Date.now() - llegada) / 1000)} s`);
   const soltar = () => {
     if (!mio) return;
     try {

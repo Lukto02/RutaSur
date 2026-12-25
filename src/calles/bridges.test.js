@@ -201,3 +201,25 @@ test("En el lago no hay cono de pasto: el tablero sigue hasta la orilla y el con
   assert.ok(pasto.length > 0);
   assert.ok(pasto.every((v) => v.filter(Array.isArray).every(([x]) => x < -19)));
 });
+
+test("El pie del terraplén se pierde en el suelo, en menos lugar en el pueblo; sobre otra calzada, no", () => {
+  const faldas = (campo, overlaps = () => undefined) => {
+    const r = Object.assign([0, 0, 30, 0, 12, "primary"], { start: 1, end: 5, lengthM: 30, campo }),
+      pt = (t, o, h, floor) => [t, floor ? h : h + rise(r, t), o],
+      pasto = { quad: () => {}, tri: () => {}, falda: { t: [], tri(a, b, c, col, uv) { this.t.push([[a, b, c], uv]); } } };
+    for (let t = 0; t < 30; t += 6) span(r, t, t + 6, pt, { quad: () => {}, tri: () => {} }, overlaps, pasto);
+    return { r, t: pasto.falda.t };
+  };
+  for (const [campo, ancho] of [[1, 4], [0, 2]]) {
+    const { r, t } = faldas(campo);
+    assert.ok(t.length > 0);
+    for (const [p, uv] of t)
+      p.forEach(([x, y, z], k) => {
+        // Tapa entero al pie del talud (1:1,7), nada en la otra punta, y apoyada en el suelo.
+        const pie = 6 + 1.7 * rise(r, x);
+        assert.ok(Math.abs(Math.abs(z) - pie - ancho * uv[2 * k]) < 0.05, x + " " + z);
+        assert.ok(uv[2 * k + 1] === -7 && y > 0 && y < 0.1);
+      });
+  }
+  assert.ok(faldas(1, (x, z) => (z > 6 ? 1 : undefined)).t.every(([p]) => p.every(([, , z]) => z < 0)));
+});

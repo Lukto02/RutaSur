@@ -7,7 +7,7 @@ const b = await chromium.launch({ args: process.env.GPU ? ["--use-angle=d3d11", 
 for (const a of process.argv.slice(2)) {
   const [n, lat, lon] = a.split(","), p = await b.newPage({ viewport: { width: 320, height: 180 } });
   try {
-    await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=${process.env.CALIDAD || "baja"}&hora=14`, { waitUntil: "commit", timeout: 60000 });
+    await p.goto(`http://localhost:${process.env.PUERTO || 5197}${process.env.RAIZ || "/"}?lat=${lat}&lon=${lon}&calidad=${process.env.CALIDAD || "baja"}&hora=14`, { waitUntil: "commit", timeout: 60000 });
     await p.waitForFunction(() => document.querySelector("#coords")?.textContent, undefined, { timeout: 100000 });
     await p.waitForFunction(() => __world.tile(0, 0)?.ortho, undefined, { timeout: 30000 }).catch(() => {});
     await p.waitForTimeout(3000);

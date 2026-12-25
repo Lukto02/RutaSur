@@ -88,7 +88,8 @@ export function loadMotos({ base = "/motos/" } = {}) {
 
 // Copia no indexada de una geometría de prepare con los atributos de models.js.
 const ATTRS = { position: 3, normal: 3, uv: 2, color: 3, tint: 1, rm: 2, lamp: 1, head: 1, eje: 4 };
-function merge(parts) {
+// medir: caja y esfera. Lo que después entra en otra más grande no las necesita, y con ellas cada `translate` las vuelve a calcular.
+function merge(parts, medir = true) {
   const out = new T.BufferGeometry();
   for (const [name, k] of Object.entries(ATTRS)) {
     const total = parts.reduce((s, g) => s + g.attributes.position.count * k, 0);
@@ -102,6 +103,7 @@ function merge(parts) {
     }
     out.setAttribute(name, new T.BufferAttribute(arr, k));
   }
+  if (!medir) return out;
   out.computeBoundingBox();
   out.computeBoundingSphere();
   return out;
@@ -279,7 +281,7 @@ function seated(model, at, cell, vest = false, meta = 0, maneja = true) {
       rm.set([0.16, 0.15], 2 * v);
     }
   }
-  const out = merge([g, visor(helmet, model.whiteUV), ...propias(helmet, jacket, maneja && espaldaDe(p, (t) => cellOf(t) === JACKET_CELL, jacket), model.whiteUV, vest)]);
+  const out = merge([g, visor(helmet, model.whiteUV), ...propias(helmet, jacket, maneja && espaldaDe(p, (t) => cellOf(t) === JACKET_CELL, jacket), model.whiteUV, vest)], false);
   // Cadera del modelo sentado: a 0,2 m de la espalda y a 0,42 de alto en la pose (pies en el piso): se
   // lleva ese punto al asiento.
   const hip = [0, 0.42, model.geometry.boundingBox.min.z + 0.2];
@@ -501,9 +503,10 @@ function build(type, moto, piloto, acomp) {
     pie = toCell(pata(moto.whiteUV), 0);
   // Moto sola: luces de la moto. La caja y la gente no.
   const atras = [cfg.seat[0] - 0.34, cfg.seat[1] + 0.06],
-    gente = (meta) => [seated(piloto, cfg.seat, 1, false, meta), seated(piloto, cfg.seat, 1, true, meta), seated(acomp, atras, 2, false, meta, false)],
-    [rider, courier, back] = gente(LIVIANA.gente);
-  let enteros = null; // de cerca: recién cuando una pasa al lado
+    // El que maneja, el de reparto y el acompañante.
+    gente = [(meta) => seated(piloto, cfg.seat, 1, false, meta), (meta) => seated(piloto, cfg.seat, 1, true, meta), (meta) => seated(acomp, atras, 2, false, meta, false)],
+    [rider, courier, back] = gente.map((f) => f(LIVIANA.gente));
+  const enteros = []; // de cerca: cada uno recién cuando pasa cerca una moto que lo lleva
   const box = deliveryBox(moto, cfg.rack);
   const W = Math.max(moto.W, 0.7);
   for (const [suffix, parts, quienes] of [
@@ -521,9 +524,17 @@ function build(type, moto, piloto, acomp) {
     };
     apagada(full);
     let cerca = null;
+    const pasosCerca = function* () {
+      // Cada persona es un paso (fleet.js da uno por cuadro).
+      if (!cerca) for (const k of quienes) (enteros[k] ||= gente[k]()), yield;
+      return (cerca ||= apagada(merge([fina, ...quienes.map((k) => (enteros[k] ||= gente[k]())), ...(suffix === "-reparto" ? [box] : suffix === "-sola" ? [pie] : [])])));
+    };
     loadedMotos.set(name, { get cerca() {
-      return (cerca ||= apagada(merge([fina, ...quienes.map((k) => (enteros ||= gente())[k]), ...(suffix === "-reparto" ? [box] : suffix === "-sola" ? [pie] : [])])));
-    }, name, moto: true, L: cfg.L, W, full, material, atlas, whiteUV: moto.whiteUV, lejos: suffix === "-sola" ? lejana(type, toCell(merge([chasis]), 0), atlas, moto.whiteUV) : null });
+      const pasos = pasosCerca();
+      let r;
+      while (!(r = pasos.next()).done);
+      return r.value;
+    }, pasosCerca, sueltaCerca: () => void ((cerca = null), (enteros.length = 0)), name, moto: true, L: cfg.L, W, full, material, atlas, whiteUV: moto.whiteUV, lejos: suffix === "-sola" ? lejana(type, toCell(merge([chasis]), 0), atlas, moto.whiteUV) : null });
   }
 }
 

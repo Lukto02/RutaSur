@@ -64,6 +64,7 @@ for (const n of GARAJE)
         const T = cerca({ attributes: { position: { array: q }, rm: g.attributes.rm } }, s, { y0: c.cintura - 0.05, y1: P.techo, z1: -zc });
         let mal = 0;
         for (const f of A) { const { chapa, vidrio } = corte(T, f[0][1], -zc, 200); for (const [x, , z] of f) { const i = Math.round(Math.atan2(x, z - zc) / (Math.PI / 360)), d = Math.min(chapa[i] ?? 9, vidrio[i] ?? 9); if (d < 9 && Math.hypot(x, z - zc) > d + 0.012) mal++; } }
+        assert.ok(A.at(-1)[0][1] < P.techo - 0.085, `${n} ${s}: la punta del parante de atrás queda sobre el tapizado del techo`);
         assert.ok(mal < 0.06 * 8 * A.length, `${n} ${s}: el parante de atrás asoma en ${mal} de ${8 * A.length}`);
       }
       // El parante del medio: tapa la rendija de la puerta, sin saltos, y las dos partes se tocan.

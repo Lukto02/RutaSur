@@ -114,9 +114,17 @@ function conVereda(roads, x, z, vereda) {
 /**
  * lines: vías [[[x, z], ...], ...] en metros del mundo. crossings / barriers: pasos a nivel.
  * vereda(calle): si lleva cordón y vereda (las vías se arman antes que las calles: `curb` todavía no está).
- * batch: el lote del suelo (para el balasto). onRoad(x, z, pad): si el punto pisa una calle.
+ * batch: el lote del suelo (la losa del paso). balasto: el de las piedras, con el material de los caminos de tierra; sin él van al del suelo. onRoad(x, z, pad): si el punto pisa una calle.
  */
-export function railways({ lines, crossings, barriers, roads, height, group, batch, onRoad, inside, vereda = (r) => r.curb }) {
+export function railways(o) {
+  const pasos = railwaySteps(o);
+  for (;;) {
+    const r = pasos.next();
+    if (r.done) return r.value;
+  }
+}
+/** Lo mismo en pasos (`stepped`, world.js): en el Obelisco, con las vías de Retiro, era una tarea de 339 ms al llegar una tesela. */
+export function* railwaySteps({ lines, crossings, barriers, roads, height, group, batch, balasto = null, onRoad, inside, vereda = (r) => r.curb }) {
   const m = materials();
   const sleepers = [],
     rails = [];
@@ -135,6 +143,7 @@ export function railways({ lines, crossings, barriers, roads, height, group, bat
         cortes = [0];
       // Cerca de una calle, de a 1,5 m: el tramo de 6 m que empezaba en el balasto cruzaba media calzada levantado.
       for (let s = 0; s < n; s++) {
+        yield;
         const t = ((s + 0.5) * L) / n,
           k = onRoad(x0 + dx * t, z0 + dz * t, 4) ? 4 : 1;
         for (let q = 1; q <= k; q++) cortes.push(((s + q / k) * L) / n);
@@ -147,6 +156,7 @@ export function railways({ lines, crossings, barriers, roads, height, group, bat
         return onRoad(x, z, 0) ? 0 : onRoad(x, z, ANDEN) ? 1 : 2;
       };
       for (let s = cortes.length - 2; s >= 0; s--) {
+        yield;
         const za = zona(cortes[s] + 1e-3);
         if (za === zona(cortes[s + 1] - 1e-3)) continue;
         let a = cortes[s],
@@ -159,6 +169,7 @@ export function railways({ lines, crossings, barriers, roads, height, group, bat
         cortes.splice(s + 1, 0, e);
       }
       for (let s = 0; s + 1 < cortes.length; s++) {
+        yield;
         const a = cortes[s],
           e = cortes[s + 1],
           mx = x0 + dx * (a + e) / 2,
@@ -173,7 +184,17 @@ export function railways({ lines, crossings, barriers, roads, height, group, bat
               z = z0 + dz * t + dx * o;
             return [x, height(x, z) + alto, z];
           };
-        if (lugar) batch.quad(p(a, -1.7), p(e, -1.7), p(e, 1.7), p(a, 1.7), lugar === 1 ? m.slab : m.ballast);
+        // La piedra se desparrama medio metro más allá de los durmientes y el pasto se mete entre ella: metros al eje en uv.y, como un cruce de ripio
+        // (tierraMat: medio ancho 1,7 y tipo 2 en uv.x). La losa del paso sí es un borde de hormigón.
+        if (lugar === 2 && balasto)
+          for (const [o0, o1] of [[-2.2, 0], [0, 2.2]]) {
+            const [A, B, C, D] = [p(a, o0), p(e, o0), p(e, o1), p(a, o1)],
+              v0 = 400 + Math.abs(o0),
+              v1 = 400 + Math.abs(o1);
+            balasto.tri(A, B, C, m.ballast, [21.7, v0, 21.7, v0, 21.7, v1]);
+            balasto.tri(A, C, D, m.ballast, [21.7, v0, 21.7, v1, 21.7, v1]);
+          }
+        else if (lugar) batch.quad(p(a, -1.7), p(e, -1.7), p(e, 1.7), p(a, 1.7), lugar === 1 ? m.slab : m.ballast);
         // Centro del riel (14 cm de alto) sobre el terreno: asoma 2 cm en la calzada y 1,5 en la losa. Sobresalían 18, como vigas atravesadas.
         const sube = lugar === 0 ? -0.05 : lugar === 1 ? alto - 0.055 : 0.19;
         for (const o of [-GAUGE / 2, GAUGE / 2]) {
@@ -190,7 +211,9 @@ export function railways({ lines, crossings, barriers, roads, height, group, bat
           }
       }
     }
+  yield;
   instances(group, new T.BoxGeometry(1, 1, 1), m.sleeper, sleepers, false, 300);
+  yield;
   instances(group, new T.BoxGeometry(1, 1, 1), m.rail, rails, false);
 
   // Pasos a nivel: en cada calle que cruza, la Cruz de San Andrés a la derecha de quien llega,
@@ -209,6 +232,7 @@ export function railways({ lines, crossings, barriers, roads, height, group, bat
     [barriers, true],
   ])
     for (const [px, pz] of list || []) {
+      yield;
       if (!inside(px, pz)) continue;
       // Casi la mitad de los cruces de OSM son de ramales en desuso o levantados, que el mapa base no trae: quedaban la cruz, la X y la
       // línea de detención en una calle sin vías.

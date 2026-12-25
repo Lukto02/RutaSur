@@ -4,6 +4,7 @@
 import * as T from "three";
 import { LAMPS, CARS, SODIUM, LED, nightUniforms } from "./daylight.js";
 import { climaUniforms, PISO_CLIMA_GLSL } from "./clima-vista.js";
+import { ruidoGLSL } from "../graficos/ruido-glsl.js";
 
 // wet: 0 seco, 1 empapado (sube y baja de a poco). wetSky: el color del cielo que se refleja en el
 // piso. rainTime: el reloj de las ondas en los charcos.
@@ -28,10 +29,7 @@ uniform float wet, rainTime, gotas;
 uniform vec3 wetSky;
 // Sin seno (Hoskins): el mismo de surface.js (puddle, los charcos que frenan) y de post.js (ssrHash).
 float wetHash(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
-float wetNoise(vec2 p){
-  vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(wetHash(i),wetHash(i+vec2(1,0)),f.x),mix(wetHash(i+vec2(0,1)),wetHash(i+1.),f.x),f.y);
-}
+${ruidoGLSL("wetNoise")}
 // Ondas: una gota por celda de 40 cm cada ~0,8 s, un anillo que se abre y se apaga.
 vec2 wetRipple(vec2 p){
   vec2 c=floor(p/.4),g=vec2(0.);
@@ -118,7 +116,9 @@ export function overcast(light, k, { wet = k, fog = 0, storm = 0, polvo = 0, nie
   // Sin sol directo, el cielo entero ilumina: más hemisferio de día, igual de noche.
   light.hemiIntensity *= lerp(1, 1.5, k * (1 - light.night));
   light.fog.lerp(new T.Color(...GREY.haze.map((v, i) => v * bright * 0.9 + GLOW.haze[i] * light.night * 0.5)), k);
-  light.fogDensity = lerp(0.0009, 0.0042, Math.max(0, k) ** 2);
+  // Las nubes solas no tapan el horizonte: nublado seco se ve tan lejos como con sol. Con lluvia, a un kilómetro, y en la tormenta, a la mitad.
+  // Antes iba con las nubes, y en Copina nublado el valle entero era una lámina blanca con un corte recto.
+  light.fogDensity = lerp(lerp(0.0009, 0.0021, Math.max(0, (k - 0.7) / 0.3) ** 2), 0.0042, storm);
   // Las nubes del HDR (main.js, cielo) se pintan con cloud: de noche era azul marino y, con la capa
   // cerrada, la mitad del cielo salía azul y la otra (los claros, con el color de sky) anaranjada.
   // Con lluvia van del mismo gris anaranjado que el cielo de noche (tanda 7).

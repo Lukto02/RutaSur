@@ -193,14 +193,14 @@ export const camalotal = (lat, lon) => {
   return en(-34.75, -34.45, lat) * en(-24.8, -25.2, lat) * en(-61.2, -60.9, lon) * (lat < -31 ? en(-58.2, -58.5, lon) : en(-56.2, -56.6, lon));
 };
 /** Los manchones de camalotes pegados a la orilla, y algunos embalsados sueltos: [[x, z, y, tamaño], ...]. */
-export function camalotes(A, { inside, cuanto = 1, tope = 1600, azar }) {
+export function camalotes(A, { inside, cuanto = 1, tope = 2200, azar }) {
   const out = [];
   if (!cuanto) return out;
   for (const [ax, az, bx, bz, nx, nz, k] of A.orillas) {
     const p = A.polys[k - 1];
     if ((p.cls !== "river" && p.cls !== "lake") || p.area < 8000) continue;
     const L = Math.hypot(bx - ax, bz - az);
-    for (let s = 0; s < L; s += 1.1) {
+    for (let s = 0; s < L; s += 0.75) {
       if (out.length >= tope) return out;
       const f = s / L,
         x0 = ax + (bx - ax) * f,
@@ -286,22 +286,22 @@ function camalote() {
   const caras = [],
     r = (k, n) => ((k * 0.618 + n * 0.377) % 1);
   // Hojas redondas y brillosas, casi paradas en el medio y echadas en el borde, y una o dos flores lilas.
-  for (let k = 0; k < 22; k++) {
+  for (let k = 0; k < 34; k++) {
     const a = k * 2.39996,
-      d = 0.16 + 0.8 * Math.sqrt((k + 0.5) / 22),
+      d = 0.12 + 0.86 * Math.sqrt((k + 0.5) / 34),
       x = Math.cos(a) * d,
       z = Math.sin(a) * d,
-      alto = 0.07 + 0.2 * (1 - d) + 0.1 * r(k, 1),
-      w = 0.12 + 0.05 * r(k, 2),
+      alto = 0.05 + 0.24 * (1 - d) + 0.07 * r(k, 1),
+      w = 0.1 + 0.05 * r(k, 2),
       ux = Math.cos(a + r(k, 3) - 0.5),
       uz = Math.sin(a + r(k, 3) - 0.5),
       sube = 0.06 + 0.12 * (1 - d);
     caras.push([[0x4f7a2c, 0x5d8a35, 0x456b28, 0x6d9440][k % 4], [x - ux * w, alto - sube * 0.5, z - uz * w], [x - uz * w, alto, z + ux * w], [x + ux * w, alto + sube, z + uz * w], [x + uz * w, alto, z - ux * w]]);
   }
   for (const [x, z] of [[0.25, 0.1], [-0.4, 0.35]]) for (const s of [0, 1]) caras.push([0xa98fd0, [x - (s ? 0 : 0.05), 0.24, z - (s ? 0.05 : 0)], [x + (s ? 0 : 0.05), 0.24, z + (s ? 0.05 : 0)], [x, 0.44, z]]);
-  // La sombra y las raíces: sin algo oscuro abajo, las hojas flotaban sueltas.
-  const O = Array.from({ length: 8 }, (_, k) => [Math.cos(-k * 0.785) * (0.85 + 0.15 * r(k, 4)), 0.035, Math.sin(-k * 0.785) * (0.85 + 0.15 * r(k, 4))]);
-  for (let k = 0; k < 8; k++) caras.push([0x26361a, [0, 0.04, 0], O[k], O[(k + 1) % 8]]);
+  // La sombra y las raíces: sin algo oscuro abajo, las hojas flotaban sueltas. Más chico que la mata: si asoma, parece un plato.
+  const O = Array.from({ length: 8 }, (_, k) => [Math.cos(-k * 0.785) * (0.5 + 0.25 * r(k, 4)), 0.02, Math.sin(-k * 0.785) * (0.5 + 0.25 * r(k, 4))]);
+  for (let k = 0; k < 8; k++) caras.push([0x33461f, [0, 0.04, 0], O[k], O[(k + 1) % 8]]);
   const g = malla(caras),
     n = g.attributes.normal;
   // La luz, como de una alfombra: cada hoja con su normal parpadeaba al moverse.

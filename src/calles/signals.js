@@ -167,7 +167,15 @@ export function poleSpot(x, z, nx, nz, blocked, owns = () => true) {
  * details: { signals, stops, yields, crossings, detenciones?, flechas? } en metros del mundo. roads: tramos del juego.
  * lines: el lote de pintura de la tesela (las sendas van ahí). Devuelve cuántos puso de cada uno.
  */
-export function streetFurniture(details, roads, height, group, lines, surface, blocked = () => false, owns = () => true) {
+export function streetFurniture(...o) {
+  const pasos = furnitureSteps(...o);
+  for (;;) {
+    const r = pasos.next();
+    if (r.done) return r.value;
+  }
+}
+/** Lo mismo en pasos (`stepped`, world.js): en el Obelisco era una tarea de 227 ms al llegar una tesela. */
+export function* furnitureSteps(details, roads, height, group, lines, surface, blocked = () => false, owns = () => true) {
   const usable = roads.filter((r) => STREETS.has(r[5]) && !r.bridge && !r.dirt);
   const near = (x, z, r) =>
     usable.filter(
@@ -207,6 +215,7 @@ export function streetFurniture(details, roads, height, group, lines, surface, b
   const signals = [],
     lamps = [];
   for (const [px, pz] of details.signals) {
+    yield;
     const approaches = [];
     for (const s of near(px, pz, 16)) {
       const L = Math.hypot(s[2] - s[0], s[3] - s[1]);
@@ -272,6 +281,7 @@ export function streetFurniture(details, roads, height, group, lines, surface, b
     ["yield", details.yields],
   ])
     for (const [px, pz] of list) {
+      yield;
       let best;
       for (const s of near(px, pz, 12)) {
         const q = closest(px, pz, s);
@@ -332,6 +342,7 @@ export function streetFurniture(details, roads, height, group, lines, surface, b
     return Math.abs(t) < 1.5 + pad && Math.abs(o) < z.half + pad;
   };
   for (const [px, pz] of details.crossings) {
+    yield;
     let best;
     for (const s of near(px, pz, 5)) {
       if (s[5] === "service") continue;
@@ -374,17 +385,22 @@ export function streetFurniture(details, roads, height, group, lines, surface, b
     };
   for (const q of details.detenciones || [])
     for (let k = 0, n = Math.max(1, Math.ceil((q.o1 - q.o0) / 4)); k < n; k++) {
+      yield;
       const a = q.o0 + ((q.o1 - q.o0) * k) / n,
         b = q.o0 + ((q.o1 - q.o0) * (k + 1)) / n;
       lines.quad(sobre(q, -0.2, a), sobre(q, 0.2, a), sobre(q, 0.2, b), sobre(q, -0.2, b), PINTURA);
     }
-  for (const q of details.flechas || []) for (const [a, b, c] of figura(q.tipos)) lines.tri(sobre(q, a[0] - 5, a[1]), sobre(q, b[0] - 5, b[1]), sobre(q, c[0] - 5, c[1]), PINTURA);
+  for (const q of details.flechas || []) for (const [a, b, c] of (yield, figura(q.tipos))) lines.tri(sobre(q, a[0] - 5, a[1]), sobre(q, b[0] - 5, b[1]), sobre(q, c[0] - 5, c[1]), PINTURA);
 
+  yield;
   const m = materials();
   instances(group, new T.CylinderGeometry(0.055, 0.065, 1, 6), m.metal, poles);
+  yield;
   zonedInstances(group, poste(), m.caja, columnas, { lejos: posteLejos() });
+  yield;
   instances(group, new T.BoxGeometry(1, 1, 1), m.metal, brazos);
   zonedInstances(group, cabezal(), m.caja, heads, { lejos: cabezalLejos() });
+  yield;
   instances(group, new T.PlaneGeometry(1, 1), m.lights, fronts, false);
   instances(group, new T.PlaneGeometry(1, 1), m.stop, signs.stop);
   instances(group, new T.PlaneGeometry(1, 1), m.yield, signs.yield);

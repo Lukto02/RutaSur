@@ -1,12 +1,13 @@
 // Guardarraíles, carteles y doble amarilla de las rutas de campo (rutas-detalle*.js) en rutas inventadas.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as T from "three";
 import { Defensas } from "../calles/defensas.js";
 import { PERFILES, ajustes, dibujo } from "../graficos/graficos.js";
 import { closest } from "../fisica/physics.js";
 import { aconsejada, carteles, chevrones, curvas, guardarrailes, ladoMixto, noPasar, pendientes, relevar, sinPaso } from "./rutas-detalle-plan.js";
-import { bordeGastado, detalleDeRutas, huellaDeRuta, nivelDe, prepararRutas, recorta, rutasDetalle, sobreAsfalto } from "./rutas-detalle.js";
+import { bordeGastado, detalleDeRutas, huellaDeRuta, nivelDe, nivelInicial, prepararRutas, recorta, rutasDetalle, sobreAsfalto } from "./rutas-detalle.js";
 
 const corre = (g) => {
   let r;
@@ -129,6 +130,23 @@ test("asfalto y borde: uv dentro de lo que entiende el sombreador de la calle", 
   bordeGastado(lote, pt, 0, 6, 1, 7, 0x877c65);
   assert.equal(lote.uv.length, lote.n * 6);
 });
+test("el borde de la ruta con banquina pavimentada va marcado aparte, y nunca como tierra arrastrada", () => {
+  const uvDe = (suave) => {
+      const uv = [];
+      bordeGastado({ tri: (a, b, c, col, q) => uv.push(...q) }, (t, o, h) => [o, h, -t], 0, 6, 1, 7, 0x877c65, suave);
+      return uv;
+    },
+    // La misma cuenta del sombreador (cuidado, en materialBorde), para que no se corran por separado.
+    f = /step\((\.\d+),roadUV\.y-1\.-\(roadUV\.x\+(\.\d+)\)\*(\.\d+)\)/.exec(readFileSync(new URL("./rutas-detalle.js", import.meta.url), "utf8"));
+  assert.ok(f, "cambió la cuenta del sombreador: rehacer esta prueba");
+  for (const suave of [false, true]) {
+    const uv = uvDe(suave);
+    for (let k = 0; k < uv.length; k += 2) {
+      assert.equal(uv[k + 1] - 1 - (uv[k] + +f[2]) * +f[3] >= +f[1], suave);
+      assert.ok(uv[k + 1] >= 0.97 && uv[k + 1] < 2, "0,95 es la tierra arrastrada y de 1 a 2 es la banquina");
+    }
+  }
+});
 test("calidad: qué lleva el asfalto y hasta dónde se dibuja; el choque, siempre igual", () => {
   const nivel = (k) => {
     const g = ajustes(PERFILES[k]);
@@ -162,6 +180,17 @@ test("calidad: qué lleva el asfalto y hasta dónde se dibuja; el choque, siempr
   recorta(m, 1e5, 0, 100);
   assert.equal(m.visible, false);
   assert.equal(defensas.all.length, choques);
+
+  // El nivel, puesto antes de compilar: el primer cuadro no cambia nada (si no, la calle se compilaba dos veces).
+  Object.assign(dibujo, ajustes(PERFILES.alta).detalle, { limite: PERFILES.alta.distancia });
+  const c0 = new T.MeshLambertMaterial(),
+    b0 = new T.MeshLambertMaterial();
+  nivelInicial(c0, b0);
+  assert.ok("RUTA_GRIETAS" in c0.defines && "BORDE_RUTA" in b0.defines);
+  const v = [c0.version, b0.version];
+  detalleDeRutas(0, 0, dibujo.limite, c0, b0);
+  assert.deepEqual([c0.version, b0.version], v);
+  detalleDeRutas(0, 0, (dibujo.limite = PERFILES.muybaja.distancia), c0, b0); // la prueba que sigue arranca de otro nivel
 
   // Los dos materiales: en Muy baja no queda ni la definición, y la franja del borde no se dibuja.
   const calle = new T.MeshLambertMaterial(),

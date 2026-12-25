@@ -6,7 +6,7 @@ import * as T from "three";
 import { nightUniforms } from "../cielo/daylight.js";
 import { rainUniforms } from "../cielo/rain.js";
 import { conCine } from "../graficos/cine.js";
-import { fachadaCine } from "./vidrios.js";
+import { MARCA, fachadaCine } from "./vidrios.js";
 import { AULAS, CORRIDA, MODERNA, PERSIANAS } from "./fachadas.js";
 import { wallClima, USO_VERTICE, USO_CABEZA, DESGASTE_GLSL } from "./desgaste.js";
 
@@ -50,6 +50,13 @@ vColor.r -= 2. * wallMark;
 const color = `
 // El texel de la textura antes del color de la casa (para encontrar los vidrios de noche).
 vec3 wallRaw = diffuseColor.rgb;
+// Dónde hay vidrio lo dice el atlas en su alfa (Vidriera, vidrios.js). Por el color, sólo en las texturas sin carteles ni puertas (world.js).
+#ifdef WALL_VIDRIO
+float wallGlass = clamp((1. - diffuseColor.a) / WALL_VIDRIO, 0., 1.);
+diffuseColor.a = 1.;
+#else
+float wallGlass = step(wallRaw.r * 1.12, wallRaw.b);
+#endif
 #include <color_fragment>
 float wallVert = 1. - smoothstep(.35, .6, abs(wallN.y));
 {
@@ -100,11 +107,11 @@ float wallVert = 1. - smoothstep(.35, .6, abs(wallN.y));
     #ifdef WALL_BRICK
     claro *= 1. - step(.5, wallMark);
     #endif
-    c = desgaste(c, uv, pl, big, streak, near, 1. - step(wallRaw.r * 1.12, wallRaw.b) * (1. - smoothstep(.12, .3, texelL)), claro);
+    c = desgaste(c, uv, pl, big, streak, near, 1. - wallGlass * (1. - smoothstep(.12, .3, texelL)), claro);
     #if defined(WALL_BRICK) && defined(USE_MAP) && !defined(MURO_HUECOS)
     // De día cada departamento tiene su vidrio: cielo reflejado, cortina entera o de enrollar a distinta altura. El atlas repite las mismas
     // ventanas negras en todos los pisos y de punta a punta (La Plata, Rosario). En Ultra esto lo hace vidrios.js con la habitación.
-    float vid = step(wallRaw.r * 1.12, wallRaw.b) * (1. - smoothstep(.12, .3, texelL)) * (1. - night);
+    float vid = wallGlass * (1. - smoothstep(.12, .3, texelL)) * (1. - night);
     if (vid > 0.) {
       float pv = fract(vMapUv.y * WALL_PISOS), franja = floor((1. - vMapUv.y) * WALL_PISOS);
       // Cuántas ventanas tiene el módulo según la franja (suburb.js y fachadas.js), para no cortar una por la mitad.
@@ -125,7 +132,7 @@ float wallVert = 1. - smoothstep(.35, .6, abs(wallN.y));
   }
   // Vidrios (oscuros y azulados en las texturas de fachada): reflejan el cielo, más de costado.
   float lum = dot(diffuseColor.rgb, vec3(.3, .55, .15));
-  float glass = wallVert * step(diffuseColor.r * 1.12, diffuseColor.b) * (1. - smoothstep(.12, .3, lum));
+  float glass = wallVert * wallGlass * step(diffuseColor.r * 1.12, diffuseColor.b) * (1. - smoothstep(.12, .3, lum));
   // Sin textura no hay vidrios (tanda 16): las barandas de caño gris azulado de los balcones pasaban por ventana y de
   // noche se prendían como tubos de luz.
   #ifndef USE_MAP
@@ -144,7 +151,7 @@ float wallVert = 1. - smoothstep(.35, .6, abs(wallN.y));
   // ventana de ~3 × 3 m), de luz cálida o, en una de cada cinco, la luz fría y azulada de la tele.
   // Alrededor de la ventana prendida la pared se tiñe apenas.
   float rawLum = dot(wallRaw, vec3(.3, .55, .15));
-  float glassN = max(glass, wallVert * step(wallRaw.r * 1.12, wallRaw.b) * (1. - smoothstep(.12, .3, rawLum)));
+  float glassN = max(glass, wallVert * wallGlass * (1. - smoothstep(.12, .3, rawLum)));
   if (night > 0. && wallVert > 0.) {
     vec2 side2 = normalize(vec2(-wallN.z, wallN.x) + 1e-5);
     float along = dot(wallPos.xz, side2);
@@ -219,6 +226,7 @@ export function weathered(material, { brick: withBrick = false, strips = 1, piso
       "varying vec3 wallPos; varying vec3 wallN; flat varying vec4 wallUso;\n" +
       shader.vertexShader.replace("#include <begin_vertex>", vertex);
     shader.fragmentShader =
+      (material.map?.userData?.vidrio ? `#define WALL_VIDRIO ${MARCA.toFixed(2)}\n` : "") +
       (pisos ? `#define WALL_PISOS ${pisos.toFixed(1)}\n#define WALL_MODULO ${modulo.toFixed(1)}\n` : "") +
       (withBrick ? `#define WALL_BRICK ${strips.toFixed(1)}\nuniform sampler2D wallBrick; varying float wallMark;\n` : "") +
       "uniform sampler2D wallPlaster; uniform float wallGround; uniform float night; uniform float wet; varying vec3 wallPos; varying vec3 wallN; vec3 wallSky = vec3(0.), wallLit = vec3(0.);\n" +
@@ -227,7 +235,7 @@ export function weathered(material, { brick: withBrick = false, strips = 1, piso
         .replace("#include <color_fragment>", color)
         .replace("#include <lights_fragment_end>", lights);
   };
-  material.customProgramCacheKey = () => prevKey + "|muros" + (withBrick ? "-ladrillo" : "") + (pisos ? "-" + pisos + "x" + modulo : "");
+  material.customProgramCacheKey = () => prevKey + "|muros" + (material.map?.userData?.vidrio ? "-vidrio" : "") + (withBrick ? "-ladrillo" : "") + (pisos ? "-" + pisos + "x" + modulo : "");
   conCine(material, (shader) => fachadaCine(shader, material, alto), "fachada" + (material.userData.huecos ? "-huecos" : "") + (alto || ""));
   material.needsUpdate = true;
   return material;

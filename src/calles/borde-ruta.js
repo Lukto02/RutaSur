@@ -26,8 +26,8 @@ export const bordeDeRuta = `
    pastoCostado=smoothstep(.02,.4,cu+.16-.4*(roadNoise(worldXZ/2.3+21.)*.6+roadNoise(worldXZ/.5+3.)*.4));
    // Arranca en el color con que termina la banquina (la rama de la tierra, uv.y = 2): con la tierra pelada quedaba una raya clara a lo largo de la ruta.
    float w0=1.+(roadNoise(worldXZ/1.7)-.5)*.7+(roadNoise(worldXZ/.45+9.)-.5)*.45-(ripioK>.5?.42:0.);
-   vec3 yuyo=texture2D(lawn,uv0*.65).rgb*vec3(.34,.45,.31)*grassRegion.rgb;
-   yuyo=mix(yuyo,vec3(1.08,1.,.68)*dot(yuyo,vec3(.3,.59,.11)),grassRegion.w*2.5);
+   vec3 yuyo=texture2D(lawn,uv0*.65).rgb*vec3(.35,.45,.27)*grassRegion.rgb;
+   yuyo=mix(yuyo,vec3(1.16,.99,.5)*dot(yuyo,vec3(.3,.59,.11)),grassRegion.w*2.5);
    tierraCostado=d*(.74+dot(texture2D(paving,uv0*.55).rgb,vec3(.333))*.75)*(.78+dot(texture2D(paving,worldXZ/61.).rgb,vec3(.333))*.9)
      *(.55+clamp(dot(texture2D(asphaltColor,worldXZ/2.7).rgb,vec3(.333))/.227,.3,1.8)*.45)*(.85+.3*roadNoise(worldXZ/2.3));
    tierraCostado=mix(tierraCostado,yuyo,smoothstep(.45,.8,w0)*.85);

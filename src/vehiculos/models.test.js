@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { MODELS, RUNNING, impostorGeometry, roundArches } from "./models.js";
+import { MODELS, RUNNING, impostorGeometry, impostorMaterial, roundArches } from "./models.js";
 import { rimWheel } from "./vehicles.js";
 import { daylight, skyLuminance } from "../cielo/daylight.js";
 
@@ -89,4 +89,14 @@ test("pasarruedas: nada de chapa adentro del círculo, y lo de lejos queda igual
   // Del círculo queda sólo lo que está por encima del borde de abajo de la chapa (y = 0,25).
   const h = 0.05, seg = 0.16 * Math.acos(h / 0.4) - h * Math.sqrt(0.16 - h * h);
   assert.ok(Math.abs(area - (4 - 2 * (Math.PI * 0.16 - seg))) < 0.02, "área " + area);
+});
+
+test("la silueta de los estacionados no tiene luz propia de noche, y de día conserva su relleno", () => {
+  const s = { uniforms: {}, vertexShader: "#include <color_vertex>", fragmentShader: "#include <common>\n#include <emissivemap_fragment>" };
+  impostorMaterial().onBeforeCompile(s);
+  const cuenta = /totalEmissiveRadiance \+= diffuseColor\.rgb \* ([^;]+);/.exec(s.fragmentShader)?.[1];
+  assert.ok(cuenta, "sin relleno");
+  const luz = new Function("night", `return ${cuenta}`);
+  assert.ok(Math.abs(luz(0) - 0.3) < 1e-9, `de día ${luz(0)}`);
+  assert.ok(luz(1) < 0.005, `de noche brilla sola: ${luz(1)}`);
 });

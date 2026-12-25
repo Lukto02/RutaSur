@@ -32,6 +32,7 @@ import { drive, pose, attitude, body as rigidBody } from "./fisica/rigid";
 import { blando, resolve, contact, flat, CAR } from "./fisica/collide.js";
 import { push as pushParked, tick as parkedTick, alarms } from "./vehiculos/parked.js";
 import { surfaceAt, puddle } from "./fisica/surface.js";
+import { Sano } from "./fisica/sano.js";
 import { damage } from "./choques/damage.js";
 import { Choques } from "./choques/choques.js";
 import { Viajes } from "./viajes/viajes.js";
@@ -288,11 +289,20 @@ function reflectSky() {
   scene.environment = texture;
   scene.environmentIntensity = intensity;
 }
-new HDRLoader().load("/nueve/sky.hdr", (hdr) => {
-  hdr.mapping = T.EquirectangularReflectionMapping;
-  skyEnv.hdr = hdr;
-  reflectSky();
-});
+// Cumplida cuando hay qué reflejar: va en la clave de los programas, y lo compilado antes no sirve.
+const reflejo = new Promise((ok) =>
+  new HDRLoader().load(
+    "/nueve/sky.hdr",
+    (hdr) => {
+      hdr.mapping = T.EquirectangularReflectionMapping;
+      skyEnv.hdr = hdr;
+      reflectSky();
+      ok();
+    },
+    undefined,
+    ok,
+  ),
+);
 const { car, wheels, next: nextCar, choose: chooseCar } = makeCar();
 globalThis.__coche = car; // survey/salon.mjs
 globalThis.__elegir = (n, c = 0xb01020) => chooseCar(n, c); // survey/cine-autos.mjs
@@ -353,7 +363,8 @@ let hour = Number(new URLSearchParams(location.search).get("hora")) || 14.5,
   lampsAt = 0,
   jugando = false, // ya se cargó: lo que haya que compilar, con el juego andando
   deNoche = false, // cuál de las dos sombras está puesta: la del sol o la de los faros (anochece)
-  anocheciendo = false; // la otra se está compilando
+  anocheciendo = false, // la otra se está compilando
+  porCambiar = false; // falta poco para que anochezca o amanezca: lo que llega se compila para las dos
 // El lugar y el mes para el sol (sol.js). Antes de que haya mundo, el del pedido.
 const llInicial = ["lat", "lon"].map((k) => Number(new URLSearchParams(location.search).get(k)));
 function dondeEstoy() {
@@ -382,6 +393,7 @@ function setHour(h, bake = true) {
   rainUniforms.wetSky.value.setRGB(...(light.wetSky || [0, 0, 0]));
   skyUniforms.cloudLight.value.set(...light.cloud);
   HORIZON_TINT.setRGB(...light.horizonTint);
+  horizon.clima(light);
   scene.fog.color.copy(light.fog);
   scene.background.copy(light.fog);
   // Antes de hornear los reflejos: con el color de la hora anterior, de noche todo quedaba iluminado de rosa.
@@ -688,7 +700,7 @@ let cambiando = null; // el perfil que se está compilando
 function precompile(object, target = scene) {
   const jobs = [precompileFor(object, target)];
   if (cambiando) jobs.push(precompileFor(object, target, cambiando));
-  if (anocheciendo) jobs.push(precompileFor(object, target, G, !esNoche()));
+  if (anocheciendo || porCambiar) jobs.push(precompileFor(object, target, G, !esNoche()));
   return Promise.all(jobs);
 }
 const esNoche = () => deNoche;
@@ -730,16 +742,18 @@ function precompileFor(object, target, g = G, noche = esNoche()) {
       });
   }
 }
-// La escena con las dos variantes de luces: la sombra del faro (`headlight.castShadow`, de noche) cambia
-// la cantidad de sombras de spot en la clave de todos los programas, y al hacerse de noche se recompilaba
-// todo de golpe. Y la lluvia, que de día está oculta y compila al primer chaparrón. three guarda los dos
-// programas de cada material: al cambiar, encuentra el que ya está.
+// Toda la escena, antes de sacar el cartel de carga. Y la lluvia, que de día está oculta y compila al primer chaparrón.
+// La sombra del faro (`headlight.castShadow`, de noche) cambia la clave de todos los programas: hay dos de cada uno. Acá se esperaban los dos, y en
+// la RN 2 eran 50 programas y unos 15 s mirando el cartel para ver la noche que todavía no era. El otro se compila manejando (anochece).
 async function precompileVariants() {
   const wet = rain.mesh.visible;
   rain.mesh.visible = effects.mesh.visible = true;
   try {
-    await precompile(scene);
-    if (G.sol || G.faroSombra) await precompileFor(scene, scene, G, !esNoche());
+    // Si mientras tanto se hizo de noche, de nuevo: antes de jugar la sombra cambia sin esperar.
+    for (let hecha = null; hecha !== deNoche; ) {
+      hecha = deNoche;
+      await precompile(scene);
+    }
   } finally {
     rain.mesh.visible = wet;
     effects.mesh.visible = false;
@@ -751,13 +765,16 @@ async function precompileVariants() {
 let pendiente = null, // lo compilado, que entra al empezar el próximo cuadro
   turno = null, // el cambio en curso
   otraVariante = 0;
-async function compila(g, noche, sigue = () => true) {
+// despacio: de a uno, esperando que esté, para no ocupar todos los núcleos mientras se maneja.
+async function compila(g, noche, sigue = () => true, despacio = false) {
+  const de = despacio ? 1 : 3;
   // Dos vueltas: lo que llegó a la escena mientras tanto.
   for (let turn = 0; turn < 2; turn++) {
     const list = distinct(scene),
       jobs = [];
-    for (let k = 0; k < list.length && sigue(); k += 3) {
-      const some = list.slice(k, k + 3);
+    for (let k = 0; k < list.length && sigue(); k += de) {
+      const some = list.slice(k, k + de);
+      if (despacio) await jobs.at(-1);
       jobs.push(precompileFor({ traverse: (f) => some.forEach(f), traverseVisible() {} }, scene, g, noche));
       await new Promise((ok) => setTimeout(ok, 30));
     }
@@ -770,7 +787,15 @@ async function compila(g, noche, sigue = () => true) {
  * hora, los colores y la fuerza de los faros no esperan.
  */
 function anochece() {
-  const va = light.night > 0.5;
+  const va = light.night > 0.5,
+    // El límite cae con el sol 3° abajo del horizonte; desde los 9° arriba faltan unos dos minutos de juego.
+    cerca = jugando && (G.sol || G.faroSombra) && Math.abs(light.dir.y + 0.05) < 0.2;
+  // Falta poco: la otra variante, de a un programa, para que al cruzar el límite esté casi toda.
+  if (cerca && !porCambiar && va === deNoche && !anocheciendo) {
+    const yo = ++otraVariante;
+    compila(G, !va, () => yo === otraVariante && !cambiando && !anocheciendo, true).catch(() => {});
+  }
+  porCambiar = cerca;
   if (va !== deNoche && !anocheciendo) {
     if (jugando && (G.sol || G.faroSombra)) {
       const g = G;
@@ -832,16 +857,13 @@ function aplica(g) {
   }
   shadowX = Infinity;
   settling = Math.max(settling, performance.now() + 1500);
-  // La otra variante (de noche o de día), después y sin apuro: si no, se compilaba toda junta al hacerse de noche.
-  if (clave(era) !== clave(g) && (g.sol || g.faroSombra)) {
-    const yo = ++otraVariante;
-    setTimeout(() => yo === otraVariante && compila(g, !esNoche(), () => yo === otraVariante && !cambiando).catch(() => {}), 1500);
-  }
+  // La otra variante (de noche o de día), otra vez si falta poco: con otra clave no sirve lo adelantado.
+  if (clave(era) !== clave(g)) porCambiar = false;
 }
 // Lo que toma sus números de G y no de cada cuadro.
 function entra() {
   post.ajusta(G);
-  Object.assign(dibujo, G.detalle, { hondo: G.hondo, lejos: G.lejos, limite: G.limite });
+  Object.assign(dibujo, G.detalle, { hondo: G.hondo, lejos: G.lejos, limite: G.limite, copa: !!G.sombra.copa });
   dibujo.v++;
   nightUniforms.lampN.value = G.lamparas;
   nightUniforms.carN.value = G.faros;
@@ -1911,7 +1933,8 @@ function skid(y, time) {
 const look = new T.Vector3(),
   shadowLook = new T.Vector3();
 let shadowCam = -1,
-  shadowTick = 0;
+  shadowTick = 0,
+  shadowEdad = 0; // cuadros desde que se dibujó entera
 // Un cuadro: en alta con post-proceso (post.js), en baja directo. survey/fps.mjs lo usa para medir.
 const draw = (globalThis.__draw = () => {
   if (G.directo || globalThis.__sinPost) renderer.render(scene, camera);
@@ -2487,6 +2510,7 @@ function plunge() {
   scene.fog.density *= 0.06 + 0.94 * k; // desde un kilómetro de alto, con más, la ciudad entraba gris
 }
 const ritmo = new Ritmo(),
+  sano = new Sano(),
   sombrasPie = new SombrasPie(scene);
 function frame(now) {
   requestAnimationFrame(frame);
@@ -2510,6 +2534,7 @@ function frame(now) {
     sound.silencio();
     return;
   }
+  sano.mira(p); // acá también: si un error cortó el cuadro anterior por la mitad, no se llegó a la de abajo
   if (now > stream) {
     stream = now + 600;
     editor.refresh();
@@ -2697,6 +2722,7 @@ function frame(now) {
       distance += Math.hypot(x - p.x, z - p.z);
     }
   }
+  sano.mira(p); // antes que la cámara: ella suaviza desde el cuadro anterior y un NaN no se le va más
   picadas.enVacio(p);
   // Con el camino todavía cargando el auto está quieto: el reloj del tramo también. A la policía hay que perderla antes.
   if (!waiting) rally?.tick(dt, { p, world, keys: police.level ? {} : held, say: deTipo("viaje"), voice: sayNote });
@@ -3142,12 +3168,15 @@ function frame(now) {
   sun.shadow.soloCerca = false;
   if (
     (G.sombra.tiempo && shadowTick === 0) ||
+    // En Baja, una vez por segundo: los árboles que llegan con la foto, con el auto quieto, quedaban sin sombra y aparecía de golpe al andar 5 m.
+    ++shadowEdad > 60 ||
     world.district.shadowDirty ||
     Math.hypot(camera.position.x - shadowX, camera.position.z - shadowZ) > G.sombra.cada ||
     look.dot(shadowLook) < G.sombra.giro ||
     (garage.corte || cam) !== shadowCam
   ) {
     world.district.shadowDirty = false;
+    shadowEdad = 0;
     shadowX = camera.position.x;
     shadowZ = camera.position.z;
     shadowLook.copy(look);

@@ -27,3 +27,9 @@ test("salar: en la sal no se planta nada", () => {
   const w = readFileSync(new URL("../mapa/world.js", import.meta.url), "utf8");
   assert.match(w, /if \(salada\?\.\[v \* 256 \+ u\]/);
 });
+test("salar: el pasto de Ultra lee la cobertura marcada; la tesela vuelve a la original apenas se plantan los árboles", () => {
+  const w = readFileSync(new URL("../mapa/world.js", import.meta.url), "utf8"), p = readFileSync(new URL("../graficos/cine-pasto.js", import.meta.url), "utf8");
+  assert.match(w, /for \(let k = 0; k < paso; k\+\+\) classes\.fill\(80,/, "el bloque entero, no un punto de cada cuatro");
+  assert.match(w, /tile\.cover = tile\.marcada = \{ \.\.\.seco, classes \}/);
+  assert.match(p, /t\?\.marcada;\s+d\[[^\]]+\] = k && sampleClass\(k\.classes, k\.n, t\.X, t\.Z, world\.size, ax, az\) === 80 \? 255/);
+});

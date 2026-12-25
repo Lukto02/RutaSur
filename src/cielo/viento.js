@@ -28,12 +28,16 @@ export function conViento(material, cual) {
     clave = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = function (shader, renderer) {
     antes?.call(this, shader, renderer);
-    if (cine.on) return;
+    if (cine.on) {
+      // Una lámina de pasto no es una pared: con esta marca la oclusión de Ultra (cine-post.js) casi no la cuenta. Al pie de cada mata salía un trazo negro.
+      if (cual === "mata") shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", "#include <opaque_fragment>\n gl_FragColor.a=2.;");
+      return;
+    }
     shader.uniforms.aire = vientoUniforms.aire;
     const v = shader.vertexShader;
     if (!v.includes("#include <project_vertex>")) console.warn("viento: falta el ancla");
     shader.vertexShader = "uniform vec2 aire;\n" + v.replace("#include <project_vertex>", `#ifdef USE_INSTANCING\n { ${RAFAGA} ${FORMAS[cual]} } }\n#endif\n#include <project_vertex>`);
   };
-  material.customProgramCacheKey = () => clave() + (cine.on ? "" : "|viento-" + cual);
+  material.customProgramCacheKey = () => clave() + (cine.on ? (cual === "mata" ? "|marca-mata" : "") : "|viento-" + cual);
   return material;
 }

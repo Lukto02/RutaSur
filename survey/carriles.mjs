@@ -7,7 +7,7 @@ await Promise.all(process.argv.slice(2).map(async (a) => {
   const [n, lat, lon] = a.split(","),
     p = await b.newPage({ viewport: { width: 320, height: 180 } });
   try {
-    await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=baja&hora=14`, { waitUntil: "commit", timeout: 60000 });
+    await p.goto(`http://localhost:${process.env.PUERTO || 5197}${process.env.RAIZ || "/"}?lat=${lat}&lon=${lon}&calidad=baja&hora=14`, { waitUntil: "commit", timeout: 60000 });
     await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__police?.city?.graph?.edges, undefined, { timeout: 100000 });
     await p.waitForTimeout(3000);
     const r = await p.evaluate(() => {

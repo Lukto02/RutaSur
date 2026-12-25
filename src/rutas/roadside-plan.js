@@ -415,7 +415,15 @@ export const FENCE = { motorway: 32, trunk: 24, primary: 20, secondary: 15, tert
  * [[a, b]] paños de poste a poste, gates: [{ x, z, dx, dz, w }] tranqueras donde un camino de tierra,
  * de servicio o una huella cruza el alambrado }.
  */
-export function fenceLine(chain, o, { step = 10, runs = [], onRoad, blocked = () => false, roadsAcross = () => null, inside = () => true }) {
+export function fenceLine(chain, o, opciones) {
+  const pasos = fenceSteps(chain, o, opciones);
+  for (;;) {
+    const r = pasos.next();
+    if (r.done) return r.value;
+  }
+}
+/** En pasos, un poste cada uno: en una cadena larga de Córdoba, preguntar si está rodeado de ciudad eran decenas de ms seguidos. */
+export function* fenceSteps(chain, o, { step = 10, runs = [], onRoad, blocked = () => false, roadsAcross = () => null, inside = () => true }) {
   const spans = [],
     gates = [];
   const post = (d) => {
@@ -427,6 +435,7 @@ export function fenceLine(chain, o, { step = 10, runs = [], onRoad, blocked = ()
   let prev = null,
     gap = 0;
   for (let d = 0; d <= chain.length; d += step) {
+    yield;
     const P = post(d);
     const town = inTown(runs, d);
     const ok = !town && inside(P[0], P[1]) && !onRoad(P[0], P[1], 2) && !blocked(P[0], P[1]);

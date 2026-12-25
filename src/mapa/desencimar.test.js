@@ -48,6 +48,12 @@ test("ni sobre las vías ni en el agua, salvo lo de OSM", () => {
   const r = fueraDeLugar([caja(0, 0, 10, 10), caja(0, 0, 10, 10, { osm: true }), caja(0, 10, 10, 20), caja(110, 0, 120, 10)], { vias, agua });
   assert.deepEqual(r.map((h) => [h.x, h.z, !!h.osm]), [[5, 5, true], [5, 15, false]]);
 });
+test("el relleno no se mete en el agua ni con una esquina, ni pisa una fuente; rozar la orilla, sí", () => {
+  const orilla = (x) => x - 100, agua = (x) => orilla(x) > -0.5,
+    hondo = (x, z) => orilla(x) > 1 || Math.hypot(x - 50, z - 50) < 3,
+    casas = [caja(80, 0, 102.5, 40), caja(80, 60, 100.6, 100), caja(52, 40, 70, 60), caja(40, 40, 60, 60), caja(0, 0, 10, 10), caja(80, 0, 102.5, 40, { osm: true })];
+  assert.deepEqual(fueraDeLugar(casas, { agua, hondo }).map((h) => casas.indexOf(h)), [1, 4, 5]);
+});
 test("en ladera la casa asoma: sube poco si tiene frente y suma un piso si hace falta; en llano no cambia", () => {
   const v = caja(0, 0, 10, 12).vertices;
   assert.deepEqual(enLadera(v, () => 3, 3, 3.2, true), { y: 3, h: 3.2 });

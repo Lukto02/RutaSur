@@ -231,6 +231,21 @@ function piece(r, a, b, pt, solid, overlaps, green, deck, joined, guard, foco) {
             shade(SLOPE, 0.9 + (n % 7) * 0.03, ((n >> 3) % 5) * 0.03 - 0.03),
           );
         }
+        // El pie se pierde en el suelo: cambiaba de pasto, o de pasto a arena, en una línea recta (RN 9 en el Carcarañá, Mina Clavero). uv.x va de 0
+        // (tapa todo) a 1 (nada), que es lo que lee el sombreador (DESHILACHA, world.js).
+        if (green.falda && ha <= runA + 0.1 && hb <= runB + 0.1) {
+          const ancho = r.campo > 0.5 ? 4 : 2, // en el pueblo hay menos lugar
+            pie = (t, hh, k) => pt(t, s * (w + slope(hh, runOf(t)) * fall(hh, runOf(t)) + ancho * k), 0.08, true),
+            pisa = [[a, ha], [mid, h], [b, hb]].some(([t, hh]) => {
+              const [px, , pz] = pie(t, hh, 1);
+              return overlaps(px, pz, 0.3, r);
+            });
+          for (const [k0, k1] of pisa ? [] : [[0, 0.5], [0.5, 1]]) {
+            const p = [pie(a, ha, k0), pie(b, hb, k0), pie(b, hb, k1), pie(a, ha, k1)];
+            green.falda.tri(p[0], p[1], p[2], SLOPE, [k0, -7, k0, -7, k1, -7]);
+            green.falda.tri(p[0], p[2], p[3], SLOPE, [k0, -7, k1, -7, k1, -7]);
+          }
+        }
       } else {
         // Muro de contención.
         wall(s * (w + 0.25), -h - 0.3, 0.06, CONCRETE_DARK);

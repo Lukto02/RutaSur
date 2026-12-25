@@ -876,39 +876,49 @@ function articulated(name, tm, rm, hitch, kingpinZ, axleZ, extra = {}) {
   return whole;
 }
 
-function buildSemi(name, lod) {
+function* buildSemi(name, lod) {
   const s = SEMIS[name];
   const bt = new Builder(lod);
   const t = tractor(bt, { high: s.high, tipo: s.tipo });
+  yield;
   const tm = toModel(name + ":tractor", bt, { W: t.W });
+  yield;
   const br = new Builder(lod);
   const c = semiChassis(br, s.L, s.fy, { deck: s.deck !== false, guarda: s.guarda !== false });
+  yield;
   s.body(br, s.L, s.fy);
+  yield;
   const rm = toModel(name + ":semi", br, { W: 2.6 });
+  yield;
   // Todo en las coordenadas centradas de cada pieza (+ dz).
   const whole = articulated(name, tm, rm, { z: t.hitchZ + tm.dz, y: t.hitchY }, c.kingpinZ + rm.dz, c.axleZ + rm.dz);
   whole.cabBack = t.cabBack + tm.dz;
   return whole;
 }
 
-function buildAcopladoModel(name, lod) {
+function* buildAcopladoModel(name, lod) {
   const bt = new Builder(lod);
   const t = buildCamionTolva(bt, name === "acoplado-viejo");
+  yield;
   const tm = toModel(name + ":camion", bt, { W: 2.6 });
+  yield;
   const br = new Builder(lod);
   const a = buildAcoplado(br);
+  yield;
   const rm = toModel(name + ":acoplado", br, { W: 2.6 });
+  yield;
   return articulated(name, tm, rm, { z: t.hitchZ + tm.dz, y: t.hitchY }, a.kingpinZ + rm.dz, a.axleZ + rm.dz);
 }
 
-function build(name, lod) {
-  if (SEMIS[name]) return buildSemi(name, lod);
-  if (name.startsWith("acoplado")) return buildAcopladoModel(name, lod);
+function* build(name, lod) {
+  if (SEMIS[name]) return yield* buildSemi(name, lod);
+  if (name.startsWith("acoplado")) return yield* buildAcopladoModel(name, lod);
   const f = RIGIDS[name];
   if (!f) return null;
   const b = new Builder(lod);
-  const r = f(b),
-    m = toModel(name, b, { W: r.W });
+  const r = f(b);
+  yield;
+  const m = toModel(name, b, { W: r.W });
   // Las puertas del colectivo, en los ejes del tránsito (la trompa a -z, la puerta del lado +x).
   if (r.urbano) Object.assign(m, { urbano: true, vanos: r.vanos.map((v) => ({ z0: -(v.a + m.dz), z1: -(v.b + m.dz), y0: v.y0, y1: v.y1 })) });
   return m;
@@ -916,11 +926,30 @@ function build(name, lod) {
 
 // Modelo de un camión (lod 0: el completo, para verlo de cerca; 1: el liviano, para el tránsito y los
 // estacionados). Se arma la primera vez y queda guardado. null si no existe.
-const cache = new Map();
-export function truckModel(name, { lod = 1 } = {}) {
+const cache = new Map(),
+  enObra = new Map(); // los que se están armando en pasos: el tractor y el remolque piden el mismo camión y lo adelantan entre los dos
+export function truckModel(name, o) {
+  const pasos = truckSteps(name, o);
+  for (;;) {
+    const r = pasos.next();
+    if (r.done) return r.value;
+  }
+}
+/** Lo mismo en pasos: el semi de cerca, entero, son más de 100 ms (fleet.js da un paso por cuadro). */
+export function* truckSteps(name, { lod = 1 } = {}) {
   const key = name + ":" + lod;
-  if (!cache.has(key)) cache.set(key, build(name, lod));
+  while (!cache.has(key)) {
+    if (!enObra.has(key)) enObra.set(key, build(name, lod));
+    const r = enObra.get(key).next();
+    if (r.done) cache.set(key, r.value), enObra.delete(key);
+    else yield;
+  }
   return cache.get(key);
+}
+/** Suelta el de cerca, que pesa hasta 20 MB: si vuelve a hacer falta se arma otra vez. */
+export function sueltaCamion(name) {
+  cache.delete(name + ":0");
+  enObra.delete(name + ":0");
 }
 
 // Para la vitrina (y por si algún día se bajan modelos): hoy no hay nada que cargar.
