@@ -308,7 +308,7 @@ export const ESTILOS = {
   // chapa a dos aguas, galpones, chimeneas, poco árbol.
   patagonia: {
     walls: [[0xa85044, 2], [0x67896f, 1.5], [0x5f7896, 1.5], [0xd6b869, 1.5], [0xeeeeea, 5], [0x9db7c4, 1.5], [0xc98256, 1], [0xc9c3b6, 4], [0xb3b1ab, 2]],
-    roofs: [0x9c3a2e, 0x3f6b4c, 0x3c5a85, 0x8a8f93, 0x5b5f63],
+    roofs: [0x8a463b, 0x3f6b4c, 0x3c5a85, 0x8a8f93, 0x5b5f63],
     pitched: 0.8,
     steep: 1.25,
     fronts: [2, 3, 1, 2, 1, 2],
@@ -325,7 +325,7 @@ export const ESTILOS = {
   // madera, lengas, ñires y serbales chicos.
   fueguino: {
     walls: [[0xe9e6de, 4], [0xb5473a, 2], [0x5e8a6a, 2], [0x5b7fa6, 2], [0xe0b75c, 2], [0xb98a5e, 2], [0x8fb4c9, 1]],
-    roofs: [0x9c3a2e, 0x3f6b4c, 0x3c5a85, 0x5b5f63],
+    roofs: [0x8a463b, 0x3f6b4c, 0x3c5a85, 0x5b5f63],
     pitched: 0.95,
     steep: 1.5,
     fronts: [2, 5, 0.3, 2, 1, 1],

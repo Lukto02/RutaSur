@@ -34,7 +34,8 @@ export function carriageway(cls, oneway, ramp, lanes, campo = 0) {
     return { lanes: k, width: k * 3.6 + 1.6 };
   }
   if (oneway && ROUTE.has(cls)) {
-    const k = n || (cls === "motorway" ? 3 : 2);
+    // Sin dato: tres carriles por mano en la ciudad y dos en el campo (Córdoba–Rosario, foto de Panoramax: dos de 3,65 y banquina asfaltada).
+    const k = n || (cls === "motorway" && campo <= 0.5 ? 3 : 2);
     return { lanes: k, width: k * 3.6 + 2.4 };
   }
   // En OSM "lanes" cuenta sólo los carriles de circulación, no el de estacionamiento. Una calzada

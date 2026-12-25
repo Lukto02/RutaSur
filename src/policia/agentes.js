@@ -12,13 +12,13 @@ const clamp = (x, a, b) => max(a, min(b, x)),
 
 /** Le pone a una persona de gente.js el uniforme: campera refractaria con bandas, pantalón azul, borceguíes y gorra. */
 export function vestirAgente(p) {
-  Object.assign(p.ropa, { arriba: 0xc6e02a, abajo: 0x1b2740, cosas: 0x1b2740, abrigo: false, corta: false, short: false, pollera: false, gorra: true, mochila: false, bolsa: false, paraguas: false, largo: false, chaleco: true, talla: 1.01, ancho: 1.06 });
+  Object.assign(p.ropa, { arriba: 0xc6e02a, abajo: 0x1b2740, cosas: 0x1b2740, abrigo: false, corta: false, short: false, pollera: false, gorra: true, mochila: false, bolsa: false, paraguas: false, largo: false, chaleco: true, talla: 1.01, ancho: 1.06, bajo: "vestir", calzado: "bota", colorZapato: 0x141414, gorro: "gorra", colorGorro: 0x1b2740, estampa: 0, cartera: false, baston: false });
   p.agente = true;
   p.e = "agente";
   return p;
 }
 export function agente(gente, x, z, h) {
-  const p = vestirAgente(gente.nuevo(x, z, h));
+  const p = vestirAgente(gente.nuevo(x, z, h, "adulto"));
   gente.list.splice(gente.list.indexOf(p), 1); // lo mueve quien lo pidió
   return Object.assign(p, { h, pose: POSE.nada, va: 0 });
 }

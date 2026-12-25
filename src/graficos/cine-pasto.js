@@ -91,7 +91,7 @@ void main(){
   vec3 base=vec3(.138,.166,.064)*region.rgb;
   base=mix(base,vec3(1.08,1.,.68)*dot(base,L),region.w*2.5);
   float alto=0.; vec3 c=base;
-  vec2 cu=texture2D(cubre,(vW.xz-caja)/${LADO.toFixed(1)}+.5).rg; float urbano=smoothstep(.6,.95,cu.r);
+  vec3 cu=texture2D(cubre,(vW.xz-caja)/${LADO.toFixed(1)}+.5).rgb; float urbano=smoothstep(.6,.95,cu.r);
 #ifdef FOTO
   vec3 f=mix(liso,texture2D(foto,vU).rgb,conFoto);
   float lum=dot(f,vec3(.2126,.7152,.0722)),tl=pow(lum+1e-4,.85)*.8;
@@ -115,6 +115,7 @@ void main(){
   if(vC.g>vC.r*1.05&&vC.g>vC.b*1.45&&vC.g>.12&&ny>.8) alto=mix(62.,26.,urbano);
 #endif
 #endif
+  alto*=step(cu.b,.5); // en la playa no crece pasto
   if(alto>0.) o.rgb=vec3(min(c.r,.99)+2.*max(1.,floor(alto+.5)),c.gb);
 #endif
   gl_FragColor=o; }`;
@@ -184,7 +185,7 @@ void main(){
       if (!m.visible) return;
       if (m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && m.geometry?.attributes.position) {
         const mat = [].concat(m.material)[0];
-        if (!mat.transparent && mat.visible !== false && !mat.isShaderMaterial) {
+        if ((!mat.transparent || mat.userData.piso) && mat.visible !== false && !mat.isShaderMaterial) {
           if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
           esfera.copy(m.geometry.boundingSphere).applyMatrix4(m.matrixWorld);
           if (Math.hypot(esfera.center.x - x, esfera.center.z - z) < esfera.radius + R && !(suelta && esfera.radius > 900)) out.push(m);
@@ -217,6 +218,10 @@ void main(){
           }
         d[(j * CUBRE + i) * 4] = (casas / 9) * 255;
         d[(j * CUBRE + i) * 4 + 1] = (pelado / 9) * 255;
+        // La arena de la playa (agua.js): el satélite la mezcla con lo de al lado y en Mar del Plata había pasto hasta el agua.
+        const ax = this.x + (i + 0.5) * px - LADO / 2,
+          az = this.z + (j + 0.5) * px - LADO / 2;
+        d[(j * CUBRE + i) * 4 + 2] = (world.tile?.(ax, az)?.terrain?.agua?.pinta(ax, az)[0] || 0) * 255;
       }
     this.cubre.needsUpdate = true;
   }

@@ -5,6 +5,7 @@
 import * as T from "three";
 import { NIGHT } from "../vehiculos/models.js";
 import { dibujo } from "../graficos/graficos.js";
+import { blando } from "../terreno/mezcla-suelo.js";
 import { carteles, chevrones, guardarrailes, relevar, sinPaso } from "./rutas-detalle-plan.js";
 
 const AMARILLO = "#f3c313",
@@ -761,6 +762,7 @@ export function arrastre(lote, pt, t, afuera, ancho, w, color) {
 /** El material del borde: el de la calle, que se deshace en mordidas, ripio suelto y arena. `m`: una copia de `base`. */
 export function materialBorde(m, base) {
   m.name = "";
+  blando(m); // se mezcla con el asfalto y con la banquina
   // Menos que la pintura: la línea blanca va arriba (con el corrimiento de `encima` la tapaba de lejos, a pedazos).
   m.polygonOffsetFactor = -1.3;
   m.polygonOffsetUnits = -3;
@@ -773,14 +775,21 @@ export function materialBorde(m, base) {
       de,
       `#include <color_fragment>
  { float lejosB=length(cameraPosition.xz-worldXZ);
-   if(lejosB>BORDE_RUTA) discard;
+   float pxB=length(fwidth(worldXZ)),tapaB;
    float tramo=smoothstep(.34,.66,roadNoise(worldXZ/17.+5.));
    float n=roadNoise(worldXZ/1.15)*.55+roadNoise(worldXZ/.34+9.)*.3+roadNoise(worldXZ/.09)*.15;
    // Adentro: la mordida, más honda en los tramos rotos, y piedritas sueltas. Afuera se deshace en la banquina.
    float mordida=(n-.42)*(.14+.62*tramo);
-   float piedra=step(.955-.05*tramo,roadHash(floor(worldXZ*16.)))*step(-roadUV.x,.5*roadNoise(worldXZ/2.3)+.15*tramo)*step(lejosB,28.);
-   if(roadUV.y<.97){ if(roadUV.x*1.05>n+.12+.25*tramo||n+roadUV.x*.4<.34) discard; }
-   else if(roadUV.x<0.? (-roadUV.x>mordida&&piedra<.5) : (roadUV.x>.2+.55*n)) discard;
+   // Cada piedrita con su lugar y su tamaño adentro de la celda: con la celda entera se veían cuadraditos.
+   vec2 gq=worldXZ*15.,gc=floor(gq),go=fract(gq)-.5-(vec2(roadHash(gc+3.1),roadHash(gc+7.7))-.5)*.5;
+   float gr=.12+.2*roadHash(gc+11.3);
+   float piedra=step(.93-.06*tramo,roadHash(gc))*(1.-smoothstep(gr*.75,gr+15.*pxB,length(go)))*step(-roadUV.x,.5*roadNoise(worldXZ/2.3)+.15*tramo)*(1.-smoothstep(16.,28.,lejosB));
+   if(roadUV.y<.97) tapaB=smoothstep(0.,.22,n+.12+.25*tramo-roadUV.x*1.05)*smoothstep(-.06,.08,n+roadUV.x*.4-.34);
+   else if(roadUV.x<0.) tapaB=max(smoothstep(-.02-pxB,.05+pxB,mordida+roadUV.x),piedra);
+   else tapaB=1.-smoothstep(.06+.5*n,.24+.62*n,roadUV.x);
+   tapaB*=1.-smoothstep(BORDE_RUTA*.7,BORDE_RUTA,lejosB);
+   if(tapaB<.02) discard;
+   diffuseColor.a=tapaB;
  }
 `,
     );

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Pueblo, TIPO, leerPueblos, rectangulo } from "./pueblos.js";
 import { Obra } from "./pueblos-kit.js";
-import { iglesia, municipio, estacion } from "./pueblos-edificios.js";
-import { plaza, adentro, trazado, medida } from "./pueblos-plaza.js";
+import { iglesia, iglesiaDe, sismica, municipio, estacion } from "./pueblos-edificios.js";
+import { plaza, adentro, trazado, medida, centro, civica } from "./pueblos-plaza.js";
 import { closest } from "../fisica/physics.js";
 
 const cuadrado = (x, z, l) => [[x - l, z - l], [x + l, z - l], [x + l, z + l], [x - l, z + l]],
@@ -39,6 +39,20 @@ test("iglesia, comuna, estación: enteras, fuera de la calle y con el choque de 
   // La iglesia mira a la plaza (al sur: su -z apunta a +z del mundo).
   const i = p.enteros.find((q) => q.clase === "iglesia");
   assert.ok(-Math.cos(i.h) > 0.9);
+});
+test("la plaza tiene arboleda sin pedirla por la dirección, y ningún árbol cae en un sendero ni en el medio", async () => {
+  const p = await nuevo();
+  assert.ok(p.arboles.length > 30, `${p.arboles.length} árboles en una hectárea`);
+  for (const [x, z] of p.arboles) assert.ok(adentro(p.plazas[0].ring, x, z) && Math.hypot(x, z) > 9);
+});
+test("los senderos van arriba del manto verde donde el mapa base trae pasto, y al ras del suelo donde no", async () => {
+  const p = await nuevo();
+  p.verdes = [cuadrado(0, 0, 40)];
+  p.montar({ group: { add() {} }, suelo: () => 9.84, manto: () => 9.955 });
+  assert.ok(p.sueloPlaza(0, 0) > 9.955 && p.sueloPlaza(60, 0) === 9.84);
+  const q = await nuevo();
+  q.montar({ group: { add() {} }, suelo: () => 9.84 });
+  assert.equal(q.sueloPlaza(0, 0), 9.84);
 });
 test("determinista", async () => {
   const f = (p) => JSON.stringify(p.enteros.map((q) => [q.clase, q.x, q.z, q.w, q.d, q.h, q.seed]));
@@ -89,6 +103,37 @@ test("plaza: senderos y muebles adentro del anillo", () => {
     assert.ok(k.triangulos > 500 && k.triangulos < 12000, estilo + k.triangulos);
     assert.ok(p.choques.length && p.choques.every((c) => adentro(ring, c.x, c.z)));
   }
+});
+test("la plaza principal de una ciudad es un paseo embaldosado; la de un pueblo, no", () => {
+  const ring = cuadrado(0, 0, 55),
+    arma = (poblacion, sendas = []) => {
+      const k = new Obra(),
+        p = { ring, sendas, detalles: [], principal: true, pueblo: "Prueba", poblacion, estilo: "riojano", seed: 7, suelo: () => 0, cartel() {} };
+      for (const _ of plaza(k, new Obra(), p));
+      return { k, p, baldosa: k.mat.filter((m, i) => i % 2 === 0 && m === 10).length };
+    };
+  const ciudad = arma(180000),
+    pueblo = arma(9000);
+  assert.ok(ciudad.baldosa > 500 && pueblo.baldosa === 0, `${ciudad.baldosa} ${pueblo.baldosa}`);
+  assert.ok(ciudad.p.choques.length > pueblo.p.choques.length, "más faroles");
+  assert.ok(ciudad.k.mat.filter((m, i) => i % 2 === 0 && m === 9).length > 2 * pueblo.k.mat.filter((m, i) => i % 2 === 0 && m === 9).length, "césped en los canteros");
+  assert.ok(ciudad.k.triangulos < 17000, String(ciudad.k.triangulos));
+  assert.ok(civica(ciudad.p) && !civica({ ...ciudad.p, principal: false }));
+  // Con pocos senderos en el mapa van las diagonales; el paseo del borde no sale de la plaza.
+  const { sendas } = centro({ ...ciudad.p, sendas: [{ w: 2.8, p: [[-50, 0], [50, 0]] }] });
+  assert.ok(sendas.length > 5);
+  for (const s of sendas) for (const [x, z] of s.p) assert.ok(Math.abs(x) < 55 && Math.abs(z) < 55);
+});
+test("la iglesia principal de una ciudad es una catedral y no una capilla de adobe", () => {
+  for (let seed = 0; seed < 60; seed++) {
+    assert.ok(["dostorres", "clasica"].includes(iglesiaDe({ estilo: "cuyo", seed, marcas: 3, w: 35, poblacion: 180219, sismo: sismica(-29.41, -66.86) })));
+    assert.ok(["moderna", "romanica"].includes(iglesiaDe({ estilo: "cuyo", seed, marcas: 3, w: 26, poblacion: 522029, sismo: sismica(-31.54, -68.53) })));
+  }
+  assert.ok([...Array(60).keys()].some((seed) => iglesiaDe({ estilo: "noa", seed, marcas: 3, w: 14, poblacion: 3000 }) === "colonial"), "la de un pueblo del NOA sigue igual");
+  const k = new Obra(),
+    l = new Obra();
+  for (const _ of iglesia(k, l, { w: 35, d: 72, marcas: 3, seed: 5, estilo: "noa", poblacion: 180219, bajo: 0.6, cartel() {} }));
+  assert.ok(k.pos.every(Number.isFinite) && k.triangulos < 6000 && l.triangulos < 260, `${k.triangulos} ${l.triangulos}`);
 });
 test("rectángulo mínimo", () => {
   const c = Math.cos(0.4),

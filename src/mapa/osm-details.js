@@ -20,6 +20,19 @@ function load(i11, j11) {
   );
 }
 
+/** Los semáforos de la tesela z14 (i, j) y de margin teselas alrededor (sin pasar de la z11): para saber dónde está el centro (costados.js). */
+export async function semaforosCerca(i, j, at, margin = 0.25) {
+  const s = (await load(i >> 3, j >> 3))?.s || [],
+    k = 8 / 65536,
+    out = [];
+  for (let n = 0; n < s.length; n += 2) {
+    const fi = (i >> 3) * 8 + s[n] * k,
+      fj = (j >> 3) * 8 + s[n + 1] * k;
+    if (fi >= i - margin && fi <= i + 1 + margin && fj >= j - margin && fj <= j + 1 + margin) out.push(at(fi, fj));
+  }
+  return out;
+}
+
 export const PAVING = { concrete: 1, sett: 2, asphalt: 3 };
 
 /**

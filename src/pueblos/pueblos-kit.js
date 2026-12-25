@@ -9,7 +9,7 @@ import { NIGHT } from "../vehiculos/models.js";
 import { nightUniforms } from "../cielo/daylight.js";
 import { rainUniforms } from "../cielo/rain.js";
 
-export const MAT = { liso: 0, revoque: 1, ladrillo: 2, piedra: 3, tabla: 4, chapa: 5, teja: 6, vidrio: 7, luz: 8, verde: 9 };
+export const MAT = { liso: 0, revoque: 1, ladrillo: 2, piedra: 3, tabla: 4, chapa: 5, teja: 6, vidrio: 7, luz: 8, verde: 9, baldosa: 10 };
 const RAD = Math.PI / 180;
 
 export class Obra {
@@ -304,7 +304,7 @@ export function material() {
       .replace("#include <color_vertex>", "#include <color_vertex>\n vColor.rgb*=vColor.rgb;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\n vMat=vec2(floor(materia.x*12.75+.5),materia.y); vPb=position; vPbN=normal;");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D pbRevoque,pbLadrillo; uniform float pbNoche,wet; varying vec2 vMat; varying vec3 vPb; varying vec3 vPbN;\nfloat pbH(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}")
+      .replace("#include <common>", "#include <common>\nuniform sampler2D pbRevoque,pbLadrillo; uniform float pbNoche,wet; varying vec2 vMat; varying vec3 vPb; varying vec3 vPbN;\nfloat pbH(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}\nfloat pbN(vec2 p){vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);return mix(mix(pbH(i),pbH(i+vec2(1.,0.)),f.x),mix(pbH(i+vec2(0.,1.)),pbH(i+1.),f.x),f.y);}")
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
@@ -346,7 +346,19 @@ export function material() {
               diffuseColor.rgb*=mix(1.,(.8+.22*sin(acr*27.)*(1.-smoothstep(20.,60.,dist)))*(.82+.36*pbH(vec2(floor(acr*4.3),fila)))*mix(.7,1.,smoothstep(0.,.25,fract(baja*3.2))),cerca);
             }
           }
-          else if(pbM>8.5) diffuseColor.rgb*=.72+.5*pbH(floor(uv*7.))*cerca+.25*(1.-cerca);
+          else if(pbM>9.5){
+            // Baldosa de 40 cm con guarda oscura cada 3,2 m: el solado de la plaza de una ciudad.
+            vec2 c=uv*2.5, e=min(fract(c),1.-fract(c));
+            float fino=1.-smoothstep(14.,45.,dist), guarda=max(step(.875,fract(uv.x/3.2)),step(.875,fract(uv.y/3.2)));
+            diffuseColor.rgb*=mix(1.,(.9+.18*pbH(floor(c)))*mix(.68,1.,smoothstep(.01,.05,min(e.x,e.y))),fino)*(1.-.24*guarda*cerca)*(.9+.1*g);
+          }
+          else if(pbM>8.5) {
+            // Una copa o un seto, por matas; el césped de los canteros (plano), manchones y hebras sin cuadrícula.
+            float mata=.72+.5*pbH(floor(uv*7.))*cerca+.25*(1.-cerca), claro=pbN(uv*.33)*.6+pbN(uv*1.1+7.)*.4;
+            float hebra=mix(.5,pbN(uv*vec2(31.,47.))*.6+pbN(uv.yx*vec2(17.,71.)+3.)*.4,1.-smoothstep(5.,22.,dist));
+            vec3 cesped=(.74+.3*claro+.42*(hebra-.5)+.12*(pbN(uv*6.)-.5)*cerca)*mix(vec3(.94,1.05,.9),vec3(1.12,1.02,.86),smoothstep(.45,.8,claro));
+            diffuseColor.rgb*=mix(vec3(mata),cesped,plano);
+          }
           if(pbM<6.5||pbM>8.5) diffuseColor.rgb*=1.-.2*wet;
         }`,
       )

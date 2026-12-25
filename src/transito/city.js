@@ -22,13 +22,17 @@ import { FUERZAS, MOVILES } from "../policia/moviles.js";
 import { ladoMixto, noPasar } from "../rutas/rutas-detalle-plan.js";
 import { crash, flat, pair, resolve } from "../fisica/collide.js";
 import { clamp } from "../fisica/physics.js";
-import { signalState } from "../calles/signals.js";
+import { CYCLE, signalState } from "../calles/signals.js";
+import { apurar, cantar, dobleFila, pasaEnAmarillo, sinGuiño } from "./criollo.js";
 import { deckAt } from "../calles/bridges.js";
 import { trailerFollow } from "../vehiculos/trucks.js";
 import { KINDS, pickKind, pickColor } from "../vehiculos/vehicles.js";
 import { caravana } from "./caravana.js";
 import { mirar, correr, frenar, playasDe, enZona } from "./peaje-transito.js";
 import { Giros, izquierdaVedada, salidas, seguir } from "../calles/giros.js";
+import { dejarlo, parada } from "./colectivos.js";
+import { encarar, medidas, mira, volante } from "./largos.js";
+import { cuantos, libreaDe } from "./taxis.js";
 
 // Clases de calle por donde anda el tránsito, su prioridad, su velocidad (km/h: la máxima argentina
 // de cada tipo; si el tramo trae `maxspeed` de OSM, ésa) y cuánto tránsito llevan (peso para elegir
@@ -102,8 +106,8 @@ export function follow(v, v0, gap, vl, al, P) {
 }
 const STEP = 3; // m entre muestras del carril (para esquivar estacionados)
 // Colores de las líneas de colectivos porteñas (la franja de abajo del O 405 toma el de la
-// instancia): rojo, azul, verde, amarillo, bordó.
-const LINES = [0xc62828, 0x1f4fa8, 0x23864a, 0xf2b705, 0x7b1f2b];
+// instancia): rojo, azul, verde, amarillo, bordó, celeste, naranja, negro, verde claro, violeta, azul noche.
+const LINES = [0xc62828, 0x1f4fa8, 0x23864a, 0xf2b705, 0x7b1f2b, 0x4fa3d8, 0xe0651c, 0x1c1e22, 0x7fae2e, 0x5b2f86, 0x123a5e];
 
 const cell = (x, z) => Math.floor(x / 64) + "," + Math.floor(z / 64);
 const NODE = 0.7; // puntas a menos de esto son el mismo nudo
@@ -446,7 +450,7 @@ function edge(seg, ux, uz, t0, t1, rural = false) {
   // Las puntas enteras, con los números del tramo (los semáforos y las pruebas las comparan).
   const [ax, az] = t0 > 0 ? [seg[0] + ux * t0, seg[1] + uz * t0] : seg,
     [bx, bz] = t1 < full ? [seg[0] + ux * t1, seg[1] + uz * t1] : [seg[2], seg[3]];
-  return { rural, seg, kind, rank, len, ux, uz, w, oneway, lanes, speed, posted: posted >= 10 && posted <= 140, ramp: !!seg.ramp, ring: !!seg.ring, narrow, ax, az, bx, bz, prof: new Map() };
+  return { rural, seg, kind, rank, len, ux, uz, w, oneway, lanes, speed, posted: posted >= 10 && posted <= 140, ramp: !!seg.ramp, ring: !!seg.ring, narrow, ax, az, bx, bz, prof: new Map(), noCabe: null };
 }
 
 // Sentido permitido: dir 1 es de a hacia b (el del dibujo, como oneway 1).
@@ -455,13 +459,15 @@ const allowed = (e, dir) => !e.shut && (!e.oneway || e.oneway === dir);
 // Rutas de doble mano con un carril por mano (de 80 km/h o más) donde se adelanta por la otra mano;
 // no sobre la doble línea amarilla (`noPassing` u OSM overtaking=no, si algún día vienen en el tramo).
 const passRoad = (e) => !e.oneway && e.lanes === 1 && !e.ramp && e.speed > 79 / 3.6 && !e.seg.noPassing && e.seg.overtaking !== "no";
+// Segundos de amarillo que le quedan a un semáforo que está en amarillo (signalState: termina a los 18 de cada vuelta).
+const rojoEn = (t, { sig, group }) => 18 - ((((t + sig.offset + group * (CYCLE / 2)) % CYCLE) + CYCLE) % CYCLE);
 // Corrimiento del centro de la mano propia al de la otra.
 const passWidth = (e) => e.w / 2;
 // Punta de llegada y de salida de un arco recorrido en `dir`.
 const head = (e, dir) => (dir > 0 ? e.b : e.a);
 // Corrimiento nominal del carril (a la derecha del eje del tramo, mirando hacia donde se va).
 // Carril 0: el de más a la derecha.
-function nominal(e, lane) {
+export function nominal(e, lane) {
   if (e.oneway) {
     const lw = e.w / e.lanes;
     return e.w / 2 - (lane + 0.5) * lw;
@@ -478,15 +484,19 @@ function nominal(e, lane) {
  * para que el corrimiento sea gradual. Una muestra sin lugar queda marcada (el auto para antes).
  */
 function profile(e, dir, lane, world, wide = false) {
-  const k = dir * 16 + lane + (wide ? 100 : 0),
-    half = wide ? 1.3 : 0.95;
+  // wide: medio largo del eje de la cápsula (un colectivo, 4,5 m; con los 2,3 del auto la cola rozaba el estacionado que ya había pasado).
+  const k = dir * 16 + lane + (wide ? 100 * Math.max(2, Math.round(wide === true ? 2 : wide)) : 0),
+    half = wide ? 1.3 : 0.95,
+    eje = wide > 2.3 ? wide : 2.3;
   let p = e.prof.get(k);
   if (p) return p;
   const n = Math.max(2, Math.ceil(e.len / STEP) + 1),
     off = new Float32Array(n),
     blocked = new Uint8Array(n);
   const c0 = nominal(e, lane),
-    cmin = e.oneway ? -e.w / 2 + half + 0.1 : -0.6;
+    cmin = e.oneway ? -e.w / 2 + half + 0.1 : -0.6,
+    derMax = Math.min(e.w / 2 - half - 0.1, c0 + e.w / e.lanes);
+  let der = null; // lo que se corre a la derecha
   const fx = e.ux * dir,
     fz = e.uz * dir,
     sx = dir > 0 ? e.ax : e.bx,
@@ -500,32 +510,57 @@ function profile(e, dir, lane, world, wide = false) {
     if (world && t - at > 6) {
       at = t;
       // Las islas de un peaje no: por ahí cada auto va a su vía (peaje-transito.js).
-      solids = world.obstacles(sx + fx * (t + 3), sz + fz * (t + 3), e.w / 2 + 7).filter((o) => !o.peaje);
+      solids = world.obstacles(sx + fx * (t + 3), sz + fz * (t + 3), e.w / 2 + 4.7 + eje).filter((o) => !o.peaje);
     }
     off[i] = c0;
     // Arriba de un puente los postes y las paredes son de la calle de abajo.
     if (!solids.length || (e.high && deckAt(e.seg, cx, cz) > 1.5)) continue;
     let ok = false;
-    for (let c = c0; c >= cmin - 1e-6; c -= 0.25) {
-      const px = cx - fz * c,
-        pz = cz + fx * c;
-      const free = solids.every((o) => segDist(px - fx * 2.3, pz - fz * 2.3, px + fx * 2.3, pz + fz * 2.3, o) > o[4] + half);
-      if (free) {
-        off[i] = c;
-        ok = true;
-        break;
+    // El largo entero; si así no hay por dónde, como un auto (dos estacionados enfrentados en diagonal no cierran la calle).
+    for (const l of eje > 2.3 ? [eje, 2.3] : [2.3]) {
+      for (let c = c0; c >= cmin - 1e-6 && !ok; c -= 0.25) {
+        const px = cx - fz * c,
+          pz = cz + fx * c;
+        if (solids.every((o) => segDist(px - fx * l, pz - fz * l, px + fx * l, pz + fz * l, o) > o[4] + half)) (off[i] = c), (ok = true);
       }
+      if (ok) break;
     }
+    // En mano única, el estacionado sobre el cordón izquierdo: se le pasa por la derecha, hasta una fila más allá. Buscando sólo hacia la izquierda
+    // el carril quedaba cerrado y el auto se plantaba ahí (Mendoza, Rivadavia).
+    if (!ok && e.oneway && lane > 0)
+      for (let c = c0 + 0.25; c <= derMax + 1e-6 && !ok; c += 0.25) {
+        const px = cx - fz * c,
+          pz = cz + fx * c;
+        if (solids.every((o) => segDist(px - fx * 2.3, pz - fz * 2.3, px + fx * 2.3, pz + fz * 2.3, o) > o[4] + half)) ((der ||= new Float32Array(n))[i] = c - c0), (ok = true);
+      }
     if (!ok) blocked[i] = 1;
   }
   // El auto sigue un punto 5-16 m adelante y corta camino: vuelve a su carril antes de terminar de
   // pasar. Se mantiene el corrimiento 6 m antes y después de lo que lo pide.
   const raw = Float32Array.from(off);
   for (let i = 0; i < n; i++) for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) off[i] = Math.min(off[i], raw[j]);
+  // Entre dos estacionados un largo no se arrima al cordón para volver a salir: sigue derecho si el hueco es de menos de 27 m.
+  if (eje > 2.3) {
+    const antes = Float32Array.from(off);
+    for (let i = 0; i < n; i++) {
+      let a = Infinity,
+        b = Infinity;
+      for (let j = Math.max(0, i - 4); j <= i; j++) a = Math.min(a, antes[j]);
+      for (let j = i; j <= Math.min(n - 1, i + 4); j++) b = Math.min(b, antes[j]);
+      off[i] = Math.min(off[i], Math.max(a, b));
+    }
+  }
   // Suave: como mucho 0,12 m de corrimiento por metro, adelantándose al obstáculo.
   const d = 0.12 * STEP;
   for (let i = n - 2; i >= 0; i--) off[i] = Math.min(off[i], off[i + 1] + d);
   for (let i = 1; i < n; i++) off[i] = Math.min(off[i], off[i - 1] + d);
+  if (der) {
+    const crudo = Float32Array.from(der);
+    for (let i = 0; i < n; i++) for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) der[i] = Math.max(der[i], crudo[j]);
+    for (let i = n - 2; i >= 0; i--) der[i] = Math.max(der[i], der[i + 1] - d);
+    for (let i = 1; i < n; i++) der[i] = Math.max(der[i], der[i - 1] - d);
+    for (let i = 0; i < n; i++) off[i] += der[i];
+  }
   p = { off, blocked };
   e.prof.set(k, p);
   return p;
@@ -570,6 +605,29 @@ function offAt(p, t) {
     i = Math.min(p.off.length - 2, Math.floor(f));
   return p.off[i] + (p.off[i + 1] - p.off[i]) * (f - i);
 }
+const suave = (k) => ((k = clamp(k, 0, 1)), k * k * (3 - 2 * k));
+/**
+ * Dos tramos que siguen (una curva es una fila de tramos de 5 a 15 m): el corrimiento por un estacionado se calcula en cada uno por separado, y en el
+ * vértice el carril pegaba el salto entero. Un ancho no llegaba a correrse y rozaba al de la salida de la curva (La Plata, calle 14). Acá se reparte
+ * para atrás en los tramos que hagan falta (`une`), o para adelante si el estacionado ya pasó (`trae`), al mismo 0,12 por metro.
+ */
+export function coser(ruta, nx, world) {
+  const r = ruta.at(-1);
+  if (!world || !r || r.e.metro || nx.e.metro || (nx.turn || 0) > 0.6) return;
+  const sale = offAt(profile(r.e, r.dir, r.lane, world, r.wide), r.e.len) - nominal(r.e, r.lane),
+    entra = offAt(profile(nx.e, nx.dir, nx.lane, world, nx.wide), Math.max(0, nx.t0)) - nominal(nx.e, nx.lane);
+  let D = entra - sale,
+    L = Math.abs(D) / 0.12;
+  if (Math.abs(D) < 0.15) return;
+  if (Math.abs(entra) < Math.abs(sale)) return void (nx.trae = { d: -D, L: Math.min(L, nx.e.len) });
+  for (let i = ruta.length - 1; i >= 0 && L > 0.5; i--) {
+    const q = ruta[i];
+    if (!q.une || Math.abs(D) > Math.abs(q.une.d)) q.une = { d: D, L };
+    if ((q.turn || 0) > 0.6) break;
+    D *= Math.max(0, 1 - q.e.len / L);
+    L -= q.e.len;
+  }
+}
 export function lanePoint(r, t, world, out) {
   const e = r.e,
     p = profile(e, r.dir, r.lane, world, r.wide);
@@ -579,6 +637,12 @@ export function lanePoint(r, t, world, out) {
       k = clamp((t - r.ts) / r.tl, 0, 1);
     off = before + (off - before) * k * k * (3 - 2 * k);
   }
+  if (r.va && t > e.len - r.va.L) off += r.va.d * Math.min(1, 1 - (e.len - t) / r.va.L);
+  if (r.une && t > e.len - r.une.L) off += r.une.d * Math.min(1, 1 - (e.len - t) / r.une.L);
+  if (r.trae && t < r.trae.L) off += r.trae.d * Math.min(1, 1 - t / r.trae.L);
+  // Un largo que se abre antes de la esquina y entra ancho a la calle nueva (largos.js).
+  if (r.abre) off += r.abre.d * suave((t - r.abre.a) / (r.abre.b - r.abre.a));
+  if (r.cierra) off += r.cierra.d * (1 - suave((t - r.cierra.a) / (r.cierra.b - r.cierra.a)));
   const fx = e.ux * r.dir,
     fz = e.uz * r.dir,
     sx = r.dir > 0 ? e.ax : e.bx,
@@ -624,6 +688,8 @@ function encierra(pend, e, dir) {
 // veh: { narrow (puede ir por tierra angosta: motos), minRank (calles más chicas, sólo si no queda
 // otra: camiones), late (doblar más abierto) }.
 function next(r, graph, rnd, veh = null) {
+  r.va = r.abre = r.une = null;
+  let entran = false;
   const e = r.e,
     n = head(e, r.dir),
     fx = e.ux * r.dir,
@@ -656,6 +722,14 @@ function next(r, graph, rnd, veh = null) {
     options = options.filter((o) => o.e.rank >= veh.minRank);
     total = options.reduce((s, o) => s + o.w, 0);
   }
+  // Ni doblan en la esquina donde ya se probó que un largo como éste no entra (largos.js `noEntra`).
+  if (veh?.clase && e.noCabe && options.length > 1) {
+    const caben = options.filter((o) => !e.noCabe.get(o.e)?.has(veh.clase + r.dir));
+    if (caben.length && caben.length < options.length) {
+      options = caben;
+      total = options.reduce((s, o) => s + o.w, 0);
+    }
+  }
   // Ni en una calle sin salida: quedaban parados en la punta, cruzados delante de una casa.
   if (options.length > 1) {
     const open = options.filter((o) => !deadEnd(o.e, o.dir, veh));
@@ -667,9 +741,18 @@ function next(r, graph, rnd, veh = null) {
   // Donde se abre en dos, cada carril sigue para su lado: el de la izquierda no se cruza por delante de los otros para salir.
   const split = e.oneway ? options.filter((o) => o.cos > 0.7).sort((p, q) => q.right - p.right) : [];
   if (split.length > 1) {
-    const bad = new Set();
-    if (r.lane >= split[0].e.lanes) bad.add(split[0]);
-    if (e.lanes - 1 - r.lane >= split.at(-1).e.lanes) bad.add(split.at(-1));
+    // Si entre las dos ramas suman más carriles que los que llegan (tres que se abren en tres y tres), uno solo puede ir para cualquiera de los
+    // lados: los de su derecha van a la derecha y los de su izquierda, a la izquierda. Elegía cada uno, y el colectivo del carril derecho que
+    // seguía derecho se llevaba por delante al del medio que se abría (Córdoba, Vélez Sarsfield y San Juan).
+    const bad = new Set(),
+      der = split[0],
+      izq = split.at(-1),
+      peso = (o) => (o.e.ramp ? 0 : 10) + o.e.rank,
+      lo = Math.max(0, e.lanes - izq.e.lanes),
+      hi = Math.min(e.lanes, der.e.lanes) - 1,
+      comun = lo > hi ? null : peso(der) < peso(izq) ? lo : peso(der) > peso(izq) ? hi : Math.round((lo + hi) / 2);
+    if (r.lane > (comun ?? hi)) bad.add(der);
+    if (r.lane < (comun ?? lo)) bad.add(izq);
     if (bad.size && bad.size < options.length) {
       options = options.filter((o) => !bad.has(o));
       total = options.reduce((s, o) => s + o.w, 0);
@@ -719,13 +802,29 @@ function next(r, graph, rnd, veh = null) {
       if ((fx - ox) * -fz + (fz - oz) * fx > 0) onRight += o.lanes;
       else onLeft += o.lanes;
     }
+    entran = (onRight || onLeft) && onRight + onLeft + e.lanes <= lanes;
     if (onRight || onLeft) lane = onRight + onLeft + e.lanes <= lanes ? r.lane + onRight : onRight && !onLeft ? left : r.lane;
     lane = clamp(lane, 0, lanes - 1);
   }
   // side: + dobla a la derecha, - a la izquierda (luz de giro y ceder a los de frente).
-  const out = { e: pick.e, dir: pick.dir, lane, t0: pick.t0 || 0, t1: pick.e.len, turn: Math.acos(clamp(pick.cos, -1, 1)), side: pick.right || 0, pend: pick.pend };
+  const out = { e: pick.e, dir: pick.dir, lane, t0: pick.t0 || 0, t1: pick.e.len, turn: Math.acos(clamp(pick.cos, -1, 1)), side: pick.right || 0, pend: pick.pend, va: null, abre: null, cierra: null, une: null, trae: null, wide: undefined, from: undefined, ts: undefined, tl: undefined };
   if (options.length) corner(r, out, n, veh?.late || 0);
+  if (entran) empalme(r, out);
   return out;
+}
+
+/**
+ * Dos calzadas que se juntan casi paralelas y siguen todas sus filas: cada una llega centrada en su propio eje, así que en los
+ * últimos 60 m los dibujos se pisan y las filas se cruzaban para acomodarse después del nudo (Gral. Paz: la mitad de los toques).
+ * Cada fila se va corriendo de a poco para llegar a la punta donde va a seguir. r.va: { d: cuánto (m a la derecha), L: en cuántos metros }.
+ */
+function empalme(r, nx) {
+  const d = nominal(nx.e, nx.lane) - nominal(r.e, r.lane);
+  if (Math.abs(d) < 0.3) return;
+  const fx = r.e.ux * r.dir, fz = r.e.uz * r.dir, gx = nx.e.ux * nx.dir, gz = nx.e.uz * nx.dir,
+    // Cuánto se corre solo hacia allá por metro, por venir en ángulo (+: la fila nueva se le acerca): ahí empieza recién donde la cruzaría.
+    solo = (fx * gz - fz * gx) * Math.sign(d);
+  r.va = { d, L: Math.min(r.e.len * 0.9, solo > 1 / 18 ? Math.abs(d) / solo : Math.abs(d) * 18) };
 }
 
 // Al doblar, los carriles corridos del eje no se juntan en el nudo: el de llegada termina y el de
@@ -734,15 +833,16 @@ function next(r, graph, rnd, veh = null) {
 // nuevo, y el auto doblaba tarde y abierto, metiéndose en la otra mano.
 // late: los camiones largos siguen derecho unos metros más y entran más adentro de la calle nueva
 // (doblan abiertos: si no, el remolque, que corta por adentro, se sube a la esquina).
-function corner(r, nx, n, late = 0) {
+// d1, d2: lo que va corrido (a la derecha) al llegar y al salir, cuando un largo se abre (largos.js).
+export function corner(r, nx, n, late = 0, d1 = 0, d2 = 0) {
   const f1x = r.e.ux * r.dir,
     f1z = r.e.uz * r.dir,
     f2x = nx.e.ux * nx.dir,
     f2z = nx.e.uz * nx.dir;
   const det = -f1x * f2z + f1z * f2x;
   if (Math.abs(det) < 0.2) return;
-  const o1 = nominal(r.e, r.lane),
-    o2 = nominal(nx.e, nx.lane);
+  const o1 = nominal(r.e, r.lane) + d1,
+    o2 = nominal(nx.e, nx.lane) + d2;
   const dx = -f2z * o2 + f1z * o1,
     dz = f2x * o2 - f1x * o1;
   const s = (dx * -f2z + dz * f2x) / det,
@@ -776,6 +876,7 @@ export class City {
     this.pool = [];
     this.poolAt = -Infinity;
     this.ids = 0;
+    this.saliendo = []; // colectivos que se están metiendo desde la parada (colectivos.js)
     this.seed = seed;
   }
   rnd() {
@@ -810,6 +911,7 @@ export class City {
     this.yo = me;
     this.playas = playasDe(world); // peajes con cabinas (peaje-transito.js)
     this.clock += dt;
+    this.pensado = 0; // ms de este cuadro que se llevaron las esquinas de los largos (largos.js)
     // Cuánto acelera o frena el auto propio a lo largo de su trompa (suavizado): los de atrás lo siguen con eso.
     if (me && dt > 0) {
       const u = (me.vx || 0) * Math.sin(me.h || 0) - (me.vz || 0) * Math.cos(me.h || 0);
@@ -824,6 +926,7 @@ export class City {
       this.manageAt = this.clock + 0.35;
       this.manage(me, eye);
     }
+    this.saliendo = this.cars.filter((c) => c.mete);
     const n = Math.max(1, Math.ceil(dt * 30 - 1e-6)),
       h = dt / n;
     for (let s = 0; s < n; s++) {
@@ -868,6 +971,9 @@ export class City {
       const far = this.cars.filter((c) => !c.remove && !c.cop && !c.exclusivo && !visible(c.x, c.z)).sort((a, b) => Math.hypot(b.x - me.x, b.z - me.z) - Math.hypot(a.x - me.x, a.z - me.z))[0];
       if (far) far.remove = true;
     }
+    // Al que está corriendo la policía no se lo saca por estar a tus espaldas: se lo llevaban a los dos segundos de chocar (policia/caza.js).
+    const presa = this.police?.caza?.rival;
+    if (presa?.remove && !presa.gone && Math.hypot(presa.x - me.x, presa.z - me.z) <= R + 70) presa.remove = false;
     if (this.cars.some((c) => c.remove)) {
       for (const c of this.cars) if (c.remove) this.view?.remove(c.slot);
       this.cars = this.cars.filter((c) => !c.remove);
@@ -899,6 +1005,15 @@ export class City {
         this.pool.push({ e, w });
         this.poolWeight += w;
       }
+      // Cuánto tiene de centro (los semáforos de alrededor) y de qué color es el taxi acá (taxis.js).
+      this.centro = Math.min(1, this.pool.filter(({ e }) => e.lights).length / 60);
+      // Del mundo y no de la policía: apagada (opciones), no sabe dónde anda y en toda la Argentina salían los taxis de Buenos Aires.
+      const lugar = this.world?.ll?.(me.x, me.z);
+      this.librea = lugar ? libreaDe(...lugar) : null;
+      // Su modelo baja recién acá: hasta que esté no salen taxis, que irían con el color y sin cartel.
+      const faltaba = this.sinTaxi;
+      this.sinTaxi = !!this.librea?.color && this.view?.listo?.("taxi_liso", "remis") === false;
+      this.llegoTaxi ||= !!faltaba && !this.sinTaxi;
       // Lo que llevan esas calles a esta hora (flow, hourly); de día, dos por lo menos si hay por dónde.
       const wave = hourly(this.hour ?? 14.5);
       this.target = Math.min(this.max, Math.max(Math.round((weight / 1000) * wave), length ? (wave > 0.4 ? 2 : 1) : 0));
@@ -914,6 +1029,16 @@ export class City {
       const g = lack.indexOf(Math.min(...lack)),
         out = this.cars.filter((c) => !c.cop && !c.exclusivo && group(c.route[0].e) === g && !visible(c.x, c.z) && Math.hypot(c.x - me.x, c.z - me.z) > 80);
       if (lack[g] < -1 && out.length) out.sort((a, b) => Math.hypot(b.x - me.x, b.z - me.z) - Math.hypot(a.x - me.x, a.z - me.z))[0].remove = true;
+    }
+    // Llegó el modelo del taxi: los que ya andaban nacieron todos particulares, y quieto en una esquina no pasaba un taxi nunca. De los que no se ven,
+    // los que habrían sido taxis se van, y los próximos que salgan lo son.
+    if (this.llegoTaxi) {
+      this.llegoTaxi = false;
+      for (const c of this.cars)
+        if ((c.kind === "sedan" || c.kind === "hatch") && !c.cop && !c.taxi && !c.exclusivo && !c.picada && !c.caravana && !visible(c.x, c.z) && Math.hypot(c.x - me.x, c.z - me.z) > 60 && this.rnd() < cuantos(!!this.world?.district?.parts?.size, this.centro)) {
+          c.remove = true;
+          this.taxisDebe = (this.taxisDebe || 0) + 1;
+        }
     }
     const first = this.comunes === 0;
     if (reserva && !first) this.ritmo.poner(this, me, { allowed, deadEnd, lanePoint, libre: (r, t, pt) => !enZona(this.playas, pt.x, pt.z) && !profile(r.e, r.dir, r.lane, this.world, true).blocked[Math.round(t / STEP)] });
@@ -982,19 +1107,27 @@ export class City {
     const D = DRIVE[kind];
     // Los camiones largos necesitan lugar atrás para el remolque.
     if (!force && D && this.cars.some((o) => Math.hypot(o.x - pt.x, o.z - pt.z) < 8 + (o.len || 0) / 2 + K.L)) return null;
-    const taxi = !busy && (kind === "sedan" || kind === "hatch") && this.rnd() < (this.world?.district?.parts?.size ? 0.3 : 0.06);
-    const color = busy ? LINES[Math.floor(this.rnd() * LINES.length)] : taxi ? 0x16181b : pickColor(this.rnd() * 1000);
+    // El taxi, del color que le toca acá (taxis.js), más en el centro que en un barrio; donde el remís lleva color, uno de cada cinco.
+    const { color: libre, remis } = this.librea || {},
+      taxi = !busy && !this.sinTaxi && (kind === "sedan" || kind === "hatch") && (this.rnd() < cuantos(!!this.world?.district?.parts?.size, this.centro) || (!cop && this.taxisDebe > 0)),
+      rem = taxi && remis && ((this.ids + 1) * 0.38197) % 1 < 0.2;
+    const color = busy ? LINES[Math.floor(this.rnd() * LINES.length)] : taxi ? (rem ? remis : libre ?? 0x16181b) : pickColor(this.rnd() * 1000);
+    if (taxi && !cop && this.taxisDebe > 0) this.taxisDebe--;
     const m = MASS[kind] || 1300;
     // Lo visual (fleet.js) elige el modelo y dice su largo y ancho: el choque es con esa planta.
     const id = this.ids + 1,
-      slot = this.view?.add({ kind, color: cop ? FUERZAS[cop.quien].color : color, taxi: taxi && !cop, cop: !!cop, movil: cop?.movil, seed: id * 7.3 });
+      slot = this.view?.add({ kind, color: cop ? FUERZAS[cop.quien].color : color, taxi: taxi && !cop, modelo: taxi && !cop ? (rem ? "remis" : libre ? "taxi_liso" : undefined) : undefined, cop: !!cop, movil: cop?.movil, seed: id * 7.3, ruta: busy && !force && !r.e.metro && (r.e.rural || r.e.rank >= 5) });
     // Articulados: el modelo de trucks.js (por fleet) o el enganche de referencia.
     const art = slot?.art || ART[kind] || null;
     const len = slot?.L || art?.L || K.L,
       L = art ? art.tractor.L : len,
       W = slot?.W || K.W;
     // Los anchos (colectivo, camioneta grande, camiones) esquivan con su propio corrimiento del carril.
-    r.wide = W / 2 > 1.1;
+    const largo = medidas(kind, L, W, art),
+      eje = W / 2 > 1.1 && (largo ? Math.max(2.3, (art ? art.trailer.L : L) / 2 - W / 2) : 2.3);
+    r.wide = eje;
+    // Aparece por donde pasa un ancho: el lugar se buscó como para un auto y nacía encima de un estacionado.
+    if (eje && !force) lanePoint(r, t, this.world, pt);
     const temper = (id * 0.61803) % 1; // 0 tranquilo, 1 apurado
     const c = {
       id: ++this.ids,
@@ -1007,10 +1140,12 @@ export class City {
       // rápido; el tranquilo deja más lugar.
       temper,
       P: { ...IDM, ...D, T: (D || IDM).T * (1.3 - 0.5 * temper), a: (D || IDM).a * (0.85 + 0.35 * temper), s0: (D || IDM).s0 * (1.12 - 0.22 * temper) },
-      veh: { narrow: kind === "moto" || cop?.movil === "hilux", minRank: D?.minRank || 0, late: D?.late || 0 },
+      veh: { narrow: kind === "moto" || cop?.movil === "hilux", minRank: D?.minRank || 0, late: D?.late || 0, clase: largo?.clase || null },
       half: L / 2,
       wid: W / 2,
       len,
+      largo, // colectivos y camiones: dobla sobre el eje de atrás (largos.js)
+      wide: eje,
       shape: { A: L / 2, W: W / 2, rr: kind === "moto" ? 0.2 : 0.3 },
       m,
       iz: (m * (len * len + W * W)) / 12,
@@ -1033,6 +1168,18 @@ export class City {
       dwell: 0,
       stuck: 0,
       y: 0,
+      // Lo que se le va poniendo después (acá, en criollo, colectivos, largos, police, choques…), anotado desde el principio. Cada auto lo recibía
+      // en otro orden: 42 autos eran 24 formas distintas para el motor de JavaScript, que tiraba y recompilaba `drive` todo el tiempo. Con una
+      // sola, el tránsito cuesta la mitad y hace exactamente lo mismo (city.test.js, "una sola forma").
+      joins: undefined, lift: undefined, off: undefined, lat: undefined, pegado: undefined, why: undefined, next: undefined, app: undefined, nodes: undefined,
+      makeRoom: undefined, full: undefined, shiftTo: undefined, canta: undefined, blink: undefined, bumpAt: undefined, bump: undefined, hornHard: undefined,
+      acc: undefined, brake: undefined, appDist: undefined, appDir: undefined, appTurn: undefined, laneAt: undefined, committed: undefined, lastTurn: undefined,
+      gap: undefined, lead: undefined, nextDist: undefined, nextRank: undefined, nextRing: undefined, nextFrom: undefined, nextDir: undefined, signal: undefined,
+      passAt: undefined, art: undefined, trState: undefined, trShape: undefined, tr: undefined, parada: undefined, puertas: undefined, esquina: undefined,
+      home: undefined, end: undefined, doble: undefined, horn: undefined, hornAt: undefined, pass: undefined, stopFor: undefined, aire: undefined, served: undefined,
+      mete: undefined, remove: undefined, dodge: undefined, sway: undefined, caja: undefined, gone: undefined, lost: undefined, timer: undefined, hunt: undefined,
+      spin: undefined, ignore: undefined, ignoreT: undefined, espera: undefined, honked: undefined, hurt: undefined, aDerecha: undefined, guino: undefined, pie: undefined, pieEn: undefined,
+      maniobra: undefined, flanco: undefined, blocking: undefined, picada: undefined, caravana: undefined, exclusivo: undefined, luzAt: undefined, cantaAt: undefined, presa: undefined,
     };
     c.vx = Math.sin(c.h) * c.v;
     c.vz = -Math.cos(c.h) * c.v;
@@ -1084,7 +1231,7 @@ export class City {
     for (let i = 0, d = c.route[0].t1 - c.t; i + 1 < c.route.length && d < (c.route[0].e.rank >= 4.5 ? 120 : 70); i++) {
       const r = c.route[i],
         q = c.route[i + 1];
-      if ((q.turn || 0) < 0.6) c.joins.push({ n: head(r.e, r.dir), fx: q.e.ux * q.dir, fz: q.e.uz * q.dir, off: nominal(q.e, q.lane), pre: nominal(r.e, r.lane), from: r.e, was: r.lane, d });
+      if ((q.turn || 0) < 0.6) c.joins.push({ n: head(r.e, r.dir), fx: q.e.ux * q.dir, fz: q.e.uz * q.dir, gx: r.e.ux * r.dir, gz: r.e.uz * r.dir, off: nominal(q.e, q.lane), pre: nominal(r.e, r.lane) + (r.va?.d || 0), va: !!r.va, from: r.e, was: r.lane, d });
       d += q.t1 - q.t0;
     }
     lanePoint(c.route[0], c.t, this.world, pt);
@@ -1108,7 +1255,8 @@ export class City {
         c.end = true;
         break;
       }
-      nx.wide = c.wid > 1.1;
+      nx.wide = c.wide;
+      coser(c.route, nx, this.world);
       c.route.push(nx);
       ahead += nx.t1 - nx.t0;
     }
@@ -1195,7 +1343,12 @@ export class City {
     const v = c.v;
     // Volante: persecución pura de un punto del carril 4-16 m adelante.
     // Esquivando un choque (dodge), más corto: sale de costado en pocos metros.
-    const L = c.pass?.mode === "filter" ? 2 + 0.3 * v : c.dodge ? clamp(3 + 0.4 * v, 3, 6) : clamp(4 + 0.5 * v, 5, 16),
+    // Al doblar a la izquierda empieza antes y al salir endereza enseguida: salía hasta un metro por afuera de su carril, contra los
+    // estacionados de la esquina. Los largos no: necesitan abrirse, y así se cerraban contra la esquina de adentro.
+    const zurda = c.kind !== "moto" && !c.largo && !c.dodge && !c.pass,
+      antes = zurda && c.route[1]?.side < -0.6 && c.route[0].t1 - c.t < 12,
+      sale = zurda && !antes && c.route[0].side < -0.6 && c.t < 16,
+      L = c.largo ? mira(c.largo, v) : c.pass?.mode === "filter" ? 2 + 0.3 * v : c.dodge ? clamp(3 + 0.4 * v, 3, 6) : antes ? 6.5 : sale ? 4 : clamp(4 + 0.5 * v, 5, 16),
       tg = this.walk(c, L, {});
     const s = Math.sin(c.h),
       co = Math.cos(c.h);
@@ -1205,11 +1358,11 @@ export class City {
       d2 = dx * dx + dz * dz || 1;
     // La moto dobla más cerrado (radio de 2,2 m): se mete entre las filas.
     const kMax = c.kind === "moto" ? 0.45 : 0.2,
-      k = clamp((2 * lat) / d2, -kMax, kMax);
+      k = c.largo ? volante(c.largo, c.x, c.z, c.h, tg.x, tg.z) : clamp((2 * lat) / d2, -kMax, kMax);
 
     // Velocidad deseada y puntos donde hay que estar parado (o despacio) más adelante.
     const r0 = c.route[0],
-      P = c.P;
+      P = apurar(this, c, r0, me, dt, c.route[1]?.turn > 0.3 && r0.t1 - c.t < 80);
     let v0 = Math.min(r0.e.speed * c.pace, P.vmax || Infinity);
     v0 = Math.min(v0, Math.sqrt(3 / Math.max(Math.abs(k), 1e-3)));
     // Peajes y controles (vida.js `despacio`).
@@ -1231,6 +1384,10 @@ export class City {
       c.gap = d;
       c.lead = vl;
     };
+    if (c.largo) {
+      const q = encarar(this, c, me, dt);
+      if (q) stopAt(q.d, 0, q.why);
+    }
     // Esquinas, semáforos y fin del recorrido.
     let dist = r0.t1 - c.t;
     c.next = null;
@@ -1276,7 +1433,7 @@ export class City {
           const line = toNode - light.back;
           cruce ||= { n, toNode, line };
           const state = signalState(this.world?.clock ?? this.clock, light.sig.offset, light.group);
-          if (line > -1 && (state === 2 || (state === 1 && line > (v * v) / (2 * 3.5) + c.half))) stopAt(line, 0, "semáforo");
+          if (line > -1 && (state === 2 || (state === 1 && line > (v * v) / (2 * 3.5) + c.half && !pasaEnAmarillo(this, c, line, rojoEn(this.world?.clock ?? this.clock, light))))) stopAt(line, 0, "semáforo");
           else if (left && line > -1) {
             stopAt(line, 0, "izquierda");
             if (line < 3 && v < 0.5) c.leftWait += dt;
@@ -1296,7 +1453,7 @@ export class City {
           if (!merge) cruce ||= { n, toNode, line };
           if (merge) {
             if (toNode < 1) c.committed = n;
-            else this.merge(c, n, toNode, nx, ask, me);
+            else this.merge(c, n, toNode, nx, ask, me, r.va); // con fila propia para seguir, sólo mira al auto del jugador
           } else if (line < -0.5) c.committed = n;
           else if (toNode < Math.max(35, v * 4) && this.mustYield(c, n, toNode, me, line)) {
             stopAt(line, 0, "cede");
@@ -1325,7 +1482,8 @@ export class City {
           from = i ? Math.max(0, r.t0) + 8 : c.t; // recién doblado corta la esquina: ahí el carril no dice nada
         if (i) base -= r.t0;
         let hit = false;
-        for (let t = Math.ceil(from / STEP) * STEP; t < Math.min(r.t1, far - base) && !hit; t += STEP)
+        // + 0: justo antes del comienzo, Math.ceil da -0, y ese índice también hacía recompilar todo.
+        for (let t = Math.ceil(from / STEP) * STEP + 0; t < Math.min(r.t1, far - base) && !hit; t += STEP)
           if (p.blocked[Math.round(t / STEP)]) {
             stopAt(base + t - c.half, 0, "tapado");
             hit = true;
@@ -1366,30 +1524,14 @@ export class City {
     // Alguien cruza a pie adelante (gente.js).
     const pie = this.gente ? this.gente.adelante(c) : Infinity;
     if (pie < Infinity) stopAt(pie, 0, "peatón");
-    // Colectivo: para en la parada de su tramo y sentido (si va por el carril de la derecha) de 5 a
-    // 9 s con la luz de giro derecha; al salir pone la izquierda.
-    let stop = null;
-    if (c.kind === "bus" && !c.served?.has(r0.e))
-      for (const st of (c.exclusivo && this.metrobus?.paradas(c)) || r0.e.stops || []) {
-        const d = st.t - c.t;
-        if (st.dir !== r0.dir || d < -3 || d > 150) continue;
-        // Aparece tarde (el tramo empieza cerca de la parada) y venía rápido: sigue de largo, no clava los frenos.
-        if (c.stopFor !== st && (v * v) / 2 > 2.2 * Math.max(1, d - 2)) continue;
-        c.stopFor = st;
-        stop = st;
-        if (r0.lane !== 0) break;
-        if (d < 50) blink = 1;
-        stopAt(Math.max(0.1, d + IDM.s0), 0, "parada");
-        if (d < 4 && v < 0.3) {
-          c.dwell = (c.dwell || 0) + dt;
-          if (c.dwell > 5 + (c.id % 5)) {
-            (c.served ||= new Set()).add(st.e || r0.e);
-            c.dwell = 0;
-            c.signal = { side: -1, until: this.clock + 2.5 };
-          }
-        }
-        break;
-      }
+    // Colectivo: la parada, las puertas y volver a meterse (colectivos.js).
+    const pq = c.kind === "bus" && !(c.slot?.g?.model?.truck && !c.slot.g.model.urbano) /* el micro de larga distancia (micros.js) no para */ ? parada(this, c, r0, me, dt, stopAt, IDM.s0) : null,
+      stop = pq?.stop;
+    if (pq) {
+      blink = pq.blink || blink;
+      v0 = Math.min(v0, pq.frena);
+    }
+    const parado = dobleFila(this, c, r0, dt, stopAt, P.s0);
     // Lo que hay en el camino: otros autos del tránsito y el auto propio.
     // Llegando despacio a una esquina, hasta pasarla entera: hay que ver si la fila del otro lado está parada.
     // En la ruta la mira crece hasta unos 180 m a 100 km/h (lo que hace falta para parar con la frenada cómoda). Con 55 m
@@ -1427,7 +1569,7 @@ export class City {
           const still =
             owner === me
               ? Math.hypot(me.vx || 0, me.vz || 0) < 1.5 && ((me.wreckT || 0) > 0 || Math.abs(Math.sin(me.h) * q.fx - Math.cos(me.h) * q.fz) < 0.85)
-              : owner.state === "crash" || owner.state === "stunned";
+              : owner.state === "crash" || owner.state === "stunned" || (owner.puertas > 0 && owner.dwell > 0 && c.kind !== "bus");
           // Detrás de un choque se para 5 m más atrás: el lugar que necesita para salir de costado
           // (con la mira corta de dodge corre 2 m de costado en unos 7 m).
           stopAt(Math.max(0.1, along - back - c.half - (still && c.kind !== "moto" ? 5 : 0)), Math.max(0, vx * q.fx + vz * q.fz), "auto", acc * Math.max(0, ofx * q.fx + ofz * q.fz));
@@ -1473,9 +1615,10 @@ export class City {
         }
       }
     }
-    // Dos trabados uno contra el otro, cruzados (cada uno espera al otro): después de 4 s sale despacio el de número más
-    // bajo sin mirarlo.
-    if (ahead && c.stuck > 4 && ahead.stuck > 4 && c.id < ahead.id && Math.cos(c.h - ahead.h) < 0.85 && aheadGap < 4) {
+    // Dos trabados uno contra el otro, cruzados o de costado (cada uno espera al otro): después de 4 s sale despacio el de número más
+    // bajo sin mirarlo. De costado: uno quedó a medio cambiar de carril, pegado a un colectivo (Córdoba, 25 s y los de atrás también).
+    c.espera = ahead && aheadGap < 4 ? ahead : null;
+    if (ahead && c.stuck > 4 && ahead.stuck > 4 && c.id < ahead.id && (Math.cos(c.h - ahead.h) < 0.85 || ahead.espera === c) && aheadGap < 4) {
       c.ignore = ahead;
       c.ignoreT = this.clock + 5;
     }
@@ -1496,7 +1639,7 @@ export class City {
     // adelante si va bastante más lento (o está chocado, o es un colectivo en la parada) y después
     // vuelve a su carril; el colectivo se pasa a la derecha para llegar a la parada. Nunca cerca de
     // la esquina (ahí ya eligió el carril para doblar).
-    if (r0.e.lanes > 1 && !c.pass && !c.caja && this.clock >= (c.laneAt ?? 0)) {
+    if (r0.e.lanes > 1 && !c.pass && !c.caja && !parado && this.clock >= (c.laneAt ?? 0)) {
       c.laneAt = this.clock + 0.5;
       const changing = r0.from != null && c.t < r0.ts + r0.tl;
       if (!changing && r0.t1 - c.t > 45 + v * 2.5) {
@@ -1521,6 +1664,7 @@ export class City {
           r0.tl = clamp(v * 3, 15, 45);
           // El resto del recorrido se arma de nuevo desde el carril nuevo (las esquinas, corner).
           r0.t1 = r0.e.len;
+          r0.va = r0.une = null;
           c.route.length = 1;
           c.end = false;
           c.signal = { side: to > r0.from ? -1 : 1, until: this.clock + (r0.tl + 1) / Math.max(v, 3) };
@@ -1529,9 +1673,10 @@ export class City {
     }
     v0 = this.dodge(c, r0, v0, hazard, me);
     if (c.caja) c.shiftTo = 0;
+    else if (pq && (c.parada.arrima || c.mete)) c.shiftTo = -(c.parada.arrima || 0);
     else if (!c.pass && !c.dodge) {
       const susto = this.susto(c, r0, me), // siempre: al que lo están pasando `courtesy` ya le contesta algo
-        k = susto || this.courtesy(c, r0, me);
+        k = susto || (this.saliendo.length && dejarlo(this, c)) || this.courtesy(c, r0, me);
       if (k) {
         v0 = Math.min(v0, Math.max(k.v, v - 1.5)); // va soltando, no clava los frenos
         c.shiftTo = -k.right;
@@ -1541,7 +1686,9 @@ export class City {
     }
     if (c.signal && this.clock < c.signal.until) blink ||= c.signal.side;
     else if (c.signal) c.signal = null;
-    if (c.dwell > 0) blink = 1;
+    if (sinGuiño(this, c)) blink = 0;
+    blink = cantar(this, c, r0, me, passRoad) || blink;
+    if (c.dwell > 0) blink = c.doble ? 2 : 1; // en doble fila, las balizas
     c.blink = blink;
     // Lomos de burro: a 15 km/h encima (se buscan cada 0,4 s en los próximos 25 m).
     if ((c.bumpAt ?? -1) < this.clock) {
@@ -1588,6 +1735,11 @@ export class City {
     c.h += c.yaw * dt;
     c.vx = Math.sin(c.h) * c.v;
     c.vz = -Math.cos(c.h) * c.v;
+    if (c.largo) {
+      // No patina de costado el eje de atrás, no el medio: la trompa sale para afuera y la cola corta por adentro.
+      c.vx += Math.cos(c.h) * c.yaw * c.largo.eje;
+      c.vz += Math.sin(c.h) * c.yaw * c.largo.eje;
+    }
     c.x += c.vx * dt;
     c.z += c.vz * dt;
     // Hacia el corrimiento pedido, a 1,3 m/s de costado (la moto, 0,8).
@@ -1721,8 +1873,11 @@ export class City {
     if (c.dodge) {
       const o = c.dodge.o,
         fx = Math.sin(c.h),
-        fz = -Math.cos(c.h);
-      if ((o.x - c.x) * fx + (o.z - c.z) * fz < -(c.half + 3) || this.clock > c.dodge.until) c.dodge = null;
+        fz = -Math.cos(c.h),
+        falta = (o.x - c.x) * fx + (o.z - c.z) * fz;
+      // El colectivo que ya arrancó de la parada: el que no llegó a ponerse a la par vuelve atrás suyo.
+      if (o.kind === "bus" && o.state === "drive" && !o.dwell && falta > c.half + o.half) c.dodge = null;
+      else if (falta < -(c.half + (o.half || 2.2) + 1) || this.clock > c.dodge.until) c.dodge = null;
       else {
         c.shiftTo = c.dodge.s;
         return Math.min(v0, 5);
@@ -1734,7 +1889,7 @@ export class City {
     const lat = (o.x - q.x) * q.fz - (o.z - q.z) * q.fx + c.shift,
       cos = Math.abs(Math.sin(h) * q.fx - Math.cos(h) * q.fz),
       ext = half * Math.sqrt(Math.max(0, 1 - cos * cos)) + wid,
-      s = lat + ext + c.wid + 0.2,
+      s = lat + ext + c.wid + (o.kind === "bus" ? 0.4 : 0.2),
       room = nominal(e, r0.lane) + e.w / 2 - c.wid - 0.2;
     if (s > room || s < 0.3) return v0;
     // Que por ahí no haya estacionados, postes ni árboles (el corrimiento del carril no los mira).
@@ -2017,14 +2172,18 @@ export class City {
     for (const j of c.joins || [])
       for (const o of this.cars) {
         if (o === c || !o.joins?.length || (o.caja && o.caja.a < 32) || o.state !== "drive" || Math.abs(o.x - c.x) > 90 || Math.abs(o.z - c.z) > 90) continue;
-        // También el que sale por una rama: nace en el eje de la calzada, así que cruza al carril de al lado.
-        const q = o.joins.find((q) => q.n === j.n && (Math.abs(q.off - j.off) < c.wid + o.wid + 0.2 || (q.from === j.from && (q.off - j.off) * (q.pre - j.pre) < 0)) && q.fx * j.fx + q.fz * j.fz > 0.8 && (q.from !== j.from || q.was !== j.was));
+        // También los que se cruzan en el nudo aunque salgan por carriles distintos: el que toma una rama (nace en el eje de la
+        // calzada y cruza al carril de al lado), o dos calzadas que se juntan casi paralelas y se pisan antes de la punta.
+        const q = o.joins.find((q) => q.n === j.n && (Math.abs(q.off - j.off) < c.wid + o.wid + 0.2 || (q.off - j.off) * (q.pre - j.pre) < 0) && q.fx * j.fx + q.fz * j.fz > 0.8 && (q.from !== j.from || q.was !== j.was));
         if (!q || q.d > j.d || (q.d === j.d && o.id > c.id)) continue;
         // Por la autopista sólo se le hace lugar al de la rama que llega bastante antes y con velocidad: si no, espera él
         // (merge, con el mismo segundo y medio: si no, los dos creían que pasaba el otro).
         // Si hay otro carril, se corre para dejarlo entrar.
         if (q.from.rank < j.from.rank && Math.abs(q.d / Math.max(o.v, 1) - j.d / Math.max(c.v, 1)) < 2.5) c.makeRoom = true;
-        if (q.from.rank < j.from.rank && (o.v < c.v * 0.6 || q.d / Math.max(o.v, 1) + 1.5 > j.d / Math.max(c.v, 1))) continue;
+        // El que ya está pisando mi carril (o le falta un segundo) no puede esperar más: ése es el de adelante, venga como venga. Se lo
+        // descubría a 10 m, yendo a 100, cuando ya estaba metido.
+        const metido = Math.abs((o.x - j.n.x) * j.gz - (o.z - j.n.z) * j.gx + j.pre) < c.wid + o.wid + 1.6;
+        if (!metido && q.from.rank < j.from.rank && (o.v < c.v * 0.6 || q.d / Math.max(o.v, 1) + 1.5 > j.d / Math.max(c.v, 1))) continue;
         const gap = j.d - q.d - c.half - (o.len - o.half);
         ask(gap > 1 ? Math.max(-3, follow(c.v, 99, gap, o.v, o.acc || 0, c.P)) : clamp(o.v - 1.5 - c.v, -2.5, 0.5), gap, o.v, "se juntan");
       }
@@ -2040,7 +2199,7 @@ export class City {
       return o.lanes > r.e.lanes || (o.lanes === r.e.lanes && o.ax + o.az * 1.7 < r.e.ax + r.e.az * 1.7);
     });
   }
-  merge(c, n, toNode, nx, ask, me) {
+  merge(c, n, toNode, nx, ask, me, propia = null) {
     const gx = nx.e.ux * nx.dir,
       gz = nx.e.uz * nx.dir;
     const mine = toNode / Math.max(c.v, 1);
@@ -2072,7 +2231,7 @@ export class City {
         ask(toNode > D ? clamp(((toNode - D) / T - c.v) * 1.2, -4, 0.5) : c.v > along * 0.5 ? -3.5 : 0, gap, along, "auto");
       }
     };
-    for (const o of this.cars) {
+    if (!propia) for (const o of this.cars) {
       if (o === c || o.state !== "drive" || o.route[0].e.ramp) continue;
       one(o.x, o.z, o.vx, o.vz, o.half, o.len);
     }
@@ -2417,6 +2576,6 @@ export class City {
       }
       this.view.set(c.slot, c.x, c.y + (w && (w.tumble || w.fixed) ? tipped(w.roll, c.shape.W * 2 - 0.1) : 0), c.z, c.h, pitch + (w?.pitch || 0), roll + (w?.roll || 0), c.brake, on, tr);
     }
-    this.view.flush();
+    this.view.flush(this.clock);
   }
 }

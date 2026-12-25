@@ -159,7 +159,7 @@ export function* aceras(vivo, c, m, lotes, lugar, paños, calcos, g) {
     if (!z || z.zona) continue;
     const rico = vivo.lugar.get(Math.floor(mx / C) + "," + Math.floor(mz / C))?.rico || 0,
       local = !!(casa?.storefront || casa?.shop >= 0) && f.linea > 0;
-    const piso = pisoDe({ ...lugar, rico, humilde: !!casa?.villa || !casa, comercio: local ? Math.max(0.5, comercio) : comercio, rota: z.rota }, rnd),
+    const piso = pisoDe({ ...lugar, rico, humilde: !!casa?.villa || !casa, comercio: local ? Math.max(0.5, comercio) : comercio, rota: z.rota, centro: r.centro && !casa?.villa }, rnd),
       semilla = rnd();
     Object.assign(f, { piso, z, rico, comercio, local, desde: null });
     const n = Math.max(1, Math.round(largo / 2.75));

@@ -33,8 +33,8 @@ test("el alerón: el elegido, y si no el de la puesta a punto", () => {
 });
 
 const TODAS = [];
-for (const [k, n] of [["labio", 2], ["faldon", 2], ["difusor", 1], ["toma", 2], ["cano", 3]]) for (let i = 1; i <= n; i++) TODAS.push([k + i, { ...FABRICA, [k]: i }, 0]);
-for (const a of [1, 2, 3]) TODAS.push(["ala" + a, FABRICA, a]);
+for (const k of ["labio", "faldon", "difusor", "toma", "cano", "auxiliares", "barrero", "portaequipaje", "enganche"]) for (let i = 1; i < OPCIONES[k].levels.length; i++) TODAS.push([k + i, { ...FABRICA, [k]: i }, 0]);
+for (let a = 1; a < OPCIONES.ala.levels.length - 1; a++) TODAS.push(["ala" + a, FABRICA, a]);
 for (const p of ["AB 123 CD", "ABC 123"]) TODAS.push(["patente", { ...FABRICA, patente: p }, 0]);
 for (const nombre of GARAJE)
   test(`${nombre}: cada pieza calza en la chapa`, async () => {
@@ -81,6 +81,13 @@ for (const nombre of GARAJE)
       assert.ok(peor < 0.004, `caída ${caida}, trocha ${trocha}: asoma ${(1000 * peor).toFixed(1)} mm`);
     }
   });
+test("el labio de adelante sale de un solo escalón del paragolpes", async () => {
+  // Renault 9 y Fuego: en el medio seguía al paragolpes y a los costados a lo de abajo, 18 cm más atrás, y quedaba hecho una ve.
+  for (const n of GARAJE) {
+    const b = moldeDe(await auto(n)).borde(-1).filter((q) => Math.abs(q.x) < 0.4);
+    for (let i = 1; i < b.length; i++) assert.ok(Math.abs(b[i].z - b[i - 1].z) < 0.04 && Math.abs(b[i].y - b[i - 1].y) < 0.05, `${n}: escalón en x ${b[i].x.toFixed(2)}`);
+  }
+});
 test("las llantas: el mismo radio y ancho que la rueda, con goma alrededor", () => {
   for (const [r, rim, ancho] of [[0.27, 0.6, 0.165], [0.31, 0.68, 0.19], [0.37, 0.62, 0.24]])
     for (let estilo = 1; estilo < OPCIONES.llanta.levels.length; estilo++)

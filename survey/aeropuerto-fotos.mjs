@@ -2,7 +2,7 @@
 import "./turno-gpu.mjs";
 import fs from "node:fs"; import { VISTAS, LUGARES } from "./aeropuerto-vistas.mjs";
 import { chromium } from "playwright";
-while (fs.existsSync("C:/Users/lzarecki/Documents/MotoSim/RutaSur/survey/cache/PAUSA")) await new Promise((r) => setTimeout(r, 3000));
+while (fs.existsSync(new URL("./cache/PAUSA", import.meta.url))) await new Promise((r) => setTimeout(r, 3000));
 const [dir, lugar, hora, cuales] = process.argv.slice(2), L = LUGARES[lugar], T0 = Date.now();
 fs.mkdirSync(dir, { recursive: true });
 const b = await chromium.launch({ args: process.env.GPU ? ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--enable-unsafe-swiftshader"] });

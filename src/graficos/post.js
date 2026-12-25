@@ -12,6 +12,10 @@ import * as T from "three";
 import { SunLight } from "three/addons/lights/SunLight.js";
 import { SunLightShadow } from "three/addons/lights/SunLightShadow.js";
 import { CinePost } from "./cine-post.js";
+import { SANO_GLSL } from "./sano.js";
+import { rainUniforms } from "../cielo/rain.js";
+import { PARABRISAS, PARABRISAS_GLSL } from "../vehiculos/parabrisas.js";
+import { aguaUniforms, marcaAgua, REFLEJO_AGUA_GLSL } from "../terreno/agua-reflejo.js";
 
 const vertexShader = "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}";
 
@@ -98,9 +102,9 @@ uniform sampler2D tColor;
 uniform vec2 texel;
 uniform float threshold;
 varying vec2 vUv;
-void main(){
-  vec3 c=(texture2D(tColor,vUv+texel*vec2(-1.,-1.)).rgb+texture2D(tColor,vUv+texel*vec2(1.,-1.)).rgb
-    +texture2D(tColor,vUv+texel*vec2(-1.,1.)).rgb+texture2D(tColor,vUv+texel*vec2(1.,1.)).rgb)*.25;
+${SANO_GLSL}void main(){
+  vec3 c=(sano(texture2D(tColor,vUv+texel*vec2(-1.,-1.)).rgb)+sano(texture2D(tColor,vUv+texel*vec2(1.,-1.)).rgb)
+    +sano(texture2D(tColor,vUv+texel*vec2(-1.,1.)).rgb)+sano(texture2D(tColor,vUv+texel*vec2(1.,1.)).rgb))*.25;
   c=min(c,vec3(40.));
   float l=max(c.r,max(c.g,c.b));
   float soft=clamp(l-threshold*.6,0.,threshold*.8);
@@ -229,6 +233,10 @@ vec2 lensDrops(vec2 uv, out float drop, out float rim, out float glint){
   }
   return res;
 }
+// Con la cámara de adentro, en el vidrio de verdad y con su escobilla (parabrisas.js); con las demás, en la pantalla.
+${PARABRISAS_GLSL}vec2 gotas(vec2 uv, out float drop, out float rim, out float glint){
+  return vidrioB.w>.5?gotasVidrio(uv,drop,rim,glint):lensDrops(uv,drop,rim,glint);
+}
 // Reflejo del piso mojado en espacio de pantalla (lluvia y calidad alta, tanda 7). El rayo reflejado se
 // marcha contra la profundidad con pasos que crecen (20, hasta ~150 m). En los charcos el reflejo es la
 // imagen nítida (espejo); en el asfalto mojado sólo lo brillante (el bloom, borroso) estirado hacia la
@@ -236,7 +244,7 @@ vec2 lensDrops(vec2 uv, out float drop, out float rim, out float glint){
 uniform sampler2D tDepth, tBright;
 uniform mat4 proj, projInv, viewInv;
 uniform vec3 upView;
-uniform float ssr;
+uniform float ssr, ssrDesde, cercaD;
 vec3 ssrView(vec2 uv){
   float d=texture2D(tDepth,uv).r;
   vec4 p=projInv*vec4(vec3(uv,d)*2.-1.,1.);
@@ -249,7 +257,7 @@ float ssrNoise(vec2 p){
   return mix(mix(ssrHash(i),ssrHash(i+vec2(1,0)),f.x),mix(ssrHash(i+vec2(0,1)),ssrHash(i+1.),f.x),f.y);
 }
 vec3 wetReflect(vec2 uv, vec3 P, vec3 N, vec3 base){
-  if(dot(N,upView)<.93||-P.z>140.) return vec3(0.);
+  if(dot(N,upView)<.93||-P.z>140.||-P.z<ssrDesde) return vec3(0.);
   // El pasto no refleja (como en rain.js).
   if(base.g>1.12*max(base.r,base.b)) return vec3(0.);
   vec3 W=(viewInv*vec4(P,1.)).xyz;
@@ -278,24 +286,30 @@ vec3 wetReflect(vec2 uv, vec3 P, vec3 N, vec3 base){
   vec3 sharp=texture2D(tColor,hit).rgb;
   return mix(rough,sharp,pud)*mix(.55,1.,pud)*F*edge;
 }
+uniform float aguaHay;
+vec4 aguaRefleja(vec2 uv, vec3 P);
+${SANO_GLSL}float aguaSeco(vec2 uv);
 void main(){
   vec2 uv=vUv;
   float drop=0.,rim=0.,glint=0.;
-  if(rain>0.) uv=lensDrops(vUv,drop,rim,glint);
-  vec3 c=texture2D(tColor,uv).rgb;
+  // Con la cámara de adentro (cercaD) las gotas van en el vidrio, no en las manos ni el tablero, y barre el limpiaparabrisas del auto.
+  if(rain>0.&&texture2D(tDepth,vUv).r>=cercaD) uv=gotas(vUv,drop,rim,glint);
+  vec3 c=escena(tColor,uv);
   float ao=texture2D(tAO,uv).r;
-  c*=mix(1.,ao,aoStrength);
+  c*=mix(1.,ao,aoStrength*smoothstep(-.3,0.,texture2D(tColor,uv).a)); // en el agua (alfa negativo) no
   if(ssr>0.){
     // Las derivadas fuera de cualquier rama que dependa del píxel.
     vec3 P=ssrView(uv);
     vec3 N=normalize(cross(dFdx(P),dFdy(P)));
     if(dot(N,P)>0.) N=-N;
-    if(texture2D(tDepth,uv).r<.99999) c+=wetReflect(uv,P,N,c)*ssr;
+    if(texture2D(tDepth,uv).r<.99999) c+=wetReflect(uv,P,N,c)*ssr*(aguaHay>.5?aguaSeco(uv):1.); // sobre el río no hay charcos
   }
+  // La orilla en ríos y lagos (agua-reflejo.js), sólo si en este cuadro hay agua.
+  if(aguaHay>.5){ vec4 r=aguaRefleja(uv,ssrView(uv)); c=c*(1.-r.a)+r.rgb; }
   c+=texture2D(tBloom,uv).rgb*bloomStrength;
   c*=1.-.35*rim;
   c+=glint*.25*(1.+c);
-  if(rain>0.) c*=1.-.85*wiperBlade(vUv);
+  if(rain>0.&&cercaD<=0.) c*=1.-.85*wiperBlade(vUv);
   c=aces(c);
   // Corrección leve: algo más de contraste y saturación (las fotos de la calle con sol fuerte) y
   // las sombras apenas hacia el azul del cielo.
@@ -311,7 +325,14 @@ void main(){
   // Tramado contra el bandeo del cielo.
   c+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
   gl_FragColor=vec4(c,1.);
-}`;
+}
+#define AG_LEJOS(u) (-ssrView(u).z)
+#define AG_COLOR(u,s) sano(texture2D(tColor,u).rgb)
+#define AG_ARRIBA upView
+#define AG_MUNDO viewInv
+vec2 agUv(vec3 Q){ vec4 c=proj*vec4(Q,1.); return c.xy/c.w*.5+.5; }
+#define AG_UV(Q) agUv(Q)
+${REFLEJO_AGUA_GLSL}`;
 
 // Desenfoque de movimiento: cada píxel se promedia a lo largo de lo que se movió en la pantalla desde el
 // cuadro anterior (la profundidad y la cámara de antes: el mundo quieto, que es casi todo). El auto propio
@@ -330,8 +351,8 @@ bool esAuto(vec2 p, float d){
   if(any(greaterThan(a,carBox))) return false;
   return y>.17||(y>.025&&a.x>.45&&abs(a.z-1.35)<.5);
 }
-void main(){
-  vec3 c=texture2D(tColor,vUv).rgb;
+${SANO_GLSL}void main(){
+  vec3 c=escena(tColor,vUv);
   float d=texture2D(tDepth,vUv).r;
   vec4 ndc=vec4(vUv*2.-1.,d*2.-1.,1.);
   vec4 was=reproj*ndc;
@@ -343,7 +364,7 @@ void main(){
     for(int i=0;i<8;i++){
       vec2 p=vUv+v*((float(i)+.5+n)/8.-.5);
       float ok=esAuto(p,texture2D(tDepth,p).r)?0.:1.;
-      c+=min(texture2D(tColor,p).rgb,vec3(12.))*ok; w+=ok;
+      c+=min(sano(texture2D(tColor,p).rgb),vec3(12.))*ok; w+=ok;
     }
     c/=w;
   }
@@ -427,12 +448,20 @@ export class Post {
       speed: { value: 0 },
       // Reflejo del piso mojado (0 = apagado; main.js le pasa el `wet` de rain.js).
       ssr: { value: 0 },
+      // Desde qué distancia: con la cámara de adentro, el tablero está seco (se reflejaba la calle en él).
+      ssrDesde: { value: 0 },
+      cercaD: { value: 0 }, // la misma, como la guarda la profundidad
+      ...PARABRISAS,
       tDepth: { value: this.color.depthTexture },
       tBright: { value: this.up[0].texture },
       proj: { value: new T.Matrix4() },
       projInv: { value: new T.Matrix4() },
       viewInv: { value: new T.Matrix4() },
       upView: { value: new T.Vector3(0, 1, 0) },
+      aguaHay: { value: 0 },
+      tAgua: { value: this.color.texture },
+      aguaOlas: aguaUniforms.aguaOlas,
+      aguaReloj: rainUniforms.rainTime,
     });
     // Desenfoque de movimiento (main.js: `blur` 0 apagado a 1; `car` el auto propio y `carFar` hasta dónde llega).
     this.blurred = target();
@@ -569,7 +598,10 @@ export class Post {
     r.getDrawingBufferSize((this._size ||= new T.Vector2()));
     this.setSize(this._size.x, this._size.y);
     r.setRenderTarget(this.color);
+    marcaAgua(!!this.reflejos);
     r.render(scene, camera);
+    marcaAgua(false);
+    this.final.uniforms.aguaHay.value = this.reflejos ? aguaUniforms.aguaHay.value : 0;
     if (this.enCine) return this.renderCine(camera);
     if (this.oclusion) this.occlude(camera);
     if (this.brillos) this.glow();
@@ -580,13 +612,19 @@ export class Post {
     if (swept) this.pass(this.motion, this.blurred);
     f.tColor.value = swept ? this.blurred.texture : this.color.texture;
     f.exposure.value = r.toneMappingExposure;
-    if (f.ssr.value > 0) {
+    if (f.ssr.value > 0 || f.aguaHay.value > 0) {
       f.proj.value.copy(camera.projectionMatrix);
       f.projInv.value.copy(camera.projectionMatrixInverse);
       f.viewInv.value.copy(camera.matrixWorld);
       f.upView.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
     }
     this.pass(this.final, null);
+  }
+  /** Hasta qué distancia llega lo de adentro del auto (m), con la cámara de adentro; si no, 0. */
+  adentro(z, { near, far }) {
+    const f = this.final.uniforms;
+    f.ssrDesde.value = z;
+    f.cercaD.value = z ? (far * (z - near)) / (z * (far - near)) : 0;
   }
   renderCine(camera) {
     const f = this.final.uniforms,

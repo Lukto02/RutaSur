@@ -1,3 +1,5 @@
+import { ALTO, brazo, columna, GRUESO, vidrio } from "./columna-luz.js";
+import { columnaLejos } from "./lejos.js";
 import * as T from "three";
 import { chapaVieja } from "../barrios/oxido.js";
 import { closest } from "../fisica/physics.js";
@@ -296,17 +298,17 @@ export function streetProps({ details, stops, roads, height, group, overlaps, ur
   for (const [x, z, fx, fz, reach] of spots) {
     const y = height(x, z),
       angle = Math.atan2(fx, fz);
-    poles.push(at(x, y + 3.6, z, 0, 1, 7.2, 1));
-    arms.push(at(x + (fx * reach) / 2, y + 7.15, z + (fz * reach) / 2, angle, 0.07, 0.07, reach));
+    poles.push(at(x, y + ALTO / 2, z, angle, 1, ALTO, 1));
+    arms.push(at(x + (fx * reach) / 2, y + 7.15, z + (fz * reach) / 2, angle, GRUESO, GRUESO, reach));
     const hx = x + fx * reach,
       hz = z + fz * reach;
     (lampLed(hx, hz) ? leds : heads).push(at(hx, y + 7.08, hz, angle, 0.36, 0.14, 0.7));
     lamps.push(hx, y + 6.98, hz);
   }
-  instances(group, new T.CylinderGeometry(0.06, 0.1, 1, 6), m.metal, poles);
-  instances(group, box(), m.metal, arms);
-  instances(group, box(), m.glass, heads);
-  instances(group, box(), m.led, leds);
+  zonedInstances(group, columna(), m.metal, poles, { lejos: columnaLejos() }); // columna-luz.js, lejos.js
+  instances(group, brazo(), m.metal, arms);
+  instances(group, vidrio(), m.glass, heads, false); // la sombra ya la hace el cuerpo
+  instances(group, vidrio(), m.led, leds, false);
 
   // Refugios de colectivo: techo, vidrio de fondo y banco, de espaldas a la línea de edificación
   // y mirando a la calle (el cartel de la parada lo pone features.js). El mapa base no dice cuáles

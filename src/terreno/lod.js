@@ -8,6 +8,7 @@
 import { mesActual } from "./geologia.js";
 import * as T from "three";
 import { DEM_SOURCES } from "./dem.js";
+import { VELO_GLSL } from "./aire.js";
 import { nightUniforms } from "../cielo/daylight.js";
 import { rainUniforms } from "../cielo/rain.js";
 import { CELDAS, clave, contorno, elige, fundido, grilla, indices, lado, LADO } from "./lod-malla.js";
@@ -18,6 +19,7 @@ import { CELDAS, clave, contorno, elige, fundido, grilla, indices, lado, LADO } 
 // despacio: 0,2 a 2 km, 0,4 a 10 y 0,6 a 25. Con niebla o lluvia (densidad alta) el techo se va. Lo lee cualquier material de la
 // escena por el trozo de three, así que el borde entre las teselas y el relieve lejano no se nota.
 export const BRUMA = `
+${VELO_GLSL}
 vec4 brumaLejos(vec3 color,float densidad,float d){
   float r=abs(densidad),f=1.-exp(-r*r*d*d);
   if(densidad<0.){
@@ -25,6 +27,12 @@ vec4 brumaLejos(vec3 color,float densidad,float d){
     f=min(f,mix(techo,1.,smoothstep(.0009,.002,r)));
     // El aire de lejos azula.
     color*=mix(vec3(1.),vec3(.62,.78,.95),smoothstep(300.,4500.,d)*(1.-smoothstep(.0009,.002,r)));
+  }else{
+    // Sin relieve por niveles (Alta para abajo), el mismo techo que la malla lejana de horizon.js: sin él la ladera de una tesela a 2 km
+    // quedaba blanca y el cerro de atrás, más oscuro (RN 38, RP 65). Baja con la densidad, que en aire seco es menor (region.air).
+    float cerrada=smoothstep(.0012,.003,r);
+    f=min(f,mix(max((.5+.38*(1.-exp(-d/15000.)))*pow(clamp(r/.0009,.35,1.),1.6),veloAire(d,clamp(r/.0009,.4,1.))),1.,cerrada));
+    color*=mix(vec3(1.),vec3(.62,.78,.95),smoothstep(1500.,6000.,d)*(1.-cerrada));
   }
   return vec4(color,f);
 }`;

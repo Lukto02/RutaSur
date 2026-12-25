@@ -8,6 +8,7 @@ import { CULTIVO, PASTO, ARBUSTO, DESNUDO, ARBOL, CONSTRUIDO, AGUA, wcClass, gri
 import { zonaDe, lotear, estado, labor, follaje, mesDelJuego, HILERAS } from "./cultivos.js";
 import { mantoSteps, calles, alcance } from "./cultivos-malla.js";
 import { campo, zoned, build } from "./campo.js";
+import { HOJA } from "../vegetacion/especies.js";
 import { plantParts } from "../vegetacion/foliage.js";
 import { Obra, naves, nave, panel, silobolsa, galpon, corral, tramos } from "./campo-piezas.js";
 import { Labores } from "./labores.js";
@@ -455,7 +456,7 @@ export async function rural(tile, o, wait) {
     const s = 0.86 + 0.28 * q.n,
       color = q.e === "flor" ? 0xe8d6d8 : q.e === "otoño" ? (q.n < 0.5 ? 0xb58a3a : 0xa8653a) : q.e === "pelado" ? 0x7d6b58 : D.color,
       f = q.e === "pelado" ? 0.72 : 1;
-    copas.push({ x: q.x, y: y + D.y + (D.h * s) / 2, z: q.z, sx: D.w * s * f, sy: D.h * s * f, yaw: q.n * 6.28, color, k: 1.45 });
+    copas.push({ x: q.x, y: y + D.y + (D.h * s) / 2, z: q.z, sx: D.w * s * f, sy: D.h * s * f, yaw: q.n * 6.28, color, k: 1.25, marca: plantParts.marca(HOJA.menuda) });
     if (D.tronco) troncos.push({ x: q.x, y: y - 0.1, z: q.z, sx: D.tronco, sy: D.y + D.h * 0.4, color: 0xa39482 });
   }
   // Álamos en el borde de las chacras de los oasis: contra el viento, en fila apretada.

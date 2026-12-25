@@ -21,7 +21,8 @@
 //    arista gruesa (sin grietas) y el borde de la tesela lleva un faldón para tapar las diferencias con
 //    la vecina.
 
-import { aguaEn, CampoAgua, CANALES, encauzado, TOPE } from "./agua.js";
+import { adentro, cercania, esFuente } from "./agua-fuentes.js";
+import { aguaEn, brazos, CampoAgua, CANALES, cauceDe, empalmar, encauzado, holgura, lechoDe, TOPE } from "./agua.js";
 
 import { bankVectors, betweenLegs, borderWindow, byTile, cutTan, fillTan, heightOn, hillK, hillSlope, MAIN, mountainField, shiftField, solveProfile } from "./montana.js";
 import { VECINAS } from "../calles/rasante.js";
@@ -626,6 +627,11 @@ export class Relief {
     this.stats = { roads: 0, nodes: 0, streams: 0, lakes: 0 };
     this.urbanMask = null;
     this.agua = null; // CampoAgua (agua.js): mar, ríos y lagos con polígono
+    this.fuentes = []; // los anillos de las fuentes de plaza (agua-fuentes.js): van sobre el piso, sin cavarlo
+  }
+  /** ¿(x, z) cae en una fuente? */
+  enFuente(x, z) {
+    return this.fuentes.some((r) => adentro(r[0], x, z));
   }
   inside(x, z) {
     const B = this.box;
@@ -739,8 +745,11 @@ export class Relief {
    * Cursos de agua: [{ cls, pts: [[x, z], ...] }], en el sentido de la corriente si se sabe (el
    * sentido se corrige si la punta final está más alta que la inicial).
    */
-  setWaterways(lines) {
-    for (const line of lines) {
+  setWaterways(lines, construido = []) {
+    // Los ríos primero: un arroyo tiene que saber dónde entra al suyo.
+    const ancho = (l) => CAUCES[l.cls]?.w || 0,
+      libre = this.pedregal ? holgura(construido) : null;
+    for (const line of [...lines.filter((l) => ancho(l) >= 6), ...lines.filter((l) => ancho(l) < 6)]) {
       const c = CAUCES[line.cls];
       if (!c || line.pts.length < 2) continue;
       // Muestreo cada ≤ 10 m, terreno suavizado y pelo de agua que nunca sube aguas abajo.
@@ -777,6 +786,17 @@ export class Relief {
         const pin = 1 - smooth(0, PIN, this.inside(...pts[k]));
         water[k] = mono[k] + (smoothH[k] - mono[k]) * pin - c.f;
       }
+      // Un río no cae 4 m en 15: ese escalón es el puente, que el dato de alturas trae como suelo, y quedaba un dique de pasto bajo el puente con
+      // el agua cortada (Jujuy). La caída se reparte aguas arriba, con tres veces la pendiente del tramo o 3 %.
+      if (c.w >= 6) {
+        let largo = 0;
+        for (let k = 1; k < pts.length; k++) largo += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+        const cae = Math.max(0.03, (3 * (smoothH[0] - smoothH[smoothH.length - 1])) / Math.max(largo, 1));
+        for (let k = pts.length - 2; k >= 0; k--) {
+          const tope = water[k + 1] + cae * Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+          if (water[k] > tope) water[k] += (tope - water[k]) * smooth(0, PIN, this.inside(...pts[k]));
+        }
+      }
       // Donde entra a un río, un lago o el mar (agua.js), al nivel de ése; aguas arriba, nunca más bajo.
       const A = this.agua;
       A?.perfil(pts, Array.from(water, (h) => h + c.f));
@@ -788,15 +808,84 @@ export class Relief {
           if (dentro[k] > 0) L = water[k];
           else if (water[k] < L) water[k] = L;
         }
+      // Lo mismo con un río que en el mapa es una línea: el arroyo llega a su altura y termina en su agua. Seguía de largo por encima.
+      // En la montaña, también los brazos de un río que se abre y se vuelve a juntar: cada uno a su altura, el de arriba cruzaba al otro en escalón.
+      const brazo = c.w >= 6 && this.pedregal?.(...pts[pts.length >> 1]) > 0,
+        rio = c.w < 6 || brazo ? pts.map((p) => this.enRio(...p)) : null;
+      if (rio?.some(Boolean))
+        for (let k = pts.length - 1, L = -Infinity; k >= 0; k--) {
+          const r = rio[k];
+          if (r) water[k] += (r.nivel - water[k]) * smooth(-10, 0, brazo ? r.borde : r.d) * (brazo ? smooth(20, 60, this.inside(...pts[k])) : 1);
+          if (r?.d > 0) L = water[k];
+          else if (water[k] < L) water[k] = L;
+        }
+      // El que sale de otro arranca a esa altura y de ahí para abajo.
+      if (brazo)
+        for (let k = 1, v = Infinity; k < pts.length; k++) {
+          if (rio[k - 1]?.borde > 0) v = Math.min(v, water[k - 1]);
+          if (water[k] > v) water[k] += (v - water[k]) * smooth(20, 60, this.inside(...pts[k]));
+          v = Math.min(v, v === Infinity ? v : water[k]);
+        }
       const s = { c, pts, water, half: c.w / 2 + BANK * c.d };
       s.R = s.half + 2 + BANK * 3;
       s.dentro = dentro;
+      if (!brazo && rio?.some(Boolean)) s.rio = rio.map((r) => (r ? r.d : -TOPE));
+      // En la montaña, donde hay pendiente, el agua baja entre piedras: el arroyo, por un fondo de canto rodado, y el río, por un lecho ancho y
+      // playo con el agua en brazos. En el mapa es una línea, y de 10 m parejos y hondos parecía un camino de tierra (Jujuy).
+      if (libre && (line.cls === "river" || line.cls === "stream") && !/canal|cañada|zanj|acequia/i.test(line.name || "")) {
+        const L = pts.reduce((v, p, k) => v + (k ? Math.hypot(p[0] - pts[k - 1][0], p[1] - pts[k - 1][1]) : 0), 0),
+          piedra = this.pedregal(...pts[pts.length >> 1]) * (L < 150 ? 1 : smooth(0.002, 0.006, (smoothH[0] - smoothH[smoothH.length - 1]) / L));
+        if (piedra > 0.15) {
+          s.piedra = piedra;
+          if (line.cls === "river") {
+            s.lecho = lechoDe(pts, piedra, libre, (x, z) => this.inside(x, z));
+            if (s.lecho) s.R = cauceDe(Math.max(...s.lecho)).R;
+            else s.piedra = 0;
+            // El que en el mapa tiene polígono, igual de playo (agua.js, suelo).
+            if (s.lecho && A) pts.forEach((p, k) => dentro[k] > 0 && A.pedregoso(...p, piedra));
+          } else {
+            // El arroyo, playo: las piedras se ven y se pisan.
+            s.c = { ...c, d: c.d + (0.35 - c.d) * piedra };
+            s.half = c.w / 2 + BANK * s.c.d;
+          }
+        }
+      }
       this.streams.push(s);
       // Adentro del agua grande no cavan ni se dibujan.
       for (let k = 1; k < pts.length; k++)
         if (!dentro || Math.min(dentro[k - 1], dentro[k]) < (A.canal(...pts[k]) ? 0 : 6)) this.index(pts[k - 1], pts[k], s.R, { stream: s, k });
     }
     this.stats.streams = this.streams.length;
+  }
+  /**
+   * El río o canal de línea que pasa por (x, z): { d: metros adentro de su agua (negativo, afuera), nivel, borde: metros adentro del lecho, piedra }, o
+   * null. desde: el ancho mínimo (0, también los arroyos).
+   */
+  enRio(x, z, desde = 6) {
+    let out = null;
+    for (const { stream: s, k } of this.candidates(x, z) || []) {
+      if (!s || s.c.w < desde) continue;
+      const [ax, az] = s.pts[k - 1],
+        ex = s.pts[k][0] - ax,
+        ez = s.pts[k][1] - az,
+        L2 = ex * ex + ez * ez || 1,
+        t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / L2)),
+        px = ax + ex * t,
+        pz = az + ez * t,
+        lejos = Math.hypot(x - px, z - pz);
+      let d = s.half - lejos,
+        borde = d;
+      if (s.lecho) {
+        // Entre las piedras el agua está en los brazos.
+        const q = s.lecho[k - 1] + (s.lecho[k] - s.lecho[k - 1]) * t,
+          u = ((z - pz) * ex - (x - px) * ez) / Math.sqrt(L2),
+          [a, w, b, v] = brazos(px, pz, q);
+        borde = cauceDe(q).w / 2 - lejos;
+        d = Math.min(borde, Math.max(w - Math.abs(u - a), v - Math.abs(u - b))); // más allá de la punta del tramo, nada
+      }
+      if (!out || d > out.d) out = { d, borde, piedra: s.piedra, nivel: s.water[k - 1] + (s.water[k] - s.water[k - 1]) * t };
+    }
+    return out;
   }
   index([x, z], [u, v], R, item) {
     for (
@@ -1480,6 +1569,8 @@ export class Relief {
       if (type !== 2 || p.brunnel === "tunnel" || !CAUCES[p.class]) return;
       for (const pts of r) streams.push({ cls: p.class, pts, name: p.name });
     });
+    const calle = cercania(roads.filter((r) => !r.dirt && r[5] !== "track")),
+      casa = (x, z) => buildings.reduce((m, r) => Math.min(m, ...r.map(([a, b]) => Math.hypot(a - x, b - z))), Infinity);
     each("water", (p, r, type) => {
       if (
         type !== 3 ||
@@ -1488,6 +1579,7 @@ export class Relief {
         !r[0]?.length
       )
         return;
+      if (this.box && esFuente(r, p.class, { caja: this.box, calle, casa })) return void this.fuentes.push(r);
       lakes.push({ rings: r, cls: p.class, hondo: CANALES ? encauzado(p.class, r, streams) : 0 });
     });
     if (lakes.length) each("landcover", (p, r, type) => type === 3 && p.class === "sand" && sand.push(...r));
@@ -1496,7 +1588,17 @@ export class Relief {
     yield true;
     yield* this.setLakesSteps(lakes, sand);
     yield true;
-    this.setWaterways(streams);
+    // Lo que frena el ancho de un río de montaña: casas, calles, puentes y vías (agua.js, lechoDe).
+    const construido = [];
+    if (this.pedregal && streams.some((s) => s.cls === "river")) {
+      for (const r of buildings) for (let k = 1; k < r.length; k++) construido.push([...r[k - 1], ...r[k], 0]);
+      for (const r of roads) construido.push([r[0], r[1], r[2], r[3], Math.max(r[4], r.ancho || 0) / 2]);
+      each("transportation", (p, r, type) => {
+        if (type === 2 && p.class === "rail" && p.brunnel !== "tunnel") for (const q of r) for (let k = 1; k < q.length; k++) construido.push([...q[k - 1], ...q[k], 2.5]);
+      });
+      yield true;
+    }
+    this.setWaterways(empalmar(streams), construido);
     yield true;
     yield* this.setRoadsSteps(roads);
     return lakes;
@@ -1568,10 +1670,13 @@ export class Relief {
       const t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / L2));
       const d = Math.hypot(x - ax - ex * t, z - az - ez * t);
       if (d > s.R) continue;
+      // El lecho de un río de montaña cambia de ancho (agua.js, lechoDe).
+      const { w, d: hondo, R } = s.lecho ? cauceDe(s.lecho[k - 1] + (s.lecho[k] - s.lecho[k - 1]) * t) : { w: s.c.w, d: s.c.d, R: s.R };
+      if (d > R) continue;
       const water = s.water[k - 1] + (s.water[k] - s.water[k - 1]) * t,
-        bed = water - s.c.d;
-      const carve = bed + Math.max(0, d - s.c.w / 2) / BANK;
-      if (carve < b) b += (carve - b) * (1 - smooth(s.R - 3, s.R, d));
+        bed = water - hondo;
+      const carve = bed + Math.max(0, d - w / 2) / BANK;
+      if (carve < b) b += (carve - b) * (1 - smooth(R - 3, R, d));
     }
     let surfW = 0,
       surfH = 0,
@@ -1781,20 +1886,32 @@ export class Relief {
         if (run && run.length > 1) out.push(run);
         run = null;
       };
+      const pone = (x, y, z, nx, nz, q) => {
+        (run ??= []).push([[x - nx, y, z - nz], [x, y, z], [x + nx, y, z + nz]]);
+        run.half = half;
+        run.piedra = s.piedra || 0;
+        if (s.lecho) (run.lecho ??= []).push(q);
+      };
+      // Metros que entró en el agua de otro (un lago, un río): ahí termina.
+      const entra = (k) => Math.max(s.dentro ? s.dentro[k] - 1 : -TOPE, s.rio ? s.rio[k] - 0.8 : -TOPE);
       for (let k = 0; k < P.length; k++) {
         const [ax, az] = P[Math.max(0, k - 1)],
           [bx, bz] = P[Math.min(P.length - 1, k + 1)],
           [x, z] = P[k],
           L = Math.hypot(bx - ax, bz - az) || 1,
-          nx = (-(bz - az) / L) * half,
-          nz = ((bx - ax) / L) * half;
-        if ((s.dentro && s.dentro[k] > 1) || tapa(x, z) || tapa(x + nx, z + nz) || tapa(x - nx, z - nz)) {
+          ancho = s.lecho ? cauceDe(s.lecho[k]).w / 2 + 0.8 : half,
+          nx = (-(bz - az) / L) * ancho,
+          nz = ((bx - ax) / L) * ancho,
+          y = s.water[k] + offset,
+          e = entra(k);
+        if (e > 0 || tapa(x, z) || tapa(x + nx, z + nz) || tapa(x - nx, z - nz)) {
+          // Justo en la orilla, no en el punto de antes: quedaba una punta de hasta 10 m adentro o faltaban 10 m de arroyo.
+          const f = k && run && e > 0 ? entra(k - 1) / (entra(k - 1) - e) : 0;
+          if (f > 0.05 && f < 1) pone(P[k - 1][0] + (x - P[k - 1][0]) * f, s.water[k - 1] + offset + (y - s.water[k - 1] - offset) * f, P[k - 1][1] + (z - P[k - 1][1]) * f, nx, nz, s.lecho?.[k]);
           corta();
           continue;
         }
-        const y = s.water[k] + offset;
-        (run ??= []).push([[x - nx, y, z - nz], [x, y, z], [x + nx, y, z + nz]]);
-        run.half = half;
+        pone(x, y, z, nx, nz, s.lecho?.[k]);
       }
       corta();
     }
@@ -1921,6 +2038,17 @@ export class Relief {
     // encima de la calzada aunque la tesela pase el presupuesto de triángulos; en las sierras casi
     // todas las celdas se subdividen y la tolerancia subía para todas por igual).
     const paved = new Uint8Array(n * n);
+    // Celdas con un cauce de piedras: es playo, y con la tolerancia del campo la malla lo salteaba y el pasto cruzaba el río en cuñas.
+    const lecho = new Uint8Array(n * n);
+    if (this.pedregal)
+      for (let c = 0; c < n * n; c++) {
+        if ((c & 1023) === 1023) yield;
+        const x = X + ((c % n) + 0.5) * g,
+          z = Z + (((c / n) | 0) + 0.5) * g,
+          r = this.enRio(x, z);
+        if (r?.piedra && r.borde > -g) lecho[c] = 1;
+        else if (this.agua && Math.abs(this.agua.orilla(x, z)) < g && this.agua.cantos(x, z) > 0.2) lecho[c] = 1;
+      }
     for (let j = 0; j < n; j++) {
       yield;
       for (let i = 0; i < n; i++) {
@@ -1975,7 +2103,7 @@ export class Relief {
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
           const c = j * n + i,
-            tolerance = paved[c] ? tol : loose;
+            tolerance = paved[c] ? tol : lecho[c] ? Math.min(loose, 0.14) : loose;
           level[c] = 1;
           if (!touch[c]) touch[c] = touched(i, j) ? 1 : 2;
           if (touch[c] === 2) continue;
@@ -2288,16 +2416,20 @@ export class Relief {
     }
     const tris = ni / 3;
     // Arena y humedad de la orilla por vértice (agua.js, `pinta`), sólo en las teselas con agua.
-    let orilla = null;
+    let orilla = null,
+      canto = null; // y cuánto de esa arena es canto rodado
     if (this.agua) {
       orilla = new Float32Array(nv * 2);
+      if (this.pedregal) canto = new Uint8Array(nv);
       for (let k = 0; k < nv; k++) {
+        if (canto) canto[k] = 255 * this.agua.canto(position[3 * k], position[3 * k + 2], this.pedregal(position[3 * k], position[3 * k + 2]));
         orilla.set(this.agua.pinta(position[3 * k], position[3 * k + 2]), 2 * k);
         if ((k & 4095) === 0) yield true;
       }
     }
     return {
       orilla,
+      canto,
       position,
       normal,
       uv: uvs,

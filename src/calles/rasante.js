@@ -518,7 +518,7 @@ export function enrasar(roads) {
       men = hueco;
       // Dos calzadas sobre tierra que se pisan van juntas aunque no compartan nudo: las manos de Sabattini (Carlos Paz) bajan del puente
       // por caminos de distinto largo y quedaban a 1,2 m.
-      mejor = { d, con: cadenas[orden.get(q)], pisa: hueco < -0.3 && !q.bridge && !r.bridge && !q.foso && !r.foso && Math.abs(d) < CRUCE };
+      mejor = { d, con: cadenas[orden.get(q)], libre: 1 + hueco / r[4], pisa: hueco < -0.3 && !q.bridge && !r.bridge && !q.foso && !r.foso && Math.abs(d) < CRUCE };
     }
     return mejor;
   };
@@ -574,13 +574,34 @@ export function enrasar(roads) {
       for (const k of a.nudos) if (b.nudos.has(k)) return true;
       return false;
     };
-    const sube = (a, b) => a?.nace && !b.nace && continua(a.con, b.con) && b.s - a.s < 5 && a.s - b.s < 5 && Math.abs(a.d - b.d) < 0.6 && Math.abs(b.d) < 4.5 && (b.va = b.nace = true);
+    const sube = (a, b) => a?.nace && !b.nace && continua(a.con, b.con) && b.s - a.s < 5 && a.s - b.s < 5 && Math.abs(a.d - b.d) < Math.max(0.6, 0.24 * Math.abs(a.s - b.s)) && Math.abs(b.d) < 4.5 && (b.va = b.nace = true);
     for (let i = 1; i < pedidos.length; i++) sube(pedidos[i - 1], pedidos[i]);
     for (let i = pedidos.length - 2; i >= 0; i--) sube(pedidos[i + 1], pedidos[i]);
+    // La colectora que baja al pie del puente (Riestra y Celedonio Escalada, Lugano): sale de la avenida y sigue pegada a ella, medio encimada en
+    // el mapa, hasta la otra esquina. Siguiéndola subía 4 m con el puente y le dejaba una loma a la calle siguiente. Va con la avenida sólo mientras
+    // comparten el asfalto; cuando le queda libre más de la mitad se suelta y baja hasta su esquina, con el muro de por medio.
+    // Sólo si es de menos clase: las dos manos de una avenida van juntas (Sabattini, Carlos Paz).
+    const sueltos = [];
+    if (!cad.tramos[0][0].ramp)
+      for (const [punta, sg] of [[0, 1], [cad.L, -1]]) {
+        const l = sg > 0 ? pedidos : [...pedidos].reverse(),
+          i = l.findIndex((p, k) => p.libre > 0.5 && Math.abs(p.d) > 1 && l[k - 1]?.nace && cad.rango[2] < p.con.rango[2]);
+        if (i < 1 || Math.abs(l[0].s - punta) > 5 || !l[0].nace) continue;
+        let j = i;
+        while (j + 1 < l.length && Math.abs(l[j + 1].s - l[j].s) < 10 && l[j + 1].libre > 0.5 && l[j + 1].d * l[i].d > 0) j++;
+        const resta = sg > 0 ? cad.L - l[i].s : l[i].s;
+        if (Math.abs(l[j].s - l[i].s) < 30 || resta < Math.abs(l[i].d) / 0.1) continue;
+        for (let k = i + 1; k <= j; k++) l[k].va = false;
+        // A su altura donde termina el puente de al lado (en el nudo de la punta, si no lo fijó otra calle).
+        const s = Math.max(Math.abs(l[j].s - punta), Math.abs(l[i].s - punta) + Math.abs(l[i].d) / 0.1);
+        if (cad.L - s > 1) pedidos.push({ s: sg > 0 ? s : cad.L - s, d: 0, va: true });
+        else if (!enNudo.has(sg > 0 ? cad.hasta : cad.desde)) sueltos.push(sg > 0 ? cad.L : 0);
+      }
     for (const [r, f, s0] of cad.tramos) for (const c of cruces(r)) pedidos.push({ s: s0 + (f ? c.t : r.lengthM - c.t), d: c.d, va: true });
     pedidos.sort((p, q) => p.s - q.s);
     for (const { s, d, va } of pedidos) if (va && !(enNudo.has(cad.hasta) && cad.L - s < 0.01)) pone(s, d);
     if (enNudo.has(cad.hasta)) pone(cad.L, enNudo.get(cad.hasta));
+    for (const s of sueltos) s ? pone(s, 0) : fijos.unshift({ s, d: 0 });
     const hay = fijos.some((q) => Math.abs(q.d) > 0.03);
     const P = [];
     if (hay)

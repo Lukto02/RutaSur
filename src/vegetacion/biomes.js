@@ -91,7 +91,7 @@ export const BIOMAS = {
     campo: { molinos: 0.6, rodeos: 0.9, rollos: 0.6 },
   },
   [MONTE]: {
-    id: "monte",
+    id: "monte", yuyal: 0.45,
     pedregullo: 0x918273, // entre el rosado de la RN 143 y el gris de la RN 25
     nombre: "Monte",
     // `pasto` (tanda 16): sin él la banquina y los taludes salían del verde de la pampa, en la Puna y la estepa también.
@@ -111,7 +111,7 @@ export const BIOMAS = {
     campo: { molinos: 0.12, rodeos: 0.15, rollos: 0.05 },
   },
   [ESTEPA]: {
-    id: "estepa",
+    id: "estepa", yuyal: 0.5,
     pedregullo: 0x968a76, // ripio gris (RN 251, RN 40 en Esquel)
     nombre: "Estepa patagónica",
     pasto: 0xa3966c,
@@ -121,9 +121,13 @@ export const BIOMAS = {
     arboles: [["alamo", 70], ["sauce", 20], ["pino", 10]],
     denso: 0.3,
     copa: [2.2, 3.4],
-    arbustos: [["neneo", 45], ["calafate", 25], ["mata_negra", 30]],
+    arbustos: [["neneo", 40], ["calafate", 10], ["mata_negra", 50]],
     ralo: 0.05,
-    tupido: 4,
+    // Matas chicas y tupidas sobre ripio pardo (foto de la RN 25 en la meseta): con pocas y grandes sobre el verde del satélite parecía un
+    // prado con arbustos. paja: el color del piso y cuánto manda sobre la foto (world.js).
+    tupido: 6,
+    menuda: 0.66,
+    paja: [0x8d7c66, 0.62],
     satFoto: 0.52,
     matas: "coiron",
     campo: { molinos: 0.08, rodeos: 0.05, rollos: 0.02 },
@@ -139,6 +143,7 @@ export const BIOMAS = {
     denso: 1.15,
     copa: [3, 5.2],
     monte: 1,
+    renoval: 0.6, // árboles por los píxeles de arbustos junto al camino (campo.js)
     arbustos: [["nire", 40], ["calafate", 30], ["retamo", 30]],
     ralo: 0.01,
     matas: "pasto",
@@ -178,6 +183,7 @@ export const BIOMAS = {
   [YUNGAS]: {
     id: "yungas",
     nombre: "Yungas",
+    aire: 0.78, // en los valles de Salta y Jujuy los cerros se ven de su color
     tierra: 0x7d5d45,
     banquina: 0x557a36,
     arboles: [["selva", 35], ["tipa", 20], ["cebil", 20], ["laurel", 15], ["aliso", 10]],
@@ -186,6 +192,7 @@ export const BIOMAS = {
     monte: 1,
     arbustos: [["helecho", 50], ["selva_baja", 50]],
     tacuaras: 0.15,
+    sotobosque: 4,
     helechos: 0.3,
     ralo: 0.01,
     matas: "pasto",
@@ -200,6 +207,7 @@ export const BIOMAS = {
     banquina: 0x7a6a38,
     cuneta: 0x8e3f24,
     tacuaras: 0.3,
+    sotobosque: 5,
     helechos: 0.25,
     arboles: [["selva", 45], ["timbo", 15], ["laurel", 15], ["lapacho", 10], ["pindo", 8], ["araucaria", 7]],
     denso: 1.15,
@@ -264,7 +272,7 @@ export const BIOMAS = {
     arbustos: [["tola", 80], ["cardon", 20]],
     ralo: 0.05,
     matas: "tola",
-    campo: { molinos: 0, rodeos: 0, rollos: 0 },
+    campo: { molinos: 0, rodeos: 0.25, rollos: 0 },
   },
   [ALTOS_ANDES]: {
     id: "altosAndes",
@@ -305,7 +313,7 @@ export const BIOMAS = {
     campo: { molinos: 0.2, rodeos: 0.9, rollos: 0.3 },
   },
   [SERRANO]: {
-    id: "serrano",
+    id: "serrano", yuyal: 0.85,
     nombre: "Monte serrano (sierras de Córdoba y San Luis)",
     tierra: 0x9a7d62,
     banquina: 0x827c5c,

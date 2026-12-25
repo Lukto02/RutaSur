@@ -11,6 +11,8 @@ export const rainUniforms = {
   wet: { value: 0 },
   wetSky: { value: new T.Color() },
   rainTime: { value: 0 },
+  // Cuánto llueve ahora (0 a 1). El piso sigue mojado un rato largo después: sin esto, a pleno sol seguían cayendo gotas en los charcos.
+  gotas: { value: 0 },
   // Nieve en el asfalto y espejismo (clima-vista.js, climaPiso).
   pisoClima: climaUniforms.pisoClima,
   pisoCielo: climaUniforms.pisoCielo,
@@ -22,7 +24,7 @@ export const rainUniforms = {
 // refleja: el cielo con Fresnel y cada luminaria como una mancha alargada hacia la cámara. En los
 // charcos el reflejo es casi espejo y tiene las ondas de las gotas.
 export const WET_GLSL = `
-uniform float wet, rainTime;
+uniform float wet, rainTime, gotas;
 uniform vec3 wetSky;
 // Sin seno (Hoskins): el mismo de surface.js (puddle, los charcos que frenan) y de post.js (ssrHash).
 float wetHash(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
@@ -45,13 +47,17 @@ vec2 wetRipple(vec2 p){
 vec3 wetFloor(inout vec3 albedo, vec3 p){
   // Lo verde (pasto de la banquina) no hace charcos ni brilla.
   float green=smoothstep(1.05,1.3,albedo.g/max(max(albedo.r,albedo.b),1e-3));
-  float pud=smoothstep(.55,.63,wetNoise(p.xz/3.1)*.65+wetNoise(p.xz/.9+5.)*.35)*(1.-green)*smoothstep(.5,.9,wet);
-  albedo*=1.-wet*mix(.45,.6,pud)*(1.-.5*green);
+  float honda=wetNoise(p.xz/3.1)*.65+wetNoise(p.xz/.9+5.)*.35;
+  float pud=smoothstep(.55,.63,honda)*(1.-green)*smoothstep(.5,.9,wet);
+  // Alrededor del charco el piso está empapado y más oscuro: sin ese borde parecía un vidrio apoyado.
+  albedo*=1.-wet*mix(.45+.13*smoothstep(.44,.56,honda),.6,pud)*(1.-.5*green);
   float dist=length(cameraPosition-p);
   vec3 V=(cameraPosition-p)/max(dist,1e-3);
   // Normal: el asfalto mojado tiene grano (la mancha de cada luz se estira y se rompe); el charco, ondas.
-  vec2 tilt=(vec2(wetNoise(p.xz*9.),wetNoise(p.xz*9.+13.))-.5)*.09*(1.-pud);
-  tilt+=wetRipple(p.xz)*.035*pud*(1.-smoothstep(6.,25.,dist));
+  // Los mismos dos ruidos hacen el grano del asfalto y, en el charco, la arruga del viento que camina.
+  vec2 gr=pud>.5?p.xz*5.+rainTime*vec2(1.7,.9):p.xz*9.;
+  vec2 tilt=(vec2(wetNoise(gr),wetNoise(gr+13.))-.5)*mix(.09*(1.-pud),.022*(1.-smoothstep(8.,30.,dist)),step(.5,pud));
+  if(gotas>0.&&pud>0.&&dist<25.) tilt+=wetRipple(p.xz)*.035*pud*gotas*(1.-smoothstep(6.,25.,dist));
   vec3 N=normalize(vec3(tilt.x,1.,tilt.y));
   float nv=max(dot(N,V),0.);
   float F=.02+.98*pow(1.-nv,5.);
@@ -93,12 +99,18 @@ const GLOW = { zenith: [0.012, 0.009, 0.007], middle: [0.022, 0.016, 0.011], hor
 // ~1,3 (el brillo del HDR), así que da ~GLOW.middle.
 const CLOUD_GLOW = [0.019, 0.013, 0.0085];
 const lerp = (a, b, t) => a + (b - a) * t;
+// Qué parte del sol tapado llega como luz pareja. La real anda por 0,25, pero la cámara abre: en las fotos de un día nublado el pasto
+// queda casi tan claro como al sol.
+export const DIFUSA = [0.35, 0.5]; // con el sol a medio tapar, y cuánto más tapado del todo (medido en la RP 36: el pasto da 118 nublado y 89 con lluvia, contra 125 al sol)
+// Con lluvia: cuánto baja el cielo y cuánto más ilumina.
+export const PLOMO = [0.35, 0.6];
 // wet: lo mojado del piso (por defecto, lo mismo que cubierto: ?clima=lluvia); fog: niebla cerrada (visibilidad
 // de ~120 m); storm: tormenta, más oscuro; polvo: tierra en el aire (~400 m), del color `tierra` (lineal); nieve: nevando (~350 m).
 export function overcast(light, k, { wet = k, fog = 0, storm = 0, polvo = 0, nieve = 0, tierra = [0.42, 0.34, 0.24] } = {}) {
   light.cover = Math.max(k, fog, 0.6 * polvo);
   if (!k && !wet && !fog && !polvo && !nieve) return light;
-  const bright = lerp(0.12, 1, light.day) * (1 - light.night);
+  const bright = lerp(0.12, 1, light.day) * (1 - light.night),
+    solAntes = light.sunIntensity;
   for (const key of Object.keys(light.sky))
     light.sky[key] = light.sky[key].map((v, i) => lerp(v, GREY[key][i] * bright + GLOW[key][i] * light.night, k));
   light.sunIntensity *= 1 - 0.9 * k;
@@ -111,6 +123,20 @@ export function overcast(light, k, { wet = k, fog = 0, storm = 0, polvo = 0, nie
   // cerrada, la mitad del cielo salía azul y la otra (los claros, con el color de sky) anaranjada.
   // Con lluvia van del mismo gris anaranjado que el cielo de noche (tanda 7).
   light.cloud = light.cloud.map((v, i) => lerp(v, v * 0.55 * (1 - light.night) + CLOUD_GLOW[i] * light.night, k));
+  // Tapado de punta a punta, el naranja del ocaso no llega, y la capa se apaga con el sol: salía rosada y casi blanca sobre un campo oscuro.
+  const gris = (0.2126 * light.cloud[0] + 0.7152 * light.cloud[1] + 0.0722 * light.cloud[2]) * lerp(0.4, 1, light.day),
+    apaga = 0.85 * k * k * (1 - light.night);
+  light.cloud = light.cloud.map((v) => lerp(v, gris, apaga));
+  // Lloviendo el techo es plomo, no blanco, y el campo se sigue viendo: en tres fotos de ruta con lluvia el cielo da 180 a 237, el asfalto
+  // mojado 90 a 119 y el pasto hasta 86, y acá daban 203, 88 y 75. Con k a la cuarta el nublado seco casi no cambia. El horizonte no se
+  // toca: es lo que refleja el asfalto (wetSky). La tormenta, más abajo, oscurece sobre esto.
+  const llueve = k ** 4 * (1 - nieve) * (1 - light.night),
+    plomo = 1 - PLOMO[0] * llueve;
+  light.cloud = light.cloud.map((v) => v * plomo);
+  for (const key of ["middle", "zenith"]) light.sky[key] = light.sky[key].map((v) => v * plomo);
+  light.sky.haze = light.sky.haze.map((v) => (v * (1 + plomo)) / 2);
+  light.fog.multiplyScalar((1 + plomo) / 2);
+  light.hemiIntensity *= 1 + PLOMO[1] * llueve * Math.min(1, Math.max(0, light.dir.y) / 0.8) ** 3; // con el sol bajo, no: aclaraba el atardecer
   light.clouds = lerp(0.25, 1, k);
   light.horizonTint = light.horizonTint.map((v, i) => lerp(v, GREY.haze[i] * bright * 1.1 + GLOW.haze[i] * light.night, k));
   // Un día nublado se ve más oscuro que uno de sol, pero el ojo se acomoda.
@@ -154,6 +180,12 @@ export function overcast(light, k, { wet = k, fog = 0, storm = 0, polvo = 0, nie
     light.sunIntensity *= 1 - 0.8 * fog;
     light.fogDensity = lerp(light.fogDensity, 0.02, fog * fog);
   }
+  // El sol que tapan las nubes, la niebla o el polvo no se pierde: vuelve repartido desde todo el cielo. Sin esto el suelo recibía la
+  // cuarta parte de la luz de un día claro bajo un cielo casi blanco, y el pasto salía negro (24/12). Sale del seno de la altura del
+  // sol: al atardecer agrega poco y de noche nada.
+  const falta = solAntes - light.sunIntensity,
+    tapado = solAntes > 0 ? falta / solAntes : 0;
+  light.hemiIntensity += (DIFUSA[0] + DIFUSA[1] * tapado ** 3) * falta * Math.max(0, light.dir.y) * (1 - 0.35 * storm);
   light.wet = wet;
   light.wetSky = light.sky.horizon.map((v) => v * 0.9);
   return light;
@@ -247,6 +279,7 @@ void main(){
   }
   // k: cuánta lluvia (0 a 1). vel: velocidad del auto (m/s, Vector3). light: lo de daylight + overcast.
   update(dt, camera, k, vel, light) {
+    rainUniforms.gotas.value = Math.min(1, k * 1.5);
     this.mesh.visible = k > 0.01;
     if (!this.mesh.visible) return;
     const u = this.uniforms;

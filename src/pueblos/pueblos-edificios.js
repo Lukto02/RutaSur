@@ -14,9 +14,17 @@ const PIZARRA = 0x565b60,
   HUECO = 0x17191b;
 
 /** Qué iglesia le toca: por la región, la época y el tamaño. */
-export function iglesiaDe({ estilo, seed, marcas = 0, w, poblacion = 0 }) {
+// Casi todas las catedrales son de antes de 1940: neoclásicas o italianizantes, de dos torres y cúpula (La Rioja, Catamarca, Tucumán, Santiago,
+// Paraná, Corrientes, Salta, Posadas, San Luis). Son modernas donde la vieja la tiró el terremoto (San Juan y Mendoza) y en la Patagonia (Neuquén).
+const CATEDRAL_NUEVA = new Set(["valle", "patagonia", "andino"]);
+/** ¿Zona de los terremotos de 1861 y 1944? */
+export const sismica = (lat, lon) => lat < -30.5 && lat > -34 && lon < -67.6;
+export const CIUDAD = 60000; // habitantes: de acá para arriba la iglesia principal es una catedral
+export function iglesiaDe({ estilo, seed, marcas = 0, w, poblacion = 0, sismo = false }) {
   const u = pick(seed, 71, 100),
     grande = marcas & 2 && w >= 13;
+  // La de La Rioja (35 × 73 m) salía como una capilla de adobe estirada: un galpón blanco sobre la calle.
+  if (grande && poblacion > CIUDAD) return !sismo && !CATEDRAL_NUEVA.has(estilo) ? (u < 88 ? "dostorres" : "clasica") : u < 70 ? "moderna" : "romanica";
   if (marcas & 32) return "colonial";
   if (estilo === "quebrada") return "colonial";
   if (estilo === "noa") return u < 70 ? "colonial" : u < 90 ? "romanica" : "moderna";
@@ -168,7 +176,7 @@ export function* iglesia(k, l, e) {
   }
   if (tipo === "moderna") {
     // Las de los años 60 y 70: techo casi hasta el piso o caja de ladrillo con el campanario de hormigón aparte.
-    const V = pick(seed, 1, 2),
+    const V = w < 17 && pick(seed, 1, 2), // la de techo hasta el piso, sólo chica: en una de 35 m era una carpa roja de media cuadra
       hor = 0xb9b4a9,
       te = de(seed, 2, [0xa3543a, 0x6b6f72, 0x8a5a44]),
       o = { mat: REV, foco };
@@ -211,13 +219,15 @@ export function* iglesia(k, l, e) {
   const gotica = tipo === "gotica",
     dos = tipo === "dostorres",
     lateral = tipo === "romanica",
-    vista = gotica ? pick(seed, 1, 5) < 4 : lateral ? pick(seed, 1, 5) < 2 : pick(seed, 1, 5) < 1,
-    col = vista ? de(seed, 2, [0x9c5f49, 0x91563f, 0xa66f55]) : de(seed, 2, [0xe9dfc6, 0xf1eadb, 0xe6cfa6, 0xe9c9b6, 0xd9d3c6, 0xe8d58f]),
+    catedral = !gotica && e.marcas & 2 && e.poblacion > CIUDAD && w >= 13,
+    vista = gotica ? pick(seed, 1, 5) < 4 : lateral ? pick(seed, 1, 5) < 2 : !catedral && pick(seed, 1, 5) < 1,
+    col = vista ? de(seed, 2, [0x9c5f49, 0x91563f, 0xa66f55]) : de(seed, 2, catedral ? [0xc9ad8c, 0xd8c3a0, 0xcdb597, 0xe0c9a8, 0xd6b9a4] : [0xe9dfc6, 0xf1eadb, 0xe6cfa6, 0xe9c9b6, 0xd9d3c6, 0xe8d58f]),
     mol = vista ? (pick(seed, 3, 3) ? 0xe9e1cf : col) : de(seed, 3, [0xf7f3e8, 0xf7f3e8, 0xc99b86, 0xb9a688]),
     m = vista ? LAD : REV,
     forma = gotica ? "ojiva" : "medio",
     o = { mat: m, foco },
-    ch = gotica ? de(seed, 4, [PIZARRA, PIZARRA, COBRE]) : de(seed, 4, [PIZARRA, COBRE, 0x9a4a34]),
+    // La cúpula de una catedral es de azulejo o de teja vieja, no roja (Paraná, La Rioja).
+    ch = gotica ? de(seed, 4, [PIZARRA, PIZARRA, COBRE]) : de(seed, 4, [PIZARRA, COBRE, catedral ? 0x86604c : 0x9a4a34]),
     H = lim(w * 0.5, 4.5, 11),
     R = w * (gotica ? 0.42 : 0.26),
     T = dos ? lim(w * 0.25, 3, 6) : lateral ? lim(w * 0.28, 2.8, 5.5) : lim(w * 0.33, 2.8, 6.5),
@@ -243,6 +253,29 @@ export function* iglesia(k, l, e) {
       k.caja(x + q * 0.25, -b, z + pa / 2 - 0.3, 0.5, H * 0.82 + b, 0.7, gotica ? col : mol, { mat: gotica ? m : 0 });
     }
     cornisa(k, x * 0.98, H - 0.3, 0, 0.5, d - 0.6, mol, 0.3, 0.15);
+    yield;
+  }
+  if (catedral) {
+    // La cúpula sobre el crucero, con su tambor de ventanas y la linterna; y el segundo orden de ventanas y puertas de la nave, que en 70 m de largo
+    // es la pared que se ve desde la calle.
+    const z = F + d * 0.68,
+      r = lim(w * 0.2, 3, 6.5),
+      y = H + R * 0.55,
+      y1 = y + r * 1.05;
+    k.torno(0, y, z, [[r, 0], [r, r * 1.05]], col, { lados: 16, mat: m, foco });
+    k.torno(0, y1, z, [[r * 1.12, 0], [r * 1.12, 0.45], [r, 0.5]], mol, { lados: 16, foco });
+    k.torno(0, y1 + 0.45, z, [[r, 0], [r * 0.96, r * 0.38], [r * 0.8, r * 0.72], [r * 0.52, r * 0.95], [r * 0.2, r * 1.06]], ch, { lados: 16, foco });
+    k.torno(0, y1 + 0.4 + r * 1.04, z, [[r * 0.2, 0], [r * 0.2, r * 0.32], [r * 0.24, r * 0.34], [0, r * 0.6]], mol, { lados: 8, foco });
+    k.cruz(0, y1 + r * 1.6, z, 1.8, 0x3a3631, { foco });
+    for (let i = 0; i < 8; i++) k.girado(0, z, i * 45 + 22.5, () => k.abertura(0, y + r * 0.22, -r * 0.985, r * 0.3, r * 0.62, { forma: "medio", marco: mol, ancho: 0.12 }));
+    l.torno(0, y, z, [[r, 0], [r, r * 1.2], [r * 0.8, r * 1.95], [0, r * 2.5]], ch, { lados: 8, foco });
+    yield;
+    for (const s of [90, 270]) {
+      const x = s === 90 ? w / 2 : -w / 2;
+      k.caja(x, H * 0.24, 0, 0.36, 0.22, d - 0.6, mol, { foco }); // la faja que ata las ventanas
+      k.caja(x, H - 0.05, 0, 0.5, 0.9, d - 0.4, col, o); // pretil sobre la cornisa: tapa el techo de chapa
+      k.abertura(x, 0.2, z, 2.2, Math.min(4, H * 0.42), { forma, pano: MADERA, mat: TAB, marco: mol, ancho: 0.3, sale: 0.2, lado: s, foco });
+    }
     yield;
   }
   const puerta = lim(w * 0.15, 1.7, 3),
@@ -302,6 +335,15 @@ export function* iglesia(k, l, e) {
     }
     portal(0, F - 0.12, puerta, altoP);
     roseton(k, 0, H * 0.86, F - 0.12, w * 0.09, mol);
+    if (catedral) {
+      // El paño entre las torres es ancho: pilastras de piso a cornisa, dos puertas más y sus nichos.
+      const m = w / 2 - T;
+      for (const s of [-1, 1]) {
+        for (const u of [0.36, 0.94]) k.caja(s * m * u, -b, F - 0.22, 0.75, H + b - 0.25, 0.4, mol, { foco });
+        portal(s * m * 0.65, F - 0.12, puerta * 0.72, altoP * 0.82);
+        k.abertura(s * m * 0.65, H * 0.62, F - 0.12, m * 0.17, H * 0.25, { forma, marco: mol, ancho: 0.2 });
+      }
+    }
   } else if (lateral) {
     torre(-w / 2 + T / 2 - 0.4, F + T / 2 + 0.8, alto * 1.05, pick(seed, 6, 2) === 0);
     yield;

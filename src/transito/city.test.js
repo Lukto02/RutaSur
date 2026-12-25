@@ -388,15 +388,16 @@ test("el colectivo para en la parada unos segundos con el giro y sigue", () => {
     if (bus.v < 0.1 && bus.z < -150) {
       stopped += 1 / 30;
       where ??= bus.z;
-      if (bus.blink === 1) lit += 1 / 30;
+      // Guiño derecho parado; izquierdo, cerradas las puertas, para salir.
+      if (bus.blink === (bus.mete ? -1 : 1)) lit += 1 / 30;
     }
   }
-  assert.ok(stopped > 4.5 && stopped < 11, "parado " + stopped.toFixed(1) + " s");
+  assert.ok(stopped > 4.5 && stopped < 14, "parado " + stopped.toFixed(1) + " s");
   assert.ok(Math.abs(where + 200) < 6, "en la parada: z " + where?.toFixed(1));
-  assert.ok(lit > stopped * 0.9, "con el giro a la derecha");
-  assert.ok(bus.z < -280, "sigue: z " + bus.z.toFixed(0));
-  // El de atrás espera detrás (calle de un carril por mano) sin chocarlo.
-  assert.ok(car.z > bus.z, "el auto sigue detrás");
+  assert.ok(lit > stopped * 0.9, "con el giro del lado que va");
+  assert.ok(bus.z < -240, "sigue: z " + bus.z.toFixed(0));
+  // El de atrás lo pasa por la otra mano, que está libre, y vuelve a la suya.
+  assert.ok(car.z < bus.z - 10 && Math.abs(car.x - 2.5) < 0.3, `el auto lo pasó y volvió: z ${car.z.toFixed(0)}, x ${car.x.toFixed(1)}`);
 });
 
 test("en ruta de doble mano pasa al camión por la mano contraria y, si viene uno de frente, espera", () => {
@@ -843,4 +844,36 @@ test("al que lo pasan finito se corre un poco y, según el carácter, toca bocin
   }
   assert.ok(bocinas > 2 && bocinas < 12, "bocinas " + bocinas);
   assert.ok(luces && corre > 0.1, `luces ${luces}, se corre ${corre.toFixed(2)}`);
+});
+
+test("el vuelco avanza una sola vez por cuadro, y a un auto encimado con un acoplado se lo corre", () => {
+  // El giro lo integra tumble; `drive` lo sumaba otra vez y caía al doble de velocidad.
+  const { wd, city, c } = lento();
+  Object.assign(c, { state: "stunned", timer: 99, sway: { roll: 0.2, wr: 3, pitch: 0, wp: 0, tumble: true } });
+  const solo = { roll: 0.2, wr: 3, pitch: 0, wp: 0, tumble: true };
+  city.tumble(c, solo, 1 / 30);
+  city.drive(c, 1 / 30, far);
+  assert.ok(Math.abs(c.sway.roll - solo.roll) < 1e-9, `${c.sway.roll} contra ${solo.roll}`);
+  // separate mira también el remolque.
+  const semi = city.spawn({ ...c.route[0] }, 400, { x: 1.9, z: -400, fx: 0, fz: -1 }, "semi"),
+    auto = city.spawn({ ...c.route[0] }, 400, { x: semi.tr.x + 1.6, z: semi.tr.z, fx: 0, fz: -1 }, "sedan"),
+    x = auto.x, donde = semi.x;
+  assert.ok(pair(auto, semi.tr, auto.shape, semi.trShape), "arranca encimado");
+  for (let i = 0; i < 5; i++) city.separate();
+  assert.ok(auto.x > x + 0.3 && semi.x === donde, `el auto se corrió ${(auto.x - x).toFixed(2)} m y el camión ${(semi.x - donde).toFixed(2)}`);
+});
+
+test("todos los autos del tránsito tienen una sola forma: las propiedades nuevas se anotan al crearlos", () => {
+  // Con cada auto armado en otro orden, V8 recompilaba `drive` todo el tiempo y el tránsito costaba el triple.
+  const city = new City(null, { count: 40, seed: 3 }),
+    w = world(grid()),
+    formas = new Set();
+  city.criollo = true;
+  for (let i = 0; i < 40 * 30; i++) {
+    w.clock += 1 / 30;
+    city.tick(1 / 30, w, far);
+    if (i % 30 === 0) for (const c of city.cars) formas.add(Object.keys(c).join());
+  }
+  assert.ok(city.cars.length > 20);
+  assert.equal(formas.size, 1, `hay ${formas.size} formas: falta anotar una propiedad en spawn`);
 });

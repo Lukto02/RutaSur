@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import { specFor, vehicle } from "../fisica/physics.js";
 import { drive, attitude } from "../fisica/rigid.js";
 import { tuned, clean, PRESETS, STOCK, setTune, ownSpec } from "./tune.js";
+import { PROPIOS } from "../vehiculos/garaje.js";
 
 // Los del garaje (car.js no se puede importar en node: arma lienzos).
-const GARAGE_MODELS = ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"];
+const GARAGE_MODELS = PROPIOS;
 const flat = () => 0,
   dt = 1 / 120;
 function run(C, seconds, keys, { v = 0, piso = true, each } = {}) {

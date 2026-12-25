@@ -4,7 +4,8 @@ import * as T from "three";
 import { Post, makeSun } from "./post.js";
 import { daylight } from "../cielo/daylight.js";
 import { overcast } from "../cielo/rain.js";
-import { cieloCine, Nubes } from "../cielo/cine-nubes.js";
+import { cieloCine, crearCielo } from "../cielo/cielo.js";
+import { Nubes } from "../cielo/nubes-volumen.js";
 import { cine } from "./cine.js";
 
 const nadie = { capabilities: { maxSamples: 8 }, getRenderTarget: () => null, setRenderTarget() {}, render() {} };
@@ -37,9 +38,35 @@ test("Ultra: los demás perfiles no crean sus pases, y compila los pide antes de
 test("Ultra: a cada pase le llegan los datos que usa", () => {
   const post = new Post(nadie);
   // De wetReflect y el final de siempre quedan funciones sin llamar: el compilador las saca.
-  const sobran = new Set(["proj", "projInv", "tBright", "upView", "ssr", "tAO", "aoStrength", "lift"]);
+  const sobran = new Set(["proj", "projInv", "tBright", "upView", "ssr", "ssrDesde", "tAO", "aoStrength", "lift"]);
   for (const [m] of post.pideCine().pases()) assert.deepEqual(faltan(m).filter((k) => !sobran.has(k)), []);
   for (const [m] of new Nubes(nadie).pases()) assert.deepEqual(faltan(m), []);
+});
+/** Funciones con cuerpo que están dos veces con los mismos tipos: no compila. Las declaradas sin cuerpo y las sobrecargas valen. */
+function repetidas(glsl) {
+  const vistas = new Set(), out = [];
+  for (const [, nombre, args] of glsl.replace(/\/\/.*$/gm, "").matchAll(/\b(?:void|bool|int|float|[iu]?vec[234]|mat[234])\s+(\w+)\s*\(([^()]*)\)\s*\{/g)) {
+    const firma = `${nombre}(${args.split(",").map((x) => x.trim().replace(/^(?:const|in|out|inout|highp|mediump|lowp)\s+/, "").split(/\s+/)[0]).join()})`;
+    vistas.has(firma) ? out.push(firma) : vistas.add(firma);
+  }
+  return out;
+}
+test("ningún pase define dos veces la misma función (el último de Ultra se arma con la cabeza del de siempre)", () => {
+  const post = new Post(nadie),
+    pases = [...Object.values(post).filter((m) => m?.isShaderMaterial), ...post.pideCine().pases().map(([m]) => m), ...new Nubes(nadie).pases().map(([m]) => m)];
+  assert.ok(pases.includes(post.final) && pases.includes(post.cine.final));
+  for (const m of pases) assert.deepEqual(repetidas(m.fragmentShader), []);
+  // Que el buscador ve: la red de sano.js de más, como estuvo un rato el 24/12.
+  assert.deepEqual(repetidas("vec3 sano(vec3 c){ return c; }\n" + post.cine.final.fragmentShader), ["sano(vec3)"]);
+  assert.deepEqual(repetidas("float f(vec2 p); float f(vec2 p){ return 1.; } float f(vec3 p){ return 2.; }"), []);
+});
+test("los NaN se buscan por los bits: isnan() no sobrevive al compilador de Direct3D", () => {
+  const post = new Post(nadie);
+  for (const m of [post.prefilter, post.motion, post.final, post.pideCine().final]) {
+    const s = m.fragmentShader.replace(/\/\/.*$/gm, "");
+    assert.ok(s.includes("floatBitsToUint"));
+    assert.ok(!/\bis(nan|inf)\s*\(/.test(s));
+  }
 });
 test("Ultra: la luz de cada hora y clima da números sanos", () => {
   const post = new Post(nadie),
@@ -73,14 +100,15 @@ test("la penumbra va sólo con el mapa crudo; el de siempre conserva sus cinco m
   assert.ok(s.includes("solSuave( shadowMap, M"));
   assert.ok(pcf.join("\n").includes("vogelDiskSample( 4, 5, phi )"));
 });
-test("el cielo de main.js cambia sólo en Ultra", () => {
-  const fs = "void main(){\n #if CLOUDS\n viejo;\n #endif\n c=1; }",
-    m = cieloCine(new T.ShaderMaterial());
-  const s = { uniforms: {}, fragmentShader: fs };
+test("el cielo cambia de color sólo en Ultra; las nubes son las mismas en todos los perfiles", () => {
+  const m = cieloCine(new T.ShaderMaterial()),
+    fs = crearCielo(new T.Vector3(0, 1, 0)).material.fragmentShader,
+    s = { uniforms: {}, fragmentShader: fs };
   m.onBeforeCompile(s);
   assert.equal(s.fragmentShader, fs);
+  assert.ok(fs.includes("nubesHacia(n)"));
   cine.on = true;
   m.onBeforeCompile(s);
   cine.on = false;
-  assert.ok(s.fragmentShader.includes("nubeA") && !s.fragmentShader.includes("viejo") && s.fragmentShader.endsWith("c=1; }"));
+  assert.ok(s.uniforms.solTinte && s.fragmentShader.includes("solTinte") && !s.fragmentShader.includes("// ULTRA"));
 });

@@ -79,6 +79,7 @@ export class Molde {
       der: () => vista(this.p, this.saltea, 2, 1, 0, 1, -2.7, 2.7, 0, 2.2),
       izq: () => vista(this.p, this.saltea, 2, 1, 0, -1, -2.7, 2.7, 0, 2.2),
       arriba: () => vista(this.p, this.saltea, 0, 2, 1, 1, -1.2, 1.2, -2.7, 2.7),
+      abajo: () => vista(this.p, this.saltea, 0, 2, 1, -1, -1.2, 1.2, -2.7, 2.7),
     }[cual]());
   }
   /** El |x| de la chapa en (z, y): el que más sale de los dos lados. */
@@ -89,6 +90,19 @@ export class Molde {
   /** Alto de la chapa en (x, z), sin antenas: la mediana de lo de alrededor. */
   arriba(x, z, r = 0.02) {
     const V = this.v("arriba"), l = [];
+    for (let a = -r; a <= r + 1e-6; a += r / 2) for (let b = -r; b <= r + 1e-6; b += r / 2) { const q = V.en(x + a, z + b); if (!Number.isNaN(q)) l.push(q); }
+    return mediana(l);
+  }
+  /** Lo más alto de la chapa a menos de r de (x, z): en un canto que cae a pique la mediana de `arriba` salta de un lado al otro. */
+  cresta(x, z, r = 0.02) {
+    const V = this.v("arriba");
+    let y = NaN;
+    for (let a = -r; a <= r + 1e-6; a += r / 2) for (let b = -r; b <= r + 1e-6; b += r / 2) { const q = V.en(x + a, z + b); if (!(q <= y) && !Number.isNaN(q)) y = q; }
+    return y;
+  }
+  /** Alto de la panza en (x, z): la mediana de lo de alrededor. */
+  panza(x, z, r = 0.04) {
+    const V = this.v("abajo"), l = [];
     for (let a = -r; a <= r + 1e-6; a += r / 2) for (let b = -r; b <= r + 1e-6; b += r / 2) { const q = V.en(x + a, z + b); if (!Number.isNaN(q)) l.push(q); }
     return mediana(l);
   }
@@ -105,7 +119,6 @@ export class Molde {
       N = 60,
       top = this.piso(s) + 0.1,
       zc = punta - s * atras,
-      R = new Array(N + 1).fill(NaN),
       Q = Array.from({ length: N + 1 }, () => []),
       MAXA = 1.62;
     const pone = (x, y, z) => {
@@ -113,12 +126,18 @@ export class Molde {
       if (k < 0 || k > N) return;
       const r = Math.hypot(x, z - zc);
       Q[k].push([r, y]);
-      if (y < top && !(R[k] >= r)) R[k] = r;
     };
     for (let x = -1; x <= 1; x += CELDA) for (let y = 0.05; y < 0.75; y += CELDA) { const z = F.en(x + 0.005, y + 0.005); if (z * s > zc * s) pone(x, y, z); }
     // De costado hasta el pasarruedas.
     const tapa = Math.abs(eje.z) + eje.r + 0.045;
     for (let z = Math.abs(zc); z < Math.abs(punta); z += CELDA) if (z > tapa) for (let y = 0.05; y < 0.75; y += CELDA) { const x = this.lado(s * z, y + 0.005); if (x > 0.4) pone(x, y, s * z); }
+    // La chapa de más afuera que esté cerca del piso. Con el paragolpes un escalón más adelante que lo de abajo, según el alto que se mire agarra
+    // uno en el medio y el otro a los costados (Renault 9, Fuego): se baja hasta que sea uno solo.
+    const contorno = (y1) => Q.map((l) => { let r = NaN; for (const q of l) if (q[1] < y1 && !(r >= q[0])) r = q[0]; return r; }),
+      salto = (R) => { let m = 0; for (let k = 1; k < 24; k++) if (R[k] && R[k - 1]) m = Math.max(m, Math.abs(R[k] - R[k - 1])); return m; },
+      hay = (R) => R.filter((q) => q > 0).length;
+    let R = contorno(top);
+    if (salto(R) > 0.06) for (const baja of [0.03, 0.05, 0.065]) { const C = contorno(top - baja); if (salto(C) < 0.03 && hay(C) > hay(R) - 4) { R = C; break; } }
     let fin = N;
     while (fin > 8 && Number.isNaN(R[fin])) fin--;
     const r = alisa(R.slice(0, fin + 1), 3),
@@ -203,7 +222,14 @@ export class Molde {
         baul = { z, y: yP, desde: z - 0.05, caja: true };
       }
     }
-    return (this._bordes = { techo: { z: t[0], y: t[1], alto }, baul, perfil: P });
+    const z = this.sube(0.15, t[0]), h = y(z);
+    return (this._bordes = { techo: { z, y: Number.isNaN(h) ? t[1] : h, alto }, baul, perfil: P });
+  }
+  /** Si en `z` la chapa ya cae como una luneta (más de 33 grados), el z donde empezó a caer: el filo del techo de un hatch, y no el vidrio. */
+  sube(x, z) {
+    const y = (d) => Math.max(...[x, -x].map((q) => this.arriba(q, z - d, 0.01)).filter((q) => !Number.isNaN(q)), -9), z0 = z;
+    while (z > z0 - 0.45 && y(0.04) - y(0) > 0.026) z -= CELDA;
+    return z;
   }
   /** El filo de atrás de un borde: para cada x, el último z donde la chapa sigue a esa altura, y su alto. */
   filo(b, ancho, cada = 0.04) {
@@ -213,11 +239,20 @@ export class Molde {
       let zz = NaN, yy = NaN;
       for (let z = b.z + 0.12; z > b.z - 0.45; z -= CELDA) {
         const l = [this.arriba(x, z, 0.01), this.arriba(-x, z, 0.01)].filter((q) => !Number.isNaN(q)), q = l.length ? Math.max(...l) : NaN;
-        if (q > b.y - 0.045 - 0.16 * (x / ancho) ** 2 && q < b.y + 0.06) { (zz = z), (yy = q); break; }
+        // Y sin escalones: en una cola con las ópticas envolventes (la Fuego) la punta caía de golpe hasta la óptica.
+        if (q > b.y - 0.045 - 0.16 * (x / ancho) ** 2 && q < b.y + 0.06 && !(q < Y[i - 1] - 0.035)) { (zz = z), (yy = q); break; }
       }
+      if (b.alto && !Number.isNaN(zz)) { zz = this.sube(x, zz); const q = [x, -x].map((s) => this.arriba(s, zz, 0.01)).filter((s) => !Number.isNaN(s)); if (q.length) yy = Math.max(...q); }
       Z.push(zz), Y.push(yy);
     }
-    const z = alisa(Z, 3), y = alisa(Y, 3), m = z.map((q, i) => ({ x: (ancho * i) / (n / 2), z: q, y: y[i] }));
+    // Un borde que ondula (las ópticas envolventes de la Fuego) lleva la parábola que mejor le va: un alerón no copia el escalón de cada óptica.
+    const liso = (A) => {
+      const X = A.map((_, i) => (i / (n / 2)) ** 2), ok = A.map((_, i) => i).filter((i) => !Number.isNaN(A[i])), M = (f) => ok.reduce((s, i) => s + f(i), 0) / ok.length;
+      if (ok.length < 6) return A;
+      const mx = M((i) => X[i]), ma = M((i) => A[i]), k = M((i) => (X[i] - mx) * (A[i] - ma)) / M((i) => (X[i] - mx) ** 2), q = X.map((x) => ma + k * (x - mx));
+      return Math.max(...ok.map((i) => Math.abs(A[i] - q[i]))) > 0.02 ? q.map((v, i) => (Number.isNaN(A[i]) ? v : Math.min(A[i] + 0.05, Math.max(A[i] - 0.05, v)))) : A;
+    };
+    const z = alisa(liso(Z), 3), y = alisa(liso(Y), 3), m = z.map((q, i) => ({ x: (ancho * i) / (n / 2), z: q, y: y[i] }));
     return [...m.slice(1).reverse().map((q) => ({ ...q, x: -q.x })), ...m].map((q, i, a) => ({ ...q, t: i / (a.length - 1) }));
   }
 }
@@ -232,6 +267,8 @@ export const TERM = {
   cromo: { c: [0.6, 0.61, 0.62], r: 0.14, m: 0.95 },
   acero: { c: [0.34, 0.345, 0.35], r: 0.34, m: 0.75 },
   goma: { c: [0.0085, 0.0091, 0.0103], r: 0.92, m: 0 },
+  // El vidrio de un faro agregado: faro -0,5 lo distingue de las ópticas del modelo (pintura.js lo prende).
+  auxiliar: { c: [0.42, 0.43, 0.44], r: 0.12, m: 0.7, faro: -0.5 },
 };
 export class Malla {
   constructor(uvBlanca = [0.5, 0.5]) {
@@ -323,6 +360,7 @@ export class Malla {
         A.tint[o + i] = term.tint || 0;
         A.rm[2 * (o + i)] = term.r;
         A.rm[2 * (o + i) + 1] = term.m;
+        if (term.faro) A.head[o + i] = term.faro;
       }
       o += m;
     }

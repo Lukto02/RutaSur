@@ -8,16 +8,17 @@ import { PLATA } from "./llantas.js";
 const GRUPOS = [
   ["Pintura", ["acabado", "tonos", "color2", "vinilo", "colorVinilo", "numero", "patente"]],
   ["Ruedas", ["llanta", "rodado", "colorLlanta", "colorFreno", "caida", "trocha"]],
-  ["Carrocería", ["labio", "faldon", "difusor", "ala", "toma", "cano"]],
-  ["Luces y vidrios", ["polarizado", "opticas", "neon", "colorNeon"]],
+  ["Carrocería", ["labio", "faldon", "difusor", "ala", "toma", "cano", "barrero", "portaequipaje", "enganche"]],
+  ["Luces y vidrios", ["polarizado", "opticas", "auxiliares", "neon", "colorNeon"]],
+  ["Interior", ["butaca", "tapizado", "volante", "colgante"]],
 ];
 // Lo que se ve si no se eligió ningún color.
-const SOLO = { color2: 0x0c0d0f, colorVinilo: 0xe9ebec, colorLlanta: PLATA, colorFreno: 0x33363a, colorNeon: 0x2f7bff };
+const SOLO = { color2: 0x0c0d0f, colorVinilo: 0xe9ebec, colorLlanta: PLATA, colorFreno: 0x33363a, colorNeon: 0x2f7bff, tapizado: 0x3a3d43 };
 const NOMBRES = {
   0x0c0d0f: "Negro", 0x2b2f36: "Gris oscuro", 0x6b7176: "Gris", 0xb4babd: "Plata", 0xe9ebec: "Blanco", 0xe8dcc0: "Crema", 0xb3272d: "Rojo", 0x6d1f2b: "Bordó", 0x1f3a63: "Azul", 0x2f6f9f: "Azul claro", 0x2d5b3f: "Verde",
   0xffae06: "Amarillo", 0xd4562b: "Naranja", 0xffc21a: "Amarillo", 0xa8b531: "Lima", 0x5fb0d6: "Celeste", 0x7b3f8c: "Violeta", 0xb9bdc1: "Aluminio", 0x33363a: "Grafito", 0x0f1012: "Negro", 0xf0f1f1: "Blanco", 0xb08a4a: "Dorado",
   0x8a5a33: "Bronce", 0x3d6b4c: "Verde", 0xb3141c: "Rojo", 0xf2b705: "Amarillo", 0x1d56a5: "Azul", 0x2f8f46: "Verde", 0xe2621b: "Naranja", 0x2f7bff: "Azul", 0x19d3ff: "Celeste", 0x27e07a: "Verde", 0xffffff: "Blanco", 0xffb02a: "Ámbar",
-  0xff5a1f: "Naranja", 0xff2438: "Rojo", 0xb04bff: "Violeta",
+  0xff5a1f: "Naranja", 0xff2438: "Rojo", 0xb04bff: "Violeta", 0x3a3d43: "Gris oscuro", 0x17181a: "Negro", 0x6b675f: "Gris topo", 0xc9b68a: "Arena", 0x6d5236: "Tostado", 0x4a2f22: "Marrón", 0x8f1f24: "Rojo",
 };
 const css = (c) => "#" + c.toString(16).padStart(6, "0");
 

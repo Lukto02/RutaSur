@@ -10,6 +10,7 @@ import { pedir } from "./pedir.js";
 import { rebaje, cortarVereda, enEntrada, rampaTaller, nivelEstacion, pisoEstacion } from "../calles/rampa.js";
 import { gather, placeCostados, avoided, costadoSteps } from "../rutas/rutas-vida.js";
 import { rural } from "../campo/rural.js"; // lo sembrado y lo construido del campo
+import { pisos } from "../campo/pisos.js"; // senderos y plazas: ahí no crece nada solo
 import { enPredio, ruralAt, sinInvernaderos } from "../campo/rural-datos.js";
 import { Eolicos } from "../campo/eolicos.js";
 import { hitosCerca, fueraDeHitos, conArboles, conFaroles } from "../hitos/hitos.js";
@@ -23,6 +24,8 @@ const peajes = fetch("/peajes.json")
   .then((r) => r.json())
   .then((d) => d.peajes)
   .catch(() => []);
+import { CAJA, cajasDe } from "./cajas.js";
+import { callesDeCapa, duenia } from "./duenia.js";
 import { cargarTejido, ponerAlturas } from "./tejido.js";
 import { cargarUsos, ponerUsos } from "./usos.js";
 import { readHouses, clearApron, Neighborhood, mergeOsm, alignSteps, clipSteps, contains, refineSteps } from "../barrios/suburb.js";
@@ -42,8 +45,20 @@ import { biome, biomeOf, loadBiomes, pick } from "../vegetacion/biomes.js";
 import { campo } from "../campo/campo.js";
 import { fotoAlcanza, soltarBosque } from "../vegetacion/bosque.js";
 import { requestOrtho, measureSurfaces, applySides, shadeSlabs } from "./ortho.js";
-import { osmDetails, applyPaving, applyLanes, matchLines, PAVING } from "./osm-details.js";
+import { osmDetails, applyPaving, applyLanes, matchLines, PAVING, semaforosCerca } from "./osm-details.js";
 import { streetFurniture } from "../calles/signals.js";
+import { esquinas as pintarEsquinas, flechas, red as redDeEsquinas } from "../calles/pintura-calle.js";
+import { girosDe } from "../calles/giros.js";
+import { atarCruces } from "../calles/nudos.js";
+import { contorno, ubicar } from "../calles/cabeza-cantero.js";
+import { costadosDeCentro, esComercio, marcarCentro, suelta } from "../calles/costados.js";
+import { juntasDe, zanjas } from "../calles/juntas.js";
+import { aTramo, chapa, lleva, marcarCurvas } from "../calles/guardarrail.js";
+import { zanja, zanjaDeTierra } from "../calles/cuneta-tierra.js";
+import { bordeDeRuta } from "../calles/borde-ruta.js";
+import { alBorde, bordeDelManto, colorCorrido, enElCampo } from "../terreno/borde-manto.js";
+import { blando, materialPlaya, MEZCLA_GLSL, ORDEN } from "../terreno/mezcla-suelo.js";
+import { apagado as sinCalle, cuadra, CUNETA, cunetaDeCiudad, desgasteDeCiudad, hayBoca, codo, libre, llevaCuneta, pone as poneAsfalto, poneArco, reja, solera, tapa } from "../calles/asfalto-ciudad.js";
 import { footbridges } from "../calles/footbridges.js";
 import { streetSigns } from "../calles/streetnames.js";
 // Estilos regionales (agente regiones): vereda y chapas según la región.
@@ -58,9 +73,10 @@ import { asfaltoAlLado, libreDeAsfalto, POZOS, RIPIO, noise2 } from "../fisica/s
 import { railways } from "../calles/rail.js";
 import { adentroDe, libres, manda, pedazos } from "../calles/piso-cruce.js";
 import { acunar, bocas, cunaCerca, cunaEn, ensancharRamas, ensanche } from "../calles/bocina.js";
-import { sampleDemAcross } from "../terreno/dem.js";
+import { espera, ESPERAS, pideDem, sampleDemAcross } from "../terreno/dem.js";
 import { centroDe, mezclaCentro, pesoCentro } from "../centro/centro.js";
-import { RELLENO } from "../terreno/agua.js";
+import { pedregal, RELLENO } from "../terreno/agua.js";
+import { salDeFoto, SALAR_GLSL } from "../terreno/agua-salar.js";
 import { demTile, houses as gbaFootprints, shopsAt } from "./fondo.js";
 import { drawnHeight, Relief, RELIEF_ON } from "../terreno/relieve.js";
 import { grillaDeMalla, hundirEnCalles, mantoSteps } from "../vegetacion/manto.js";
@@ -80,6 +96,7 @@ import { materialMuro, murosSteps, tipoDeMuro } from "../terreno/muros.js";
 import { montanaDeTesela } from "../terreno/montana-tesela.js";
 import { coloresDe, NIEVE_GLSL, nieveUniforms, ponerNieve, RELIEVE_GLSL, ROCA_GLSL, uniformesDeRoca } from "../terreno/roca.js";
 import { urbanidad, frente } from "../barrios/borde.js";
+import { enlazar } from "../barrios/vecinas.js";
 import { box } from "../fisica/collide.js";
 import { Ground, Pavimento } from "../fisica/ground.js";
 import { Anotador } from "../barrios/vidrios.js";
@@ -91,7 +108,7 @@ import { rainUniforms, WET_GLSL } from "../cielo/rain.js";
 import { pasto } from "../graficos/cine-pasto.js"; // Ultra
 import { conCine } from "../graficos/cine.js";
 import { calleCine, pinturaCine, terrenoCine } from "../graficos/cine-suelo.js"; // Ultra
-import { roadside, roadsideData } from "../rutas/roadside.js";
+import { roadsideData, roadsideSteps } from "../rutas/roadside.js";
 import { arrastre, bordeGastado, detalleDeRutas, huellaDeRuta, materialBorde, prepararRutas, rutasDetalle, sobreAsfalto } from "../rutas/rutas-detalle.js";
 import { ladoMixto, noPasar } from "../rutas/rutas-detalle-plan.js";
 import * as T from "three";
@@ -102,8 +119,11 @@ import { closest, clamp } from "../fisica/physics.js";
 import { tonos } from "../calles/tono-asfalto.js";
 import { cunas } from "../calles/cunas.js";
 import { findRoundabouts } from "../calles/roundabout.js";
-import { flatNormals } from "../graficos/instancing.js";
+import { Cercanas, flatNormals } from "../graficos/instancing.js";
+import { subeDeAPoco } from "../graficos/soltar.js";
+import { partirSuelo } from "../graficos/suelo-partes.js";
 import { desencimarPasos, fueraDeLugar } from "./desencimar.js"; // dos plantas en el mismo lugar
+import { muellesDe, sueloCon } from "../barrios/muelles.js"; // edificios sobre el agua
 import { sinCopas } from "./copas.js"; // árboles tomados por edificios
 import { contencion } from "../terreno/contencion.js"; // muros donde la vereda termina en un talud
 import { Gate, Turns, distinct, newTextures, task, pace, llegada, ritmo } from "../graficos/prepare.js";
@@ -178,15 +198,14 @@ async function treesSoft(group, trees, height, rand, ll, rest) {
 }
 // Corre un generador de relieve.js (fromLayersSteps, meshSteps) con una pausa cada PAVE_MS, como
 // `pave` (rendimiento: eran tareas de hasta 1 s por tesela). Devuelve el resultado y el tiempo en
-// pausa, que no cuenta en relief.stats.ms. Mira el reloj cada 8 pasos (cada uno es de décimas de ms) y en los que
-// ceden `true`, que son de varios ms.
-async function stepped(steps, wait) {
+// pausa, que no cuenta en relief.stats.ms. Mira el reloj en cada paso: lo miraba cada 8, contando con que fueran de décimas de ms, y las
+// cuadras de cerrarFrentes son de varios: ocho juntas pasaban de un segundo con la PC cargada.
+export async function stepped(steps, wait) {
   let r,
-    n = 0,
     paused = 0,
     until = performance.now() + PAVE_MS;
   while (!(r = steps.next()).done)
-    if ((r.value || (++n & 7) === 0) && performance.now() > until) {
+    if (performance.now() > until) {
       const t = performance.now();
       await wait();
       until = performance.now() + PAVE_MS;
@@ -216,9 +235,15 @@ const azar = (i, j) => {
   const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
   return h - Math.floor(h);
 };
-function manchas(x, y) {
-  const i = Math.floor(x), j = Math.floor(y), s = (f) => f * f * (3 - 2 * f), u = s(x - i), v = s(y - j);
-  return (azar(i, j) * (1 - u) + azar(i + 1, j) * u) * (1 - v) + (azar(i, j + 1) * (1 - u) + azar(i + 1, j + 1) * u) * v;
+// Para una tesela de N × N puntos: el azar de cada nudo, una vez (son unos 90 × 90 y se pedían 260.000: 0,2 s de un tirón).
+function manchas(x0, y0, x1, y1) {
+  const I = Math.floor(x0) - 1, J = Math.floor(y0) - 1, W = Math.floor(x1) + 3 - I, H = Math.floor(y1) + 3 - J, A = new Float64Array(W * H),
+    s = (f) => f * f * (3 - 2 * f);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) A[j * W + i] = azar(I + i, J + j);
+  return (x, y) => {
+    const i = Math.floor(x), j = Math.floor(y), u = s(x - i), v = s(y - j), k = (j - J) * W + i - I;
+    return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + W] * (1 - u) + A[k + W + 1] * u) * v;
+  };
 }
 const sinVegeta = new T.DataTexture(new Uint8Array(4), 1, 1);
 sinVegeta.needsUpdate = true;
@@ -241,12 +266,13 @@ function texturaVegeta({ classes, n }, X, Z, S, plazas) {
         k = Math.min(1, Math.max(0, ((I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0]) / ((x1 - x0) * (y1 - y0)) - 0.12) / 0.2));
       a[y * N + x] = 0.9 * k;
     }
+  const mancha = manchas(X / 23, Z / 23, (X + S) / 23, (Z + S) / 23);
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
       let s = 0;
       for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) s += a[Math.min(N - 1, Math.max(0, y + v)) * N + Math.min(N - 1, Math.max(0, x + u))];
       d[(y * N + x) * 4] = (s / 9) * 255;
-      d[(y * N + x) * 4 + 1] = manchas((X + ((x + 0.5) * S) / N) / 23, (Z + ((y + 0.5) * S) / N) / 23) * 255;
+      d[(y * N + x) * 4 + 1] = mancha((X + ((x + 0.5) * S) / N) / 23, (Z + ((y + 0.5) * S) / N) / 23) * 255;
       d[(y * N + x) * 4 + 2] = plazas ? plazas[y * N + x] : 255; // centro-suelo.js
     }
   const t = new T.DataTexture(d, N, N);
@@ -401,20 +427,22 @@ roadMat.onBeforeCompile = (shader) => {
   shader.uniforms.tiles = { value: tiles };
   Object.assign(shader.uniforms, nightUniforms, rainUniforms, regionUniforms, nieveUniforms);
   shader.vertexShader =
-    "varying vec2 worldXZ; varying vec2 roadUV; varying float roadY;\n" +
+    // centroid: con suavizado, en el borde lejano de una calle el valor se calculaba fuera del triángulo, a metros o a infinito, y salían píxeles
+    // inválidos (rayitas negras con halo blanco en el horizonte).
+    "centroid varying vec2 worldXZ; centroid varying vec2 roadUV; centroid varying float roadY;\n" +
     shader.vertexShader.replace(
       "#include <begin_vertex>",
       "#include <begin_vertex>\n worldXZ=position.xz; roadUV=uv; roadY=position.y;",
     );
   shader.fragmentShader =
-    `uniform sampler2D paving, lawn, asphaltColor, asphaltNormal, tiles; varying vec2 worldXZ; varying vec2 roadUV;
- varying float roadY; uniform vec4 grassRegion; uniform float ripioK; uniform vec3 rocaO;${LAMP_GLSL}${WET_GLSL}${NIEVE_GLSL}
+    `uniform sampler2D paving, lawn, asphaltColor, asphaltNormal, tiles; centroid varying vec2 worldXZ; centroid varying vec2 roadUV;
+ centroid varying float roadY; uniform vec4 grassRegion; uniform float ripioK; uniform vec3 rocaO;${LAMP_GLSL}${WET_GLSL}${NIEVE_GLSL}
  float roadHash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
  float roadNoise(vec2 p){
    vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
    return mix(mix(roadHash(i),roadHash(i+vec2(1,0)),f.x),mix(roadHash(i+vec2(0,1)),roadHash(i+1.),f.x),f.y);
  }
-` +
+${MEZCLA_GLSL}` +
     shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
       `#include <normal_fragment_maps>
@@ -428,11 +456,16 @@ roadMat.onBeforeCompile = (shader) => {
     ).replace(
       "#include <color_fragment>",
       `#include <color_fragment>
+ #ifdef MEZCLA
+ // Como no escribe profundidad, detrás de una lomada se le veía la cara de abajo, negra: lo que se mira desde abajo no va.
+ // Con las derivadas y no con la normal: hay tiras con los triángulos al revés.
+ if((vec4(cross(dFdx(-vViewPosition),dFdy(-vViewPosition)),0.)*viewMatrix).y<0.) discard;
+ #endif
  #ifdef DESHILACHA
  if(roadUV.y<-6. && roadNoise(worldXZ/5.)*.45+roadNoise(worldXZ/1.3+7.)*.3+roadHash(floor(worldXZ*9.))*.25<roadUV.x) discard;
  #endif
  vec2 uv0=worldXZ/7.;
- vec3 d=diffuseColor.rgb;
+ vec3 d=diffuseColor.rgb;${bordeDeRuta}
  vec3 roadBump=vec3(0.);
  float grainAmt=.39;
  // Cara vertical (el frente del cordón): con las coordenadas del piso cada grano era una raya de arriba abajo.
@@ -492,8 +525,9 @@ roadMat.onBeforeCompile = (shader) => {
    float bank=1.-smoothstep(.86,.95,abs(normalize((vec4(vNormal,0.)*viewMatrix).xyz).y));
    vec3 even=vec3(.15,.2,.075)*grassRegion.rgb*(.75+1.1*dot(g,vec3(.3,.59,.11)))*(.85+.3*roadNoise(worldXZ/3.1));
    g=mix(g,even*mix(vec3(1.),vec3(1.12,1.,.85),dry),bank*.75);
+   if(costado>0.) g=mix(tierraCostado,g,pastoCostado);
    diffuseColor.rgb=g;
- }else if(d.b>d.r && d.r<.09){
+ ${zanjaDeTierra}}else if(d.b>d.r && d.r<.09){
    // Asfalto gastado: la textura a 4 m y otra vez a 11 m girada (para que no se note la
    // repetición), manchas grandes, parches de bacheo más oscuros y lisos con su junta de brea,
    // y el relieve de la textura, que se pierde con la distancia.
@@ -506,7 +540,7 @@ roadMat.onBeforeCompile = (shader) => {
    vec3 c=tex*(.78+.32*big);
    c=mix(c,c*vec3(.8,.8,.81),patchM);
    c*=1.-.28*(1.-smoothstep(.012,.02,d.r)); // la junta de brea
-   if(roadUV.y>10.){${huellaDeRuta}}
+   if(roadUV.y>10.){${huellaDeRuta}}${desgasteDeCiudad}
    // Brillo medido contra la foto c38: el asfalto al sol da ~165 sRGB, gris apenas cálido. Más cálido (tanda 16; era
    // .71,.75,.81): en los pares de seis ciudades el del juego daba b* -1 al sol y -5 a la sombra; las fotos, +2 a +9.
    diffuseColor.rgb=mix(vec3(d.g*2.2),c,.85)*vec3(.785,.775,.74);
@@ -515,6 +549,7 @@ roadMat.onBeforeCompile = (shader) => {
    // La textura ya trae el grano: el ruido de abajo, más suave (de cerca parecía lija).
    grainAmt=.12;
    roadBump=vec3(nr.xy*2.-1.,(1.-patchM*.6)*.55*(1.-smoothstep(8.,40.,length(cameraPosition.xz-worldXZ))));
+${cunetaDeCiudad}
  }else if(d.r>.2 && d.r<d.b*1.4 && abs((vec4(vNormal,0.)*viewMatrix).y)>.9*length(vNormal)){
    // Vereda: la baldosa de 40 cm (la textura son 8 × 8 a 3,2 m) en luminancia sobre el color de
    // la vereda, para que sigan valiendo los tonos medidos; las juntas se esfuman lejos.
@@ -602,6 +637,8 @@ const encima = (m, n) => {
 const pastoAero = encima(roadMat, 1);
 pastoAero.defines = { ...pastoAero.defines, DESHILACHA: "" };
 const aeroMat = { vereda: encima(roadMat, 0.5), verde: pastoAero, suelo: encima(roadMat, 2), pintura: encima(pavement, 3) };
+// La banquina, el talud y la cuneta de la ruta de campo (roadside.js): como la calle, mezclados con el campo.
+const costadoMat = blando(encima(roadMat, 1));
 // El borde comido del asfalto de las rutas de campo (rutas-detalle.js).
 const bordeMat = materialBorde(encima(roadMat, 2), roadMat);
 // Calles de tierra (tanda 20). uv.y = 300 + metros desde el eje, uv.x = medio ancho + 10 · tipo (surface.js, POZOS); 400 en vez de
@@ -680,12 +717,15 @@ tierraMat.onBeforeCompile = (shader) => {
 };
 tierraMat.customProgramCacheKey = () => "tierra";
 conCine(tierraMat, () => {}, "calle");
+// La playa de los lotes de la ruta (garita, puesto, altar, parador): la misma tierra, mezclada en el borde con el pasto.
+const playaMat = materialPlaya(tierraMat);
 const coverMat = roadMat.clone();
 coverMat.onBeforeCompile = (shader) => {
   roadMat.onBeforeCompile(shader);
   shader.fragmentShader = shader.fragmentShader
     .replace("}else if(d.g>d.r*1.2&&d.g>d.b*1.4){", "}else if(true){ vec3 coverTint=clamp(d/vec3(.2197,.3049,.1022),.4,1.8);")
     // En el corte de la ruta (la pendiente va en uv.y, manto.js) se abre a manchones y deja ver la tierra y la roca.
+    .replace("}else if(true){", `}else if(true){${bordeDelManto}`)
     .replace("}else if(true){", "}else if(true){ if(roadUV.y>.05&&roadUV.y+(roadNoise(vec2(worldXZ.x+worldXZ.y,roadY)/1.4)-.5)*.14+(roadNoise(vec2(worldXZ.x-worldXZ.y,roadY)/.45)-.5)*.08>.17) discard;")
     .replace("g*=grassRegion.rgb*.76;", "g*=coverTint*mix(1.,.6,smoothstep(1.05,1.25,d.g/max(d.r,.001)));") // lo verde salía pastel (Villa María: 174,169,117); la paja no se toca
     .replace("#include <map_fragment>", "vec3 mantoP=vec3(worldXZ.x,roadY,worldXZ.y),mantoDx=dFdx(mantoP),mantoDy=dFdy(mantoP);\n#include <map_fragment>")
@@ -880,6 +920,7 @@ function postsNear(grid, x, z, R, out) {
 export class World {
   tiles = new Map();
   dem = new Map();
+  fallas = new Map(); // cuántas veces seguidas falló cada tesela
   pending = new Set();
   failed = new Map();
   // Lo que se agrega manejando espera a su shader (prepare.js).
@@ -910,6 +951,7 @@ export class World {
     this.dead = true;
     this.lejana?.dispose();
     this.eolicos?.dispose();
+    this.cercanas?.dispose();
     this.photos.dispose();
     this.district.dispose();
     for (const t of this.tiles.values()) destroy(t.group);
@@ -992,11 +1034,17 @@ export class World {
           ? obj.userData.cull && obj.boundingSphere
           : obj.geometry.boundingSphere;
         if (!s) continue;
-        obj.visible =
+        // El suelo y el agua de una tesela cargada, siempre: la malla lejana (horizon.js) y el agua de lejos no se dibujan ahí adentro, y
+        // escondido por la distancia dejaba un agujero de cielo (RP 65).
+        obj.visible = !!obj.userData.suelo || !!obj.userData.agua ||
           Math.hypot(x - s.center.x, z - s.center.z) <
           Math.min(limit, obj.userData.far ? obj.userData.far * dibujo.chico : Infinity) + s.radius;
         if (obj.userData.motos) repartir([obj], x, z, dibujo.motos); // motos de los kioscos
+        if (obj.userData.lejos) (this.cercanas ??= new Cercanas(this.scene)).mira(obj, x, z); // semáforos y columnas
       }
+    this.cercanas?.fin(x, z);
+    // Lo que nunca entró en cuadro (soltar.js), cuando no hay una tesela entrando.
+    if (!this.pending.size) subeDeAPoco(this.renderer || globalThis.__renderer);
     detalleDeRutas(x, z, limit, roadMat, bordeMat, this.compile);
   }
   height(x, z) {
@@ -1074,11 +1122,18 @@ export class World {
       const k = key.indexOf(","),
         X = (+key.slice(0, k) - this.x) * this.size,
         Z = (+key.slice(k + 1) - this.z) * this.size;
-      for (const seg of r <= 12
-        ? t.segments.get(Math.floor(x / 32) + "," + Math.floor(z / 32)) || []
-        : t.roads) {
-        const m = last == null ? best.d : Math.max(best.d, seg[4] / 2 + (seg.cuna ? 6 : 0));
-        if (x < seg[6] - m || x > seg[7] + m || z < seg[8] - m || z > seg[9] + m) continue;
+      const C = r <= 12 ? null : cajasDe(t),
+        lista = C ? t.roads : t.segments.get(Math.floor(x / 32) + "," + Math.floor(z / 32)) || [];
+      for (let n = 0, c = 0; n < lista.length; n++, c += CAJA) {
+        if (C) {
+          const m = last == null ? best.d : Math.max(best.d, C[c + 4]);
+          if (x < C[c] - m || x > C[c + 1] + m || z < C[c + 2] - m || z > C[c + 3] + m) continue;
+        }
+        const seg = lista[n];
+        if (!C) {
+          const m = last == null ? best.d : Math.max(best.d, seg[4] / 2 + (seg.cuna ? 6 : 0));
+          if (x < seg[6] - m || x > seg[7] + m || z < seg[8] - m || z > seg[9] + m) continue;
+        }
         const q = closest(x, z, seg);
         if (own && (q.x < X - 3 || q.x > X + this.size + 3 || q.z < Z - 3 || q.z > Z + this.size + 3)) continue;
         const lift = deckAt(seg, x, z);
@@ -1313,15 +1368,18 @@ export class World {
               await this.upload(t.group, first ? task : breathe);
               if (this.dead) return destroy(t.group);
               this.tiles.set(key, t);
+              enlazar(this, t); // las casas del borde se conocen de una tesela a la otra
               this.scene.add(t.group);
               // Los edificios del centro (district.js) no pueden pisar las calles de la tesela.
               this.district.roads(t.roads || []);
               this.district.terrenos(t.stations || []);
               this.failed.delete(key);
+              this.fallas.delete(key);
             })
             .catch((e) => {
               console.warn(e);
-              this.failed.set(key, Date.now() + 5000);
+              this.fallas.set(key, (this.fallas.get(key) || 0) + 1);
+              this.failed.set(key, Date.now() + espera(this.fallas.get(key)));
             })
             .finally(() => this.pending.delete(key)),
         );
@@ -1341,15 +1399,18 @@ export class World {
         await task();
       }
   }
-  // Los programas de `root` de a pocos (rest: entre un grupo y otro): juntos eran 0,1 a 0,7 s de armar shaders de un tirón.
+  // Los programas de `root`, de a 4 ms (rest: la pausa): juntos eran 0,1 a 0,7 s de armar shaders de un tirón, y de a cuatro, todavía 0,5 s
+  // en el Obelisco. Por tiempo y no de a uno: los que ya estaban compilados no tardan nada, y esperar un cuadro por cada uno demoraba la
+  // tesela que hacía falta manejando.
   async compileSoft(root, rest) {
     if (!this.compile) return;
-    const list = distinct(root),
-      jobs = [];
-    for (let k = 0; k < list.length; k += 4) {
-      const some = list.slice(k, k + 4);
-      jobs.push(this.compile({ traverse: (f) => some.forEach(f), traverseVisible() {} }));
+    const jobs = [];
+    let t = performance.now();
+    for (const uno of distinct(root)) {
+      jobs.push(this.compile({ traverse: (f) => f(uno), traverseVisible() {} }));
+      if (performance.now() - t < 4) continue;
       await rest();
+      t = performance.now();
     }
     await Promise.all(jobs);
   }
@@ -1392,21 +1453,17 @@ export class World {
     const di = i >> 2,
       dj = j >> 2,
       key = di + "," + dj;
-    if (!this.dem.has(key))
-      this.dem.set(
-        key,
-        demTile(di, dj).catch(() => null),
-      );
     // En el borde de un z12, también los DEM vecinos (dem.js, sampleDemAcross): las dos teselas del
     // borde tienen que dar la misma altura de los dos lados.
-    const demOwn = this.dem.get(key),
+    // El centro porteño va a 22 m fijos (centro.js): ahí el relieve no hace falta.
+    const llano = centroDe(i, j)?.min === 1;
+    const demOwn = pideDem(this.dem, key, () => (this.dead ? Promise.reject() : demTile(di, dj)), first && !llano ? { esperas: ESPERAS, avisa: (k) => (this.reintento = k) } : {}),
       nearDem = new Map();
     for (const ox of [-1, 0, 1])
       for (const oz of [-1, 0, 1]) {
         if ((!ox && !oz) || (ox && (i & 3) !== (ox < 0 ? 0 : 3)) || (oz && (j & 3) !== (oz < 0 ? 0 : 3))) continue;
         const k = di + ox + "," + (dj + oz);
-        if (!this.dem.has(k)) this.dem.set(k, demTile(di + ox, dj + oz).catch(() => null));
-        nearDem.set(ox + "," + oz, this.dem.get(k));
+        nearDem.set(ox + "," + oz, pideDem(this.dem, k, () => demTile(di + ox, dj + oz), first ? { esperas: ESPERAS } : {}));
       }
     while (this.dem.size > 16) this.dem.delete(this.dem.keys().next().value);
     template ??= request("https://tiles.openfreemap.org/planet")
@@ -1446,6 +1503,8 @@ export class World {
       usos = cargarUsos((i - this.x) * this.size, (j - this.z) * this.size, this.size, (x, z) => this.ll(x, z));
     // Invernaderos, parques solares y montes frutales de OSM (rural.js).
     const colectivos = busDatos(i, j, (fi, fj) => [(fi - this.x) * this.size, (fj - this.z) * this.size]).catch(() => null);
+    // Los carriles con flecha de OSM (turn:lanes): el mismo archivo que usa el tránsito.
+    const giros = girosDe(i, j, (fi, fj) => [(fi - this.x) * this.size, (fj - this.z) * this.size]).catch(() => []);
     const agro = ruralAt(i, j, (fi, fj) => [(fi - this.x) * this.size, (fj - this.z) * this.size]).catch(() => null);
     const [buf, dem, img, known, packed, outside, details, poi] = await Promise.all([
       this.vector(i, j),
@@ -1480,6 +1539,11 @@ export class World {
       ]).catch(() => null),
       shopsAt(i, j, (i - this.x) * this.size, (j - this.z) * this.size, this.size).catch(() => null),
     ]);
+    // Sin relieve no hay lugar: salía plana y a nivel del mar, en la montaña un pozo de cientos de metros al lado de la vecina. Falla y se
+    // vuelve a pedir, como la que no bajó. (undefined: se pidió sin relieve. El mar sí tiene relieve: las dos fuentes responden 0.)
+    if (dem === null && !llano) throw Error("No bajó el relieve " + key);
+    this.reintento = 0;
+    await this.listos; // los modelos de autos y motos (main.js)
     await pause(); // después de: datos
     const layers = new VectorTile(new Pbf(new Uint8Array(buf))).layers;
     const overture = outside?.overture,
@@ -1559,14 +1623,18 @@ export class World {
         ),
       );
     });
-    // Que miren a la calle (orientar). Se decide una vez por estación: la del borde la arman dos teselas y tiene que dar igual.
+    // Que miren a la calle (orientar). Se decide una vez por estación: la del borde la arman dos teselas y tiene que dar igual. Con las calles
+    // de la tesela que la contiene, no de la que llega primero (duenia.js); si ésa no baja, con las de acá.
     if (sites.length) {
-      const calles = [];
-      each("transportation", (p, r, type) => { if (type === 2 && WIDTHS[p.class] && p.brunnel !== "tunnel") for (const path of r) calles.push({ path, w: WIDTHS[p.class], kind: p.class }); });
+      const propias = callesDeCapa(layers.transportation, X, Z, S, WIDTHS), otras = new Map([[i + "," + j, propias]]);
       this.frentes ||= new Map();
       for (let k = 0; k < sites.length; k++) {
         const s = sites[k], clave = Math.round(s.x) + "," + Math.round(s.z);
-        if (!this.frentes.has(clave)) this.frentes.set(clave, orientar(s, calles));
+        if (!this.frentes.has(clave)) {
+          const [di, dj] = duenia(s.x, s.z, this.x, this.z, S), de = di + "," + dj;
+          if (!otras.has(de)) otras.set(de, await this.vector(di, dj).then((b) => callesDeCapa(new VectorTile(new Pbf(new Uint8Array(b))).layers.transportation, (di - this.x) * S, (dj - this.z) * S, S, WIDTHS)).catch(() => propias));
+          this.frentes.set(clave, orientar(s, otras.get(de)));
+        }
         const q = this.frentes.get(clave);
         if (q) sites[k] = new Forecourt({ ...s, orientada: true, angle: q.angle, ...(q.yard && { yard: q.yard }) }, s.x + q.dx, s.z + q.dz);
       }
@@ -1671,9 +1739,10 @@ export class World {
     // El centro porteño está nivelado a 22 m (rawHeight): es todo ciudad, sin terraplenes de ruta.
     relief.allUrban = enCentro?.min >= 1;
     if (enCentro) relief.centro = { peso: pesoC, dem: demHeight };
+    relief.pedregal = (x, z) => pedregal(...this.ll(x, z)); // ríos y lagos de montaña, de canto rodado (agua.js)
     const height = (x, z) => relief.at(x, z);
     // El agua oscura de la foto se medía como copas: árboles parados en el Nahuel Huapi.
-    const enAgua = (x, z) => !!relief.agua && relief.agua.orilla(x, z) > -0.5;
+    const enAgua = (x, z) => (!!relief.agua && relief.agua.orilla(x, z) > -0.5) || relief.enFuente(x, z);
     // Altura del suelo que se ve (la malla), cuando ya está armada (drawnHeight).
     let drawn = null,
       mallaSuelo = null,
@@ -1700,6 +1769,7 @@ export class World {
     // photo = 1 cuando el mapa es la ortofoto: se deja de pintar pasto genérico encima y sólo se
     // le suma el grano fino de la textura de pasto para que no se vea lavada de cerca.
     const photo = { value: 0 };
+    const sal = { value: 0 }; // 1 si la tesela toca un humedal del mapa: ahí, lo blanco de la foto es un salar (agua-salar.js)
     const tint = !!packed;
     // Cuánto de planta dice el satélite (WorldCover) en cada punto; llega después que la tesela.
     const vegeta = { value: sinVegeta };
@@ -1711,6 +1781,7 @@ export class World {
       atlasGround(shader);
       shader.uniforms.localGrass = { value: lawn };
       shader.uniforms.photo = photo;
+      shader.uniforms.salK = sal;
       shader.uniforms.vegeta = vegeta;
       shader.uniforms.vegetaCaja = { value: new T.Vector3(X, Z, S) };
       // Laderas y taludes (datos): la foto se proyecta desde arriba y en una pendiente se estira (y en
@@ -1752,16 +1823,17 @@ export class World {
       shader.uniforms.centroK = centroK;
       shader.uniforms.rellenoK = { value: RELLENO && relief.agua ? 1 : 0 };
       shader.vertexShader =
-        "attribute vec2 orilla; varying vec2 vOrilla; varying vec3 groundN; varying float groundY;\n" +
-        shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n groundN=normal; groundY=position.y; vOrilla=orilla;");
+        "attribute vec2 orilla; varying vec2 vOrilla; attribute float canto; varying float vCanto; varying vec3 groundN; varying float groundY;\n" +
+        shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n groundN=normal; groundY=position.y; vOrilla=orilla; vCanto=canto;");
       shader.fragmentShader =
         "uniform vec3 rocaA; uniform vec3 rocaB; uniform vec3 rocaK;\n" + ROCA_GLSL + NIEVE_GLSL +
-        "uniform sampler2D vegeta; uniform vec3 vegetaCaja; uniform sampler2D localGrass; uniform float rellenoK; uniform float centroK; uniform vec4 strawK; uniform vec3 rockColor; uniform float photo; uniform float photoSat; uniform float monteK; uniform vec3 soilColor; uniform vec4 grassK; uniform float wet; varying vec2 vOrilla; varying vec3 groundN; varying float groundY;\n" +
+        "uniform sampler2D vegeta; uniform vec3 vegetaCaja; uniform sampler2D localGrass; uniform float rellenoK; uniform float centroK; uniform vec4 strawK; uniform vec3 rockColor; uniform float photo; uniform float photoSat; uniform float monteK; uniform vec3 soilColor; uniform vec4 grassK; uniform float wet; varying vec2 vOrilla; varying float vCanto; varying vec3 groundN; varying float groundY;\n" +
         // Ruido suave para las manchas secas del pasto (gráficos).
         // Sin seno: con sin()*43758 la misma esquina daba otro valor según cómo la calculara la placa desde cada celda, y el suelo
         // salía con parches de bordes rectos (estepa de Bariloche).
         "float groundHash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }\n" +
         "float groundNoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(groundHash(i),groundHash(i+vec2(1,0)),f.x),mix(groundHash(i+vec2(0,1)),groundHash(i+1.),f.x),f.y); }\n" +
+        "uniform float salK;\n" + SALAR_GLSL +
         shader.fragmentShader.replace(
           "#include <map_fragment>",
           `#include <map_fragment>
@@ -1878,7 +1950,9 @@ export class World {
           float barro=.55*smoothstep(.0,.3,roto+(blot-.5)*.5)*(1.-smoothstep(.3,.6,steep)); // tierra que chorrea entre la roca
           rock=mix(rock,soil,barro); rocaG*=rocaE*(1.-barro);
         }
-        vec3 slopeGrass=grassTint*vec3(.5,.78,.4)*1.15*grassK.rgb;
+        // Pasto de la ladera: con el grano que no se estira (grain) y algo de la luz de la foto. Con la textura desde arriba y el verde
+        // subido, al sol salían manchas amarillo limón (RP 65).
+        vec3 slopeGrass=mix(vec3(.135,.165,.068),vec3(.2,.175,.1),smoothstep(.45,.75,blot+grassK.w*.5)*.7)*grassK.rgb*(.4+2.6*grain)*clamp(.6+.4*dot(diffuseColor.rgb,vec3(.3,.59,.11))/.15,.75,1.2);
         slopeGrass=mix(slopeGrass,strawK.rgb*(.45+1.4*grain+.3*blot),step(.001,strawK.w)); // sierras: paja también en la ladera
         float grassUp=1.-smoothstep(.15,.3,steep+(blot-.5)*.16);
         // En las sierras el corte de la ruta es granito desde ~30° (fotos c3 y c5), no tierra.
@@ -1887,11 +1961,14 @@ export class World {
         diffuseColor.rgb=mix(diffuseColor.rgb,bank,smoothstep(.08,.19,steep+roto*.12));
         // Nieve según altura, orientación y mes (geologia.js): la misma cuenta que el relieve lejano.
         { float nv=nieveK(rocaP+rocaO,gN,rocaDx,rocaDy); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.53,.59),nv); rocaG*=1.-nv; }
+        ${img ? "if(salK>.5){ float sk=salCuanta(textureLod(map,vMapUv,2.).rgb,steep); if(sk>.01) diffuseColor.rgb=mix(diffuseColor.rgb,salDelSuelo(atlasPos,distance(atlasPos,cameraPosition.xz)),sk); }" : ""}
         // Playa (mapa: beach, sand) y orilla mojada: arena seca, arena firme oscura y, donde no hay arena, barro.
         if(vOrilla.x+vOrilla.y>.01){
           float an=groundNoise(atlasPos/7.)*.6+groundNoise(atlasPos/1.9)*.4;
           float ak=smoothstep(.3,.65,vOrilla.x+(an-.5)*.4),hum=smoothstep(.35,.85,vOrilla.y+(an-.5)*.25);
           vec3 sand=vec3(.47,.385,.265)*(.84+.2*an+.12*groundNoise(atlasPos/.45));
+          // Un lago o un río de montaña: grava gris, y no arena de mar (agua-lecho.js).
+          if(vCanto>.01) sand=mix(sand,vec3(.235,.212,.172)*(.62+.34*an+.26*groundNoise(atlasPos/.45)+.3*groundNoise(atlasPos/.13)),vCanto);
           sand*=mix(vec3(1.),vec3(.5,.48,.47),hum);
           diffuseColor.rgb=mix(mix(diffuseColor.rgb,diffuseColor.rgb*.35+vec3(.05,.04,.025),hum*.7),sand,ak);
         }
@@ -1916,6 +1993,7 @@ export class World {
     conCine(mat, (s) => terrenoCine(s, asphaltColor), "suelo");
     const land = new T.Mesh(ground, mat);
     land.receiveShadow = true;
+    land.userData.suelo = true; // cull: no se esconde
     group.add(land);
     function each(name, fn) {
       const layer = layers[name];
@@ -1939,7 +2017,7 @@ export class World {
       for (const _ of fillSteps(batch, ring, color, y));
     }
     // En pasos: un bosque o una laguna del mapa base sobre la ladera son miles de triángulos (0,2 s de un tirón).
-    function* fillSteps(batch, ring, color, y) {
+    function* fillSteps(batch, ring, color, y, borde = null) {
       const ids = earcut(ring.flat());
       const vertex = (n) => {
         const [x, z] = ring[n];
@@ -1968,7 +2046,7 @@ export class World {
             return;
           }
         }
-        batch.tri(a, b, c, color);
+        batch.tri(a, b, c, typeof color === "function" ? color(a[0], a[2]) : color, borde && [borde(a[0], a[2]), 0, borde(b[0], b[2]), 0, borde(c[0], c[2]), 0]);
       };
       for (let n = 0; n < ids.length; n += 3) {
         todo.push([vertex(ids[n]), vertex(ids[n + 1]), vertex(ids[n + 2]), 0]);
@@ -2089,6 +2167,8 @@ export class World {
     });
     paths.push(...porArriba(cerros, paths)); // túneles cortos de montaña (tuneles.js)
     tees(paths);
+    // Y las X, donde las dos perdieron el vértice (nudos.js).
+    if (!sinCalle) atarCruces(paths, (p) => ["trunk", "primary", "secondary", "tertiary", "minor", "service"].includes(p.class) && !p.ramp && !p.brunnel && !(p.layer > 0));
     if (bajos.length) for (const q of paths) if (q.p.brunnel !== "bridge") q.path = partir(q.path, bajos);
     // Puentes navegables: su perfil, y los cortes en los bordes que las dos teselas ven igual (puentes-grandes.js).
     const grandes = new PuentesGrandes((lat, lon) => {
@@ -2287,6 +2367,9 @@ export class World {
     await relax();
     const cads = cadenas(roads); // continuidad.js
     carrilesCorridos(cads);
+    // Lo dibujado (ground.js): está desde la primera pavimentación y se renueva con la segunda. Acá arriba porque el agua ya pregunta `overlaps`.
+    let pavimento = null,
+      bus = null; // andenes del Metrobús
     {
       // Relieve (relieve.js): con las calles graduadas, la malla del suelo pasa a la adaptada.
       let t0 = performance.now();
@@ -2294,7 +2377,7 @@ export class World {
       // r.campo: cuánto de ruta de campo tiene (campo-ruta.js); ahí la calzada mide 6,3 a 7,3 m y no 9 a 14.
       const campo = campoDeCalles([...roads, ...neighbors.flatMap((n) => n[2])]);
       for (const r of roads) {
-        r.campo = campo((r[0] + r[2]) / 2, (r[1] + r[3]) / 2);
+        r.campo = (r[5] === "motorway" ? campo.autopista : campo)((r[0] + r[2]) / 2, (r[1] + r[3]) / 2);
         r.ancho = anchoBus(r) ?? dirtWidth(r) ?? carriageway(r[5], r.oneway, r.ramp, r.lanes, r.campo).width;
         if (r.bridge && r.oneway) r.ancho = Math.min(r.ancho, grandes.ancho((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, r[5]));
         if (r.campo) r[4] = Math.min(r[4], r.ancho);
@@ -2352,6 +2435,7 @@ export class World {
         geo.setAttribute("normal", new T.BufferAttribute(m.normal, 3));
         geo.setAttribute("uv", new T.BufferAttribute(m.uv, 2));
         if (m.orilla) geo.setAttribute("orilla", new T.BufferAttribute(m.orilla, 2)); // arena y humedad (agua.js)
+        if (m.canto) geo.setAttribute("canto", new T.BufferAttribute(m.canto, 1, true)); // cuánto de esa arena es canto rodado
         geo.setIndex(new T.BufferAttribute(m.index, 1));
         land.geometry.dispose();
         land.geometry = geo;
@@ -2375,16 +2459,27 @@ export class World {
       }
     desnivel = alto - bajo;
     const suelo = mallaSuelo && desnivel > 40 ? grillaDeMalla(mallaSuelo) : null,
-      pasto = bioma.pasto ?? 0x81965a;
+      pasto = colorCorrido(X, Z, S, esquinas.map((o) => o.pasto ?? 0x81965a));
     if (suelo) await stepped(hundirEnCalles(suelo, segments, closest), pause);
       each("landcover", (p, r) => {
+        if (p.class === "wetland") sal.value = 1;
         if (["grass", "wood", "forest"].includes(p.class)) greens.push(...r);
       });
-      for (const a of greens) await stepped(suelo ? mantoSteps(suelo, a, earcut(a.flat()), (p, q, r) => cover.tri(p, q, r, pasto, [0, p[3], 0, q[3], 0, r[3]])) : fillSteps(cover, a, pasto), pause); // pajizo en el monte serrano (biomes.js)
+      if (pueblo) pueblo.verdes = greens; // el manto tapaba el solado de la plaza (La Rioja)
+      const deshecho = enElCampo(campo); // el borde se deshace en manchones (borde-manto.js)
+      for (const a of greens) {
+        const d = deshecho(alBorde(a));
+        await stepped(suelo ? mantoSteps(suelo, a, earcut(a.flat()), (p, q, r) => cover.tri(p, q, r, pasto(p[0], p[2]), [d(p[0], p[2]), p[3], d(q[0], q[2]), q[3], d(r[0], r[2]), r[3]])) : fillSteps(cover, a, pasto, undefined, d), pause);
+      } // pajizo en el monte serrano (biomes.js)
       await relax();
       // El agua (agua.js, agua-vista.js): mar, ríos, lagos, cauces, murallón y juncos. Las piletas, acá.
       if (lakes) {
-        await stepped(aguaDeTesela({ relief, group, ll: (x, z) => this.ll(x, z), solid, defensas: costa, inside: (x, z) => x >= X && x < X + S && z >= Z && z < Z + S }), pause);
+        // Los muelles del mapa y los puertos, para los botes amarrados (agua-cosas.js).
+        const muelles = [],
+          puertos = [];
+        each("transportation", (p, r, type) => p.class === "pier" && r.forEach((l) => (type === 2 ? muelles.push({ linea: l }) : type === 3 && l.length > 3 && muelles.push({ anillo: l }))));
+        each("poi", (p, r) => /harbor|marina|dock/.test(p.class + " " + p.subclass) && puertos.push(r[0][0]));
+        await stepped(aguaDeTesela({ relief, group, muelles, puertos, triangula: (v, huecos) => earcut(v, huecos), ll: (x, z) => this.ll(x, z), solid, defensas: costa, piso: drawn, tapado: (x, z) => !!overlaps(x, z, 6), inside: (x, z) => x >= X && x < X + S && z >= Z && z < Z + S }), pause);
         const pools = [];
         each("water", (p, r) => {
           if (p.class === "swimming_pool") pools.push(...r);
@@ -2564,9 +2659,6 @@ export class World {
         r.base = [height(r[0], r[1]), height(r[2], r[3])];
         r.ground = height;
       }
-    // Lo dibujado (ground.js): está desde la primera pavimentación y se renueva con la segunda.
-    let pavimento = null,
-      bus = null; // andenes del Metrobús
     function overlaps(x, z, pad, ignore, below, arriba) {
       for (const p of playas) if (p.edge(x, z) < pad) return p.seg;
       const anden = bus?.pisa(x, z, Math.min(pad, 2));
@@ -2961,11 +3053,13 @@ export class World {
       houses = cerrado.casas;
       lotes = cerrado.lotes;
     }
+    const muelles = houses ? muellesDe(houses, relief.agua) : []; // los edificios sobre el agua, con su plataforma
     const neighborhood = houses
-      ? new Neighborhood(group, houses, sites, height, overlaps, pueblo ? shops.filter((q) => !pueblo.cubre(q.x, q.z)) : shops, poi, true)
+      ? new Neighborhood(group, houses, sites, sueloCon(height, muelles), overlaps, pueblo ? shops.filter((q) => !pueblo.cubre(q.x, q.z)) : shops, poi, true)
       : null;
     if (neighborhood) await stepped(neighborhood.steps, pause);
     if (lotes) neighborhood.cercar(lotes);
+    if (muelles.length) (neighborhood.muelles = muelles), (neighborhood.terreno = height);
     const villera = null; // el Barrio Mugica (Villa 31) ya viene con las casas de la tesela
     if (neighborhood) neighborhood.ll = (x, z) => this.ll(x, z); // estilos regionales (suburb.js)
     await relax();
@@ -3087,7 +3181,7 @@ export class World {
     };
     for (const s of costados) {
       try {
-        for (const _ of costadoSteps(s, group, { height, drawn, roads, tierra: bioma.tierra })) await relax();
+        for (const _ of costadoSteps(s, group, { height, drawn, roads, tierra: bioma.tierra, suelo: playaMat })) await relax();
       } catch (e) {
         console.warn(e);
       }
@@ -3096,7 +3190,7 @@ export class World {
     let roadsideTile = null;
     await relax();
     try {
-      roadsideTile = roadside({ roads, segments, overlaps, height, drawn, vergeMat: roadMat,
+      const pasosRuta = roadsideSteps({ roads, segments, overlaps, height, drawn, vergeMat: costadoMat, vergeOrden: ORDEN.banquina,
         // En la tierra colorada la banquina se tiñe de laterita.
         shoulder: bioma.cuneta ? mixHex(0x938c68, bioma.cuneta, 0.3) : bioma.pedregullo, pasto: bioma.pastoBanquina, campoAbierto: bioma.id === "puna" || bioma.id === "altosAndes", group,
         // En las villas de la Capital (casas aparte, conurbano.js) no va el alambrado de campo.
@@ -3104,6 +3198,7 @@ export class World {
         inside: nucleo ? (x, z) => inside(x, z) && !this.district.covers(x, z) && !(villera && popular.at(x, z)) : inside, each, median, sites, roundabouts,
         houses: neighborhood?.data, enParque, data: await rutas, seed: i * 7919 + j * 104729, center: [X + S / 2, Z + S / 2],
         toWorld: (lat, lon) => { const [u, v] = project(lat, lon); return [(u - this.x) * S, (v - this.z) * S]; } });
+      roadsideTile = (await stepped(pasosRuta, pause)).value;
     } catch (e) {
       console.warn(e);
     }
@@ -3112,7 +3207,7 @@ export class World {
     // misma regla que signals.js (la calle más cercana a menos de 3 m, sin las de servicio): la
     // pintura de la calle se corta ahí.
     const zebraAt = new Map();
-    for (const [px, pz] of details?.crossings || []) {
+    const cortaPintura = ([px, pz]) => {
       let best = null,
         bd = 3;
       for (const r of segments.get(Math.floor(px / 32) + "," + Math.floor(pz / 32)) || []) {
@@ -3120,12 +3215,13 @@ export class World {
         const q = closest(px, pz, r);
         if (q.d < bd) [bd, best] = [q.d, [r, q]];
       }
-      if (!best) continue;
+      if (!best) return;
       const [r, q] = best,
         len = Math.hypot(r[2] - r[0], r[3] - r[1]);
       if (!zebraAt.has(r)) zebraAt.set(r, []);
       zebraAt.get(r).push(((q.x - r[0]) * (r[2] - r[0]) + (q.z - r[1]) * (r[3] - r[1])) / len);
-    }
+    };
+    details?.crossings.forEach(cortaPintura);
     // Inglete de un tramo en sus dos puntas: [mA, mB], cuánto se corre a lo largo del tramo (por metro de
     // distancia al eje) un punto del borde en el comienzo y en el final para caer sobre la bisectriz del
     // quiebre con el tramo que sigue. Sólo en nudos de dos tramos de ancho parecido (la calle que sigue);
@@ -3162,6 +3258,9 @@ export class World {
     // Repartido entre cuadros: pasados PAVE_MS de armado, una pausa (breathe) y sigue con la calle
     // siguiente. Era una tarea de 1 a 1,5 s por tesela y otra al llegar la ortofoto. Cada calle se
     // arma entera entre pausas (sus seg.walk / seg.curb quedan coherentes).
+    const puentes = roads.filter((r) => r.bridge),
+      poblada = urbanTile && (!neighborhood || houseGrid.size > 3000); // urbanTile vale también en el campo, donde hay datos de casas
+    marcarCurvas(roads);
     const toBridge = (px, pz) => (ends.get(endKey(px, pz)) || []).some((r) => r.bridge && r[5] === "motorway" && !r.ramp);
     let foco = null; // foco(a, b, c, d): la cara de abajo de una luminaria (más abajo, `focos`)
     // Cuñas de los ramales (cunas.js) y si (x, z) cae en una: ahí no va la franja gastada del borde.
@@ -3186,13 +3285,14 @@ export class World {
       mTodo = 1e-6;
     for (const r of roads) if (!r.dirt && r[5] !== "track") { const L = Math.hypot(r[2] - r[0], r[3] - r[1]); (mTodo += L), (mCampo += L * (r.campo || 0)); }
     // En la ciudad, un tercio de eso: 145 contra 75 a 120 en ocho fotos (varias a la sombra), y el barrio tampoco es todo del mismo año.
-    const variado = 0.72 + 0.28 * Math.sin(Math.floor(i / 8) * 12.9 + Math.floor(j / 8) * 78.2),
+    // El extremo más oscuro, 0,86: con 1 la relación entre asfalto y pintura daba 0,09, y en siete fotos va de 0,14 a 0,6.
+    const variado = 0.65 + 0.21 * Math.sin(Math.floor(i / 8) * 12.9 + Math.floor(j / 8) * 78.2),
       campoK = mCampo / mTodo,
       edad = (campoK + (1 - campoK) * 0.36) * variado,
       edadDe = (c) => (c & 0xffff00) | Math.round((c & 255) + (Math.max(c & 255, 0x65) - (c & 255)) * edad),
       ASFALTO = edadDe(0x454950),
       // Una autopista es oscura también en la ciudad (Acceso Oeste, Acceso Este de Mendoza: ~65 en las fotos, y el juego daba hormigón claro).
-      AUTOPISTA = 0x454900 | Math.max(ASFALTO & 255, 0x65),
+      AUTOPISTA = 0x454900 | Math.max(ASFALTO & 255, 0x61),
       // Las ramas de una autopista también son `motorway`. Con cualquier `ramp`, los enlaces entre avenidas (9 de Julio) salían oscuros sobre el
       // asfalto claro, a la misma altura, y en el cruce asomaban triángulos negros (survey/tonos-calle.mjs).
       // Donde empalma con otra calle, de a poco (tono-asfalto.js). Al pedirlo: `ends` se arma más abajo.
@@ -3374,7 +3474,19 @@ export class World {
                 const mt = (t + end) / 2,
                   hAt = (o) => height(x + mt * dx - side * o * dz, z + mt * dz + side * o * dx),
                   dip = Math.min(1, Math.max(0, (hAt(w / 2) - hAt(w / 2 + 1.5)) / 0.3));
-                for (let k = 0; k < 10; k++) {
+                if (!sinCalle) {
+                  // Con los quiebres de la V y apoyada en el suelo dibujado (cuneta-tierra.js).
+                  const P = (tt, o) => {
+                    const q = pt(tt, side * (w / 2 + o), 0.02);
+                    if (drawn) q[1] = Math.max(q[1], drawn(q[0], q[2]) + 0.02);
+                    return q;
+                  };
+                  for (let a = t; a < end - 0.01; a += 1.5) {
+                    const b = Math.min(end, a + 1.5),
+                      m = (a + b) / 2;
+                    zanja(B.verges, P, a, b, dip, bioma.banquina, bioma.cuneta ? 1 : 0, (o) => o > ensanche(seg.boca, m, L) && !foreign(x + m * dx - side * (w / 2 + o) * dz, z + m * dz + side * (w / 2 + o) * dx, 0.3, seg));
+                  }
+                } else for (let k = 0; k < 10; k++) {
                   const o = w / 2 + 0.155 + k * 0.31,
                     deep = dip * Math.max(0, 1 - Math.abs(o - w / 2 - 1.5) / 1.3),
                     col = mixHex(bioma.banquina, bioma.cuneta ?? 0x4a4433, deep);
@@ -3409,6 +3521,7 @@ export class World {
             (kind !== "minor" || (Math.abs(Math.round(px * 7.31 + pz * 3.17)) % 3 === 0));
           const yellow =
             urbanTile && ((t < 12 && yellowAt(x, z)) || (L - end < 12 && yellowAt(u, v)));
+          const enEsquina = [corner(x, z), corner(u, v)];
           for (const s of [-1, 1]) {
             const measured = seg.sides?.[s < 0 ? 0 : 1] || 0;
             // Al pie de un terraplén (bankWalk) va vereda con cordón amarillo aunque no la lleve el resto.
@@ -3481,7 +3594,7 @@ export class World {
             // islitas con cordón amarillo en el medio del cruce (Belgrano y Buenos Aires, Rosario).
             if (t < 15 || L - end < 15) trozos.push(...trozos.splice(0).flatMap(([a, b]) => libres(a, b, (tt) => [0.2, 1.4, 2.6].some((k) => { const [px, , pz] = pt(tt, s * (w / 2 + k), 0); return enOtra(seg, px, pz); }))));
             for (const [a0, b0] of trozos) {
-            if (b0 - a0 < 0.05) continue;
+            if (b0 - a0 < 0.05 || (!sinCalle && suelta([a0, b0], [t, end], L, enEsquina, cut))) continue;
             // Vereda, cordón (cara y tope) y una junta de hormigón cada 1,5 m no hace falta: la
             // textura del cordón alcanza. En las calles de barrio fuera de la Capital, donde no hay
             // edificación sobre la línea municipal (casas retiradas, jardín, baldío), la vereda
@@ -3507,7 +3620,7 @@ export class World {
               !bank &&
               neighborhood &&
               !capital &&
-              walkGrass && // sin franja de pasto en el centro de Salta, Jujuy y Tucumán (regional.js)
+              walkGrass && !seg.centro && // sin franja de pasto en el centro de Salta, Jujuy y Tucumán (regional.js)
               (kind === "minor" || kind === "tertiary" || kind === "secondary" || (kind === "primary" && verge != null)) &&
               (verge != null ? verge >= (atLine ? 60 : 25) : !atLine);
             if (acequias && urbanTile && kind !== "trunk") {
@@ -3546,15 +3659,9 @@ export class World {
           else
             sobreAsfalto(seg, kind)
               ? sobreAsfalto.pone(B.asphalt, pt, t, end, w, seg.oneway ? lanes(seg) : 2, asfaltoDe(seg, (t + end) / 2))
-              : strip(
-              B.asphalt,
-              t - 0.45,
-              end + 0.45,
-              0,
-              w / 2,
-              0,
-              kind === "track" ? 0x99785d : asfaltoDe(seg, (t + end) / 2),
-            );
+              : kind === "track"
+                ? strip(B.asphalt, t - 0.45, end + 0.45, 0, w / 2, 0, 0x99785d)
+                : asfaltoCiudad(seg, t - 0.45, end + 0.45, pt, B.asphalt, asfaltoDe(seg, (t + end) / 2));
           // Las calles de hormigón de barrio y las de adoquín casi nunca tienen pintura. Las
           // calzadas con carriles propios (rutas y avenidas con cantero, ramas) siempre la llevan.
           // Sobre otra calzada (empalmes, bifurcaciones, cruces) no se pinta: antes las líneas de
@@ -3580,19 +3687,13 @@ export class World {
           const town = urbanTile && homesNear(x + mid * dx, z + mid * dz);
           // Tapas de cloaca: una cada 36 m sobre la calzada de las calles de ciudad, a un cuarto del
           // ancho de un lado o del otro. En todas las fotos de calles argentinas se ven los círculos
-          // de fundición; acá un octógono oscuro de 0,7 m apenas sobre el asfalto.
+          // de fundición (asfalto-ciudad.js, tapa).
           if (town && clear && !seg.dirt && !seg.ramp && !seg.bridge && kind !== "motorway" && kind !== "trunk" && kind !== "service")
             for (let q = Math.ceil((t + 3) / 36) * 36 - 3; q < end; q += 36) {
               const hsh = Math.abs(Math.round(x * 1.7 + z * 2.3 + q * 0.37)) % 7;
               if (hsh > 4) continue;
-              const o = (hsh % 2 ? 1 : -1) * w * 0.22,
-                R = 0.35,
-                ring = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
-                  const ang = (k * Math.PI) / 4 + Math.PI / 8;
-                  return pt(q + R * Math.cos(ang), o + R * Math.sin(ang), 0.012);
-                });
-              for (const [i, j, k, l] of [[0, 1, 2, 3], [0, 3, 4, 7], [4, 5, 6, 7]])
-                B.lines.quad(ring[i], ring[j], ring[k], ring[l], 0x3c3d3e);
+              const o = (hsh % 2 ? 1 : -1) * w * 0.22;
+              tapa(B.asphalt, (a, b, h) => pt(q + a, o + b, h), hsh);
             }
           // La ruta de campo también va pintada, aunque mida menos que una calle (6,3 m).
           const deCampo = seg.campo > 0.5 && !seg.oneway && RURAL_WIDTHS[kind];
@@ -3676,9 +3777,10 @@ export class World {
             }
             // Bordes: también se cortan donde caen sobre otra calzada. Las calles de la ciudad con
             // cordón no llevan línea de borde (ninguna de las fotos de Escobar la tiene); las rutas,
-            // autopistas y calzadas de avenidas con cantero sí.
+            // autopistas y calzadas con cantero sin vereda (una autovía de ciudad) sí. Con vereda tampoco: Bv. San Juan
+            // (Córdoba), Gral. Paz (Carlos Paz) y Bv. España (Villa María) tienen cordón y nada pintado.
             const edge = deCampo ? 0.2 : seg.laneCount && (kind === "motorway" || kind === "trunk") ? 0.6 : 0.36;
-            for (const side of town && !island && kind !== "motorway" && kind !== "trunk" ? [] : [-1, 1]) {
+            for (const side of town && (!island || (!sinCalle && seg.walk?.[island < 0 ? 1 : 0])) && kind !== "motorway" && kind !== "trunk" ? [] : [-1, 1]) {
               const o = side * (w / 2 - edge);
               const ox = x + mid * dx - o * dz,
                 oz = z + mid * dz + o * dx;
@@ -3694,6 +3796,20 @@ export class World {
               strip(B.lines, t, end, o, 0.075, 0.03, 0xcaced0);
               if (seg.campo > 0.5 && !seg.bridge && kind !== "motorway" && side !== island && !sinBorde(pt((t + end) / 2, side * (w / 2 + 0.6), 0), seg)) bordeGastado(B.borde, pt, t, end, side, w, bioma.cuneta ? mixHex(0x938c68, bioma.cuneta, 0.3) : bioma.pedregullo ?? 0x877c65);
             }
+          }
+          // Juntas de dilatación de los puentes y zanjas de los servicios (juntas.js).
+          if (clear && !sinCalle && kind !== "track") {
+            if (seg.bridge) {
+              for (const j of juntasDe(seg, L))
+                if (j >= t && j < end) for (const [d, ancho, color] of [[0, 0.07, 0x141518], [-0.12, 0.05, 0x73777c], [0.12, 0.05, 0x73777c]]) strip(B.asphalt, j + d - ancho, j + d + ancho, 0, w / 2 - 0.05, 0.03, color); // no en B.lines: la gasta como a la pintura
+            } else if (urbanTile && !seg.concrete && !seg.sett && !seg.dirt && !seg.ramp && !seg.private && !(seg.campo > 0.5) && kind !== "motorway" && kind !== "trunk")
+              for (const q of zanjas({ x, z, t, end, L, w, vieja: Math.min(1, Math.max(0, noise2(x / 420, z / 420) * 1.9 - 0.35)) })) {
+                const o = (q.o0 + q.o1) / 2,
+                  h = (q.o1 - q.o0) / 2;
+                strip(B.asphalt, q.a, q.b, o, h, 0.016, edadDe(0x363a42));
+                for (const e of [-1, 1]) strip(B.asphalt, q.a, q.b, o + e * h, 0.018, 0.02, 0x16181c);
+                if (!q.largo) for (const e of [q.a, q.b]) strip(B.asphalt, e - 0.018, e + 0.018, o, h, 0.02, 0x16181c);
+              }
           }
           // Bacheo: un rectángulo de asfalto más nuevo a lo largo de un carril, con su junta de brea. Uno cada tantos
           // trozos (más en las calles que en las autopistas), siempre en los mismos lugares.
@@ -3799,10 +3915,19 @@ export class World {
                 const o = oa + ((ob - oa) * (tt - g0)) / (g1 - g0 || 1);
                 return wa > 0.9 || wb > 0.9 ? P(tt, o + extra, h) : pt(tt, s * (w / 2 + o + extra), h);
               };
+              // En la llanura no hay (guardarrail.js); donde termina, la viga baja a tierra.
+              const pide = (tt) => [-12, 0, 12].some((d) => riesgo(tt + d)); // con lo de al lado: si no, quedaban pedazos sueltos de 6 m
+              const riesgo = (tt) => {
+                const [px, , pz] = pt(tt, s * (w / 2 + 4), 0),
+                  [qx, , qz] = pt(tt, s * (w / 2 + 10), 0);
+                return lleva({ urbana: poblada && [25, 60].some((o) => homesNear(...[0, 2].map((k) => pt(L / 2, s * (w / 2 + o), 0)[k]))), sube: rise(seg, Math.max(0, Math.min(L, tt))), cae: pt(tt, 0, 0)[1] - Math.max(height(px, pz), height(qx, qz)), puente: aTramo(px, pz, puentes), dobla: seg.dobla, lado: s });
+              };
+              if (!sinCalle && !pide((g0 + g1) / 2)) continue;
               guard(edges)(g0, g1, s * (w / 2 + oa + 0.08), 0.08, s * (w / 2 + ob + 0.08));
-              solid.quad(R(g0, 0, 0.55), R(g1, 0, 0.55), R(g1, 0, 0.85), R(g0, 0, 0.85), 0xaab0b3);
-              solid.quad(R(g0, 0, 0.85), R(g1, 0, 0.85), R(g1, 0.08, 0.83), R(g0, 0.08, 0.83), 0xd0d4d6);
-              for (let q = Math.ceil(g0 / 4) * 4; q < g1; q += 4) {
+              const ka = sinCalle || pide(g0 - 3) ? 1 : 0,
+                kb = sinCalle || pide(g1 + 3) ? 1 : 0;
+              chapa(solid, R, g0, g1, ka, kb);
+              for (let q = Math.ceil(g0 / 4) * 4; ka && kb && q < g1; q += 4) {
                 solid.quad(R(q - 0.05, 0.12, -0.3), R(q + 0.05, 0.12, -0.3), R(q + 0.05, 0.12, 0.8), R(q - 0.05, 0.12, 0.8), 0x6f7375);
                 solid.quad(R(q, 0.07, -0.3), R(q, 0.17, -0.3), R(q, 0.17, 0.8), R(q, 0.07, 0.8), 0x5d6163);
               }
@@ -4015,44 +4140,7 @@ export class World {
               }
           }
         }
-        // Flechas a 15 m de la esquina (antes de la senda), una por carril, en las de mano única y en las avenidas de
-        // varios carriles por mano. Fuera de la Capital, sólo en avenidas: en las calles de mano única del
-        // conurbano no hay flechas (Juan Manuel Estrada, Escobar, contra la foto).
-        const n = lanes(seg);
-        if (
-          (capital || ["primary", "secondary", "trunk"].includes(kind)) &&
-          !seg.dirt &&
-          !seg.concrete &&
-          !seg.sett &&
-          kind !== "motorway" &&
-          kind !== "service" &&
-          L > 30 &&
-          w >= 7 &&
-          (seg.oneway || n >= 4)
-        ) {
-          const inner = w / 2 - 0.36;
-          const heads = seg.oneway ? [seg.oneway] : [1, -1];
-          for (const dir of heads) {
-            // dir 1: se anda de (x, z) a (u, v); la flecha va antes del final.
-            if (!corner(...(dir === 1 ? [u, v] : [x, z]))) continue;
-            const tip = dir === 1 ? L - 15 : 15;
-            const ax = x + dx * tip,
-              az = z + dz * tip;
-            if (ax < X || ax > X + S || az < Z || az > Z + S) continue;
-            if (overlaps(ax, az, -0.5, seg)) continue;
-            const count = seg.oneway ? n : n >> 1;
-            for (let k = 0; k < count; k++) {
-              // Centro del carril; en doble mano, los de la derecha de quien va en dir.
-              const o = seg.oneway
-                ? -inner + (2 * inner * (k + 0.5)) / n
-                : dir * (inner * (k + 0.5)) / count;
-              const p = (a, b) => pt(tip - dir * a, o + dir * b, 0.04);
-              // Punta, cabeza y cuerpo (todo hacia dir).
-              B.lines.tri(p(0, 0), p(1.3, -0.45), p(1.3, 0.45), 0xecece3);
-              B.lines.quad(p(1.3, -0.12), p(4.2, -0.12), p(4.2, 0.12), p(1.3, 0.12), 0xecece3);
-            }
-          }
-        }
+        // Las flechas de los carriles y las líneas de detención las decide pintura-calle.js y las dibuja signals.js.
       }
       await wait();
       until = performance.now() + PAVE_MS;
@@ -4519,6 +4607,59 @@ export class World {
       if (side === 2 || side === 3 || facesHighway(seg, s) || median(seg) === s) return false;
       return true;
     }
+    // La calzada de asfalto de ciudad (asfalto-ciudad.js) de a a b, con el cordón cuneta de cada lado: hasta donde arranca el arco de la
+    // esquina (seg.cut; ahí sigue en roundCorners) y nunca sobre otra calzada.
+    // Se decide una vez por cuadra y costado (cuadra y solera): por pedazos de 6 m salía cortada.
+    const soleraDe = (seg) => {
+      if (seg.solera) return seg.solera;
+      const cad = cuadra(seg, (x, z) => ends.get(endKey(x, z)) || []),
+        zona = noise2((seg[0] + seg[2]) / 900, (seg[1] + seg[3]) / 900),
+        van = solera(cad, (r, t) => { const f = t / (Math.hypot(r[2] - r[0], r[3] - r[1]) || 1); return homesNear(r[0] + (r[2] - r[0]) * f, r[1] + (r[3] - r[1]) * f); }, (r, s) => sideWalk(r, s) || barrioWalk(r, s));
+      for (const [r, v] of cad) {
+        const va = urbanTile && !(r.campo > 0.5) && !r.private && llevaCuneta(r, zona, capital);
+        if (r.solera) continue;
+        r.solera = [-1, 1].map((s) => va && van[s * v] && median(r) !== s && !facesHighway(r, s));
+        r.cuadra = cad.map(([q]) => q);
+        r.puntas = [endKey(r[0], r[1]), endKey(r[2], r[3])].flatMap((k) => ends.get(k) || []);
+      }
+      return seg.solera;
+    };
+    function asfaltoCiudad(seg, a, b, pt, lote, color) {
+      const w = seg[4],
+        n = seg.oneway || w >= 9 ? lanes(seg) : 1;
+      const va2 = soleraDe(seg);
+      if (!va2[0] && !va2[1]) return poneAsfalto(lote, pt, a, b, w, n, 0, color);
+      const L = Math.hypot(seg[2] - seg[0], seg[3] - seg[1]),
+        van = [-1, 1].map((s) => {
+          if (!va2[s < 0 ? 0 : 1]) return null;
+          const [c0, c1] = seg.cut?.[s < 0 ? 0 : 1] || [0, 0];
+          // La misma calle no cuenta como otra, y la que llega a la punta sólo por adentro: su extremo redondo cortaba el cordón de enfrente.
+          const da = Math.max(a, c0 || -1),
+            db = Math.min(b, L - c1 + (c1 ? 0 : 1)),
+            pisa = (t) => {
+              const [px, , pz] = pt(Math.max(c0, Math.min(L - c1, t)), s * (w / 2 - 0.3), 0);
+              return foreign(px, pz, 0.1, seg, null, null, [...seg.cuadra, ...seg.puntas.filter((r) => !adentroDe(r, px, pz))]);
+            };
+          return db > da ? libre(da, db, pisa) : null;
+        }),
+        cortes = [a, ...van.flatMap((v) => v || []).filter((t) => t > a + 0.05 && t < b - 0.05).sort((p, q) => p - q), b];
+      for (let k = 1; k < cortes.length; k++) {
+        const m = (cortes[k - 1] + cortes[k]) / 2,
+          va = (v) => v && m > v[0] && m < v[1];
+        poneAsfalto(lote, pt, cortes[k - 1], cortes[k], w, n, (va(van[0]) ? 1 : 0) + (va(van[1]) ? 2 : 0), color);
+      }
+      // La reja del sumidero al pie de la boca de tormenta que barrio.js dibuja en el cordón, a 2 m del arco de la esquina.
+      van.forEach((v, i) => {
+        const s = i ? 1 : -1,
+          [c0, c1] = seg.cut?.[i] || [0, 0];
+        if (v && barrioWalk(seg, s))
+          for (const tc of [c0 && c0 + 2, c1 && L - c1 - 3.4]) {
+            if (!tc || tc < a + 0.45 || tc >= b - 0.45) continue;
+            const [px, , pz] = pt(tc, s * (w / 2), 0);
+            if (hayBoca(px, pz)) reja(lote, (t, o, h) => pt(t, s * (w / 2 - o), h), tc);
+          }
+      });
+    }
     // Esquinas redondeadas: en una esquina de verdad (tres tramos o más) la vereda llega hasta el
     // cruce y el cordón dobla en arco, con un radio de 3 a 6 m. Antes la vereda se cortaba en
     // escalón unos metros antes y el resto de la esquina quedaba rebajado bajo el asfalto, con un
@@ -4639,7 +4780,7 @@ export class World {
             const c = arm.seg.cut[sd < 0 ? 0 : 1];
             c[arm.atEnd] = Math.max(c[arm.atEnd], tt);
           }
-          out.push({ P, T1, T2, C, rc, Q, n1: [n1x * e1, n1z * e1], n2: [n2x * e2, n2z * e2], segs: [A.seg, Bm.seg] });
+          out.push({ P, T1, T2, C, rc, Q, n1: [n1x * e1, n1z * e1], n2: [n2x * e2, n2z * e2], segs: [A.seg, Bm.seg], lados: [s1, s2] });
         }
       }
       return out;
@@ -4672,6 +4813,11 @@ export class World {
         // Asfalto entre la punta de los cordones rectos y el arco.
         if (!segs.some((g) => g.dirt || g.concrete || g.sett))
           for (let k = 0; k < n; k++) B.asphalt.tri(P3(P, 0), P3(arc[k], 0), P3(arc[k + 1], 0), ASFALTO);
+        // El cordón cuneta dobla con la esquina.
+        if (segs.every((g, i) => soleraDe(g)[f.lados[i] < 0 ? 0 : 1])) {
+          const p = (rr, dy) => arc.map(([px, pz]) => P3([C[0] + ((px - C[0]) * rr) / rc, C[1] + ((pz - C[1]) * rr) / rc], dy));
+          poneArco(B.asphalt, p(rc, 0.008), p(rc + CUNETA, 0.008), ASFALTO);
+        }
         // Vereda: del arco hacia atrás hasta la esquina de afuera (earcut: puede no ser convexa).
         const O1 = [T1[0] + n1[0], T1[1] + n1[1]],
           O2 = [T2[0] + n2[0], T2[1] + n2[1]];
@@ -4866,13 +5012,14 @@ export class World {
           return surfaceAt(best, px, pz);
         };
         const centre = Math.max(...arms.map((a) => surfaceAt(a.seg, x, z)));
-        const disc = (batch, r, y, col, uv) => {
+        const disc = (batch, r, y, col, uv, mira) => {
           const n = r > 5 ? 16 : 10,
             ring = [];
           for (let k = 0; k < n; k++) {
             const a = (k / n) * Math.PI * 2,
-              px = x + Math.cos(a) * r,
-              pz = z + Math.sin(a) * r;
+              q = mira ? mira(Math.cos(a), Math.sin(a), r) : r,
+              px = x + Math.cos(a) * q,
+              pz = z + Math.sin(a) * q;
             ring.push([px, level(px, pz) + y, pz]);
           }
           const c = [x, centre + y, z];
@@ -4892,7 +5039,26 @@ export class World {
             top.seg.sett ? [0.07, 200.115] : [2, 101.8],
           );
         else if (deTierra) disc(B.tierra, top.w / 2, 0, color, [top.w / 2 + 10 * tipoTierra(top.seg), 400, top.w / 2]);
-        else disc(B.asphalt, top.w / 2, 0, color);
+        else if (arms.some((a) => soleraDe(a.seg).some(Boolean))) {
+          // El disco no tapa la solera de los costados (en cada quiebre y frente a cada calle que llega la cortaba unos 4 m), y en el codo ella dobla.
+          // En un cruce, sólo donde ese punto cae sobre la solera de un brazo: en una Y el resto del disco tapa la muesca entre las calles.
+          const pisaSolera = (c, s, r) => arms.some(({ seg, dx, dz, w }) => {
+            const al = c * dx + s * dz, o = -dz * c + dx * s, lado = o * (dx * (seg[2] - seg[0]) + dz * (seg[3] - seg[1])) < 0 ? 0 : 1;
+            return al > -0.01 && Math.abs(o * r) > w / 2 - CUNETA && Math.abs(o * r) < w / 2 + 0.05 && soleraDe(seg)[lado];
+          });
+          disc(B.asphalt, top.w / 2, 0, color, undefined, (c, s, r) => (arms.length === 2 || pisaSolera(c, s, r) ? r - CUNETA : r));
+          if (arms.length === 2) {
+            const [a0, vuelta] = codo(...arms),
+              rr = Math.min(arms[0].w, arms[1].w) / 2,
+              am = a0 + vuelta / 2,
+              lleva = arms.every(({ seg, dx, dz }) => soleraDe(seg)[(-dz * Math.cos(am) + dx * Math.sin(am)) * (dx * (seg[2] - seg[0]) + dz * (seg[3] - seg[1])) < 0 ? 0 : 1]),
+              m = Math.max(1, Math.ceil(Math.abs(vuelta) / 0.2)),
+              arco = (r, y) => Array.from({ length: m + 1 }, (_, k) => { const px = x + Math.cos(a0 + (vuelta * k) / m) * r, pz = z + Math.sin(a0 + (vuelta * k) / m) * r; return [px, level(px, pz) + y, pz]; });
+            const borde = arco(top.w / 2, 0);
+            for (let k = 0; k < m; k++) B.asphalt.tri([x, centre, z], ...(vuelta < 0 ? [borde[k + 1], borde[k]] : [borde[k], borde[k + 1]]), color);
+            if (lleva) poneArco(B.asphalt, arco(rr, 0.008), arco(rr - CUNETA, 0.008), ASFALTO);
+          }
+        } else disc(B.asphalt, top.w / 2, 0, color);
         // La vereda del disco sólo hacia donde el brazo más cercano tiene vereda de ese lado: en
         // la colectora de la Panamericana (cenital x3), del lado de la autopista, el disco entero
         // dejaba medias lunas grises sobre el pasto en cada quiebre. Hacia donde no hay vereda el
@@ -5095,22 +5261,7 @@ export class World {
             }
           }
           if (t0 < 0) continue;
-          let r = Math.min(6, probe(t0).gap / 2);
-          r = Math.min(6, probe(Math.min(L, t0 + r)).gap / 2);
-          // Llegando a una rotonda las dos manos se abren en un triángulo y el cantero lo llena entero
-          // hasta donde el hueco deja de crecer (hasta 30 m): la gota de las fotos (cenital rot1 en
-          // Escobar). Antes eran 4 m detrás de la punta y el resto del triángulo quedaba en tierra.
-          const ring = list.some((r) => r.ring),
-            t1 = Math.min(L, t0 + r);
-          let t2 = Math.min(L, t1 + 4);
-          if (ring)
-            for (let t = t1 + 2, last = probe(t1).gap; t <= Math.min(L, t1 + 30); t += 2) {
-              const g = probe(t).gap;
-              if (g < last + 0.05) break;
-              t2 = t;
-              last = g;
-            }
-          if (t2 - t1 < 1 || r < 0.5) continue;
+          const ring = list.some((r) => r.ring);
           // Bordes de adentro de las dos calzadas en t: el del tramo y el de la otra mano.
           const edges = (t) => {
             const { px, pz, q } = probe(t),
@@ -5123,24 +5274,40 @@ export class World {
               nz,
             ];
           };
+          const armar = (t0) => {
+          let r = Math.min(6, probe(t0).gap / 2);
+          r = Math.min(6, probe(Math.min(L, t0 + r)).gap / 2);
+          // Llegando a una rotonda las dos manos se abren en un triángulo y el cantero lo llena entero
+          // hasta donde el hueco deja de crecer (hasta 30 m): la gota de las fotos (cenital rot1 en
+          // Escobar). Antes eran 4 m detrás de la punta y el resto del triángulo quedaba en tierra.
+          const t1 = Math.min(L, t0 + r);
+          let t2 = Math.min(L, t1 + 4);
+          if (ring)
+            for (let t = t1 + 2, last = probe(t1).gap; t <= Math.min(L, t1 + 30); t += 2) {
+              const g = probe(t).gap;
+              if (g < last + 0.05) break;
+              t2 = t;
+              last = g;
+            }
+          if (t2 - t1 < 1 || r < 0.5) return null;
           const [a1, b1, nx, nz] = edges(t1),
-            cx = (a1[0] + b1[0]) / 2,
-            cz = (a1[1] + b1[1]) / 2,
+            [a2, b2] = edges(t2),
+            c = [(a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2],
+            rr = Math.hypot(b1[0] - a1[0], b1[1] - a1[1]) / 2,
+            // Con el hueco ancho, media elipse: la media luna de 12 m salía 6 a la calle.
+            outline = contorno(c, [nx, nz], [dx, dz], rr, Math.min(rr, Math.max(0.5, t1 - t0)));
+          return { t1, t2, a1, b1, cx: c[0], cz: c[1], outline, puntos: [...outline, c, ...[0.25, 0.5, 0.75].map((k) => [a2[0] + (b2[0] - a2[0]) * k, a2[1] + (b2[1] - a2[1]) * k])] };
+          };
+          // Entera fuera de las calles que cruzan (con su puente), del agua y del canal (cabeza-cantero.js).
+          const lugar = ubicar(t0, Math.min(L, 40), armar, (px, pz) =>
+            foreign(px, pz, -0.2, seg, other, (r) => !/^(service|track|path)$/.test(r[5]) && sameDeck(seg, r, px, pz)) || relief.aguaEn(px, pz) || height(px, pz) < surfaceAt(seg, ex, ez) - 1.5);
+          if (!lugar) continue;
+          const { t1, t2, a1, b1, cx, cz, outline } = lugar,
             key = Math.round(cx / 3) + "," + Math.round(cz / 3);
           if (done.has(key) || bus?.entre(a1, b1)) continue; // por el medio pasa el Metrobús
           done.add(key);
           const base = (surfaceAt(seg, a1[0], a1[1]) + surfaceAt(other, b1[0], b1[1])) / 2,
-            top = base + 0.15,
-            rr = Math.hypot(b1[0] - a1[0], b1[1] - a1[1]) / 2;
-          // Contorno: la media luna hacia la esquina (de la calzada del tramo a la otra) y después el
-          // rectángulo de 4 m hacia atrás.
-          const outline = [];
-          for (let k = 0; k <= 12; k++) {
-            const a = (k / 12) * Math.PI,
-              ox = -nx * Math.cos(a) - dx * Math.sin(a),
-              oz = -nz * Math.cos(a) - dz * Math.sin(a);
-            outline.push([cx + ox * rr, cz + oz * rr]);
-          }
+            top = base + 0.15;
           // La media luna en abanico desde su centro y, detrás, franjas de 2 m entre los dos bordes
           // (con la gota larga un solo abanico se cruzaba).
           const P = outline.map(([px, pz]) => [px, top, pz]),
@@ -5216,13 +5383,15 @@ export class World {
         m.onAfterRender = () => void ((roadMat.polygonOffsetFactor = -1), (roadMat.polygonOffsetUnits = -2));
       }
       await B.tierra.addSoft(into, tierraMat, 2, rest);
-      await B.borde.addSoft(into, bordeMat, 2, rest);
+      await B.borde.addSoft(into, bordeMat, ORDEN.asfalto, rest);
       await B.lines.addSoft(into, pavement, 3, rest);
     };
     await pause(); // después de: casas
     // Estribos de puentes que OSM marca cortos: el trozo de terraplén pegado se dibuja como tablero hasta que
     // entra el cono (bridges.js). Con `bankOverlaps`, como los conos: la vereda al pie también cuenta.
-    stretchAbutments(roads, bankOverlaps);
+    const moja = (x, z) => !!relief.aguaEn(x, z);
+    stretchAbutments(roads, bankOverlaps, moja);
+    for (const r of roads) if (r.bridge || r.abut) r.moja = moja; // el cono del estribo termina en la orilla
     veredas(); // sin la foto, por OSM y las paredes; con ella se decide de nuevo
     // Focos de las columnas que arma pave (cantero de autopista y puentes): el vidrio que se prende y el lugar para el charco de luz.
     // Se dibujaban apagados y sin avisar: la Panamericana y el Acceso Oeste quedaban a oscuras.
@@ -5249,6 +5418,24 @@ export class World {
       return (seg.base ? baseAt(seg, t) : height(a, b)) + rise(seg, t) + bankAt(seg, t, o);
     } }), pause)).value;
     parejarRamas();
+    // Las sendas de los semáforos que OSM no tiene, las líneas de detención y las flechas de los carriles (pintura-calle.js).
+    if (details) {
+      const comercios = [];
+      each("poi", (p, r) => esComercio(p) && inside(r[0][0][0], r[0][0][1]) && comercios.push(r[0][0]));
+      if (!sinCalle) marcarCentro(roads, await semaforosCerca(i, j, (fi, fj) => [(fi - this.x) * S, (fj - this.z) * S]), comercios, [X, Z, S]);
+      const nudos = redDeEsquinas(roads),
+        adentro = (x, z) => x >= X && x < X + S && z >= Z && z < Z + S,
+        ocupada = (x, z, seg, otro, segs) => foreign(x, z, 0.5, seg, otro, (r) => !segs.includes(r) && !["track", "path", "service"].includes(r[5]) && sameDeck(seg, r, x, z)),
+        grande = (r) => ["trunk", "primary", "secondary", "tertiary"].includes(r[5]),
+        // Sin semáforo: en la Capital casi todas las esquinas están pintadas; en las demás ciudades, muchas de las que juntan dos calles grandes.
+        pintan = (n) => urbanTile && homesNear(n.x, n.z) && Math.abs(Math.round(n.x * 5.17 + n.z * 8.39)) % 100 < (capital ? 85 : n.brazos.filter((b) => grande(b.seg)).length > 2 ? 55 : 0),
+        { sendas, detenciones } = pintarEsquinas({ roads, nudos, signals: details.signals, crossings: details.crossings, pintan, adentro, ocupada });
+      sendas.forEach(cortaPintura);
+      details.crossings.push(...sendas);
+      details.detenciones = detenciones;
+      details.flechas = flechas({ roads, nudos, giros: (await giros).filter((g) => g.clave === "c"), carrilesDe: lanes, adentro, ocupada,
+        lleva: (r) => (capital ? r[5] !== "service" : ["primary", "secondary", "trunk"].includes(r[5]) && !(r.campo > 0.5)) && !r.concrete && r[4] >= 7 && (r.oneway || lanes(r) >= 4) });
+    }
     await pave(true, firstRoads);
     pavimento = firstRoads.pavimento;
     // Semáforos, postes y carteles, recién acá: se corren o no van según el pavimento que quedó dibujado.
@@ -5710,6 +5897,7 @@ export class World {
           if (resurfaced) for (const r of roads) if (dirtWidth(r) && r[4] > dirtWidth(r)) r[4] = dirtWidth(r);
           const shaded = shadeSlabs(roads);
           const sided = applySides(roads, result.sides);
+          if (sided && !sinCalle) costadosDeCentro(roads, details?.signals ?? [], (r, s) => (neighborhood ? ((r.pegada ||= [])[s < 0 ? 0 : 1] ??= pegada(r, s)) : [0, 0]));
           // Pasto junto al cordón medido en la foto (0-100 %, 255 sin dato), por lado.
           if (result.verges?.length === roads.length * 2)
             roads.forEach((r, n) => {
@@ -5883,6 +6071,8 @@ export class World {
       for (const b of [grass, cover, firstRoads.verges]) huecos.lote(b);
       await relax();
     }
+    partirSuelo(land, { X, Z, S }); // con los vértices definitivos: de acá en más nadie la cambia
+    await relax();
     await grass.addSoft(group, roadMat, 1, relax);
     const covers = new T.Group();
     await cover.addSoft(covers, coverMat, 1, relax);
@@ -6073,23 +6263,28 @@ export class World {
           if (type === 3 && (p.class === "wood" || p.subclass === "vineyard")) forests.push({ sub: p.subclass, rings: r });
         });
         if (c && !group.userData.dead) {
+          const senderos = [];
+          each("transportation", (p, r, type) => type === 2 && p.class === "path" && !p.brunnel && senderos.push(...r));
           const before = new Set(group.children);
           // Sin matas ni arbustos en el agua ni en la arena: el satélite (10 m) mezcla la orilla con lo de al lado.
           const seco = tile.cover;
-          if (relief.agua && seco?.classes) {
+          const salada = sal.value && img ? salDeFoto(img) : null; // ni en un salar (agua-salar.js)
+          if ((relief.agua || salada || relief.streams.length) && seco?.classes) {
             const classes = seco.classes.slice(),
               paso = seco.n / 256;
             for (let v = 0; v < 256; v++)
               for (let u = 0; u < 256; u++) {
-                const [arena] = relief.agua.pinta(X + ((u + 0.5) * S) / 256, Z + ((v + 0.5) * S) / 256);
-                if (arena > 0.5 || enAgua(X + ((u + 0.5) * S) / 256, Z + ((v + 0.5) * S) / 256)) classes[v * paso * seco.n + u * paso] = 80;
+                const x = X + ((u + 0.5) * S) / 256,
+                  z = Z + ((v + 0.5) * S) / 256;
+                if (salada?.[v * 256 + u] || enAgua(x, z) || relief.agua?.pinta(x, z)[0] > 0.5 || (relief.pedregal && relief.enRio(x, z)?.borde > -1)) classes[v * paso * seco.n + u * paso] = 80;
               }
             tile.cover = { ...seco, classes };
           }
           await rural(tile, { suelo: (x, z) => { const y = drawn?.(x, z); return Number.isFinite(y) ? y : height(x, z) - 0.16; }, vias: rails, casas: neighborhood?.data, capital,
-            ocupado: zones.taken.filter((q) => !/farm|orchard|vineyard|meadow|greenhouse|allot/.test(q.clase)), datos: await agro, sites, i, j, X, Z, S, ll: (x, z) => this.ll(x, z), height, roads, segments, bioma, forests, sat: img, cantero: enCantero,
+            // Una plaza no se siembra: en los oasis de riego todo árbol del satélite pasa por frutal, y la Independencia de Mendoza era un olivar.
+            ocupado: [...zones.taken.filter((q) => !/farm|orchard|vineyard|meadow|greenhouse|allot/.test(q.clase)), ...plazaRings.map((ring) => ({ ring }))], datos: await agro, sites, i, j, X, Z, S, ll: (x, z) => this.ll(x, z), height, roads, segments, bioma, forests, sat: img, cantero: enCantero, piso: pisos({ senderos, plazas: plazaRings }),
             // Fuera de la Capital los árboles van aunque haya vuelo del IGN: si la foto no llega, el bosque quedaba pelado.
-            ortho: !!ortho && (capital || nucleo), foto: !!ortho && !(capital || nucleo), casa: ortho && neighborhood ? nearHouse : null }, breathe);
+            ortho: !!ortho && (capital || nucleo), foto: !!ortho && !(capital || nucleo), casa: ortho && neighborhood ? nearHouse : null, techo: tile.barrio && ((x, z) => tile.barrio.propia(x, z)) }, breathe);
           if (group.userData.dead) return;
           if (tile.bosque && tile.medidos != null && fotoAlcanza(tile.medidos, tile.bosque.trees.length)) soltarBosque(tile, destroy);
           tile.cover = seco;
@@ -6097,7 +6292,7 @@ export class World {
         }
       })
       .catch((e) => console.warn("campo", e));
-    if (pueblo) tile.pueblo = pueblo.montar({ group, suelo: (x, z) => { const y = drawn?.(x, z); return Number.isFinite(y) ? y : height(x, z) - 0.16; }, casas: neighborhood?.data, calles: roads });
+    if (pueblo) tile.pueblo = pueblo.montar({ group, suelo: (x, z) => { const y = drawn?.(x, z); return Number.isFinite(y) ? y : height(x, z) - 0.16; }, manto: (x, z) => height(x, z) - 0.045, casas: neighborhood?.data, calles: roads });
     if (tile.barrio) {
       tile.barrio.acequias = acequias;
       tile.barrio.villa = popular;

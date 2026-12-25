@@ -1,9 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { Gente, densidad, temperatura, punto, VISTA } from "./gente.js";
 import { City } from "../transito/city.js";
 import { segments, contact } from "../fisica/collide.js";
 
+const archivo = (n) => {
+  const b = fs.readFileSync(new URL("../../public/" + n, import.meta.url));
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+};
 const azar = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 function road(x, z, u, v, kind = "minor", w = 9, oneway = 0) {
   const r = [x, z, u, v, w, kind, Math.min(x, u), Math.max(x, u), Math.min(z, v), Math.max(z, v)];
@@ -364,13 +369,14 @@ test("costo por cuadro con 60 personas", () => {
   assert.ok(ms[ms.length >> 1] < 1.5, `${ms[ms.length >> 1].toFixed(2)} ms`);
 });
 
-test("dibujo: dos mallas, nada más allá de VISTA, sin NaN y en pausa quieto", async () => {
-  const { GenteDibujo, figura } = await import("./gente-dibujo.js"),
+test("dibujo: tres niveles, nada más allá de VISTA, sin NaN y en pausa quieto", async () => {
+  const { GenteDibujo, leerCuerpos } = await import("./gente-dibujo.js"),
     T = await import("three"),
     scene = new T.Scene(),
-    d = new GenteDibujo(scene, { max: 60 }),
+    datos = leerCuerpos(archivo("gente/cuerpos.bin")),
+    d = new GenteDibujo(scene, { max: 60, datos }),
     { world, city, g } = armar({ luces: "todas" });
-  assert.ok(figura(true).attributes.position.count / 3 < 1700 && figura(false).attributes.position.count / 3 < 600);
+  d.conRopa = true;
   for (let k = 0; k < 60; k++) g.tick(1 / 30, { p: lejos(), world, city, hour: 12, eye: ojo });
   const ms = [];
   for (let k = 0; k < 400; k++) {
@@ -380,8 +386,12 @@ test("dibujo: dos mallas, nada más allá de VISTA, sin NaN y en pausa quieto", 
   }
   let mallas = 0;
   scene.traverse((o) => (mallas += !!o.isMesh));
-  assert.equal(mallas, 2);
-  assert.ok(d.cuantos[0] + d.cuantos[1] > 5 && d.cuantos[0] + d.cuantos[1] <= g.list.length, String(d.cuantos));
+  assert.equal(mallas, 5, "tres niveles y la sombra de los dos de cerca");
+  // Un atributo entero sin normalizar obliga a Direct3D a armar otra versión del sombreador en el primer dibujo: 2,6 s con la primera persona.
+  for (const m of [...d.mallas.map((q) => q.mesh), ...d.sombras])
+    for (const [k, a] of Object.entries(m.geometry.attributes)) assert.ok(a.normalized || a.array instanceof Float32Array, `${m.name}: ${k} es ${a.array.constructor.name} sin normalizar`);
+  const vistos = d.cuantos.reduce((a, b) => a + b);
+  assert.ok(vistos > 5 && vistos <= g.list.length, String(d.cuantos));
   for (const { mesh, A } of d.mallas) {
     for (const x of [mesh.instanceMatrix, ...Object.values(A)]) assert.ok(!x.array.some(Number.isNaN));
     const M = mesh.instanceMatrix.array;
@@ -396,4 +406,305 @@ test("dibujo: dos mallas, nada más allá de VISTA, sin NaN y en pausa quieto", 
   assert.ok(ms[200] < 0.3, `${ms[200].toFixed(3)} ms`);
   if (process.env.VER) console.log("dibujo", ms[200].toFixed(4), "ms", d.cuantos);
   d.dispose();
+});
+
+test("el que va con otro no se separa, cruza con él y nunca queda en la calle", () => {
+  const { world, city, g } = armar({ luces: true }, { seed: 11 }),
+    dt = 1 / 30;
+  let juntos = 0,
+    cruces = 0,
+    chicos = 0;
+  for (let k = 0; k < 30 * 200; k++) {
+    world.clock = k * dt;
+    // A la hora de la salida: más chicos con guardapolvo.
+    g.tick(dt, { p: lejos(), world, city, hour: 17, eye: ojo });
+    for (const p of g.list) {
+      if (!p.con) continue;
+      juntos++;
+      assert.ok(sano(p));
+      assert.ok(Math.hypot(p.x - p.con.x, p.z - p.con.z) < 9.1);
+      if (p.e === "cruza") cruces++;
+      else assert.ok(!g.enCalzada(p.x, p.z, -0.2), `${p.e} en la calzada`);
+      chicos += p.ropa.top === "guardapolvo";
+    }
+  }
+  assert.ok(juntos > 3000 && cruces > 50 && chicos > 200, `${juntos} ${cruces} ${chicos}`);
+});
+
+test("a la tarde sacan la silla a la vereda; a la mañana barren; la silla se vuelca y se va con ellos", () => {
+  const { world, city, g } = armar({}, { seed: 5 });
+  const pasa = (hour, me = lejos(), n = 300) => {
+    for (let k = 0; k < n; k++) g.tick(1 / 30, { p: me, world, city, hour, eye: ojo });
+  };
+  let mate = 0,
+    barre = 0;
+  for (let v = 0; v < 6; v++) {
+    g.clear();
+    pasa(19);
+    mate += g.list.filter((p) => p.tipo === "mate").length;
+    for (const p of g.list) if (p.silla && p.e === "parado") assert.ok(Math.hypot(p.x - p.silla.x, p.z - p.silla.z) < 0.4, "sentado afuera de la silla");
+    assert.ok(g.muebles.every((m) => !g.enCalzada(m.x, m.z)));
+    g.clear();
+    pasa(9);
+    barre += g.list.filter((p) => p.tipo === "barre").length;
+  }
+  assert.ok(mate > 3 && barre > 0, `mate ${mate}, barriendo ${barre}`);
+  g.clear();
+  for (let v = 0; v < 20 && !g.muebles.length; v++) g.clear(), pasa(19);
+  const m = g.muebles[0],
+    me = { x: m.x, z: m.z + 12, h: 0, vx: 0, vz: -10 };
+  g.auto = null;
+  g.list = g.list.filter((p) => p.silla === m);
+  const [x, z] = [m.x, m.z];
+  g.zona.objetivo = 1;
+  for (let k = 0; k < 60; k++) (me.z -= 10 / 30), g.tick(1 / 30, { p: me, world, city, hour: 19, eye: ojo });
+  assert.ok(m.caida > 0.9 && Math.hypot(m.x - x, m.z - z) > 0.4, "la silla no se movió");
+  // Con otro mundo, nada de lo anterior.
+  g.clear();
+  assert.equal(g.muebles.length, 0);
+});
+
+test("ropa: la escuela, el trabajo, el frío y los códigos que entiende el dibujo", async () => {
+  const { vestir, codigo, cosas, horaEscolar, TOP, BAJO, GORRO, COSA } = await import("./ropa.js"),
+    q = azar(3),
+    mil = (ctx) => Array.from({ length: 1000 }, () => vestir(q, ctx)),
+    top = (r) => codigo(r) & 15,
+    bajo = (r) => (codigo(r) >> 4) & 15;
+  assert.ok(horaEscolar(7.5) && horaEscolar(12.5) && !horaEscolar(10) && !horaEscolar(20));
+  const escuela = mil({ hora: 7.6 }).filter((r) => r.quien === "chico");
+  assert.ok(escuela.length > 60 && escuela.every((r) => top(r) === TOP.guardapolvo && cosas(r) & (1 << COSA.mochila) && r.talla < 0.86));
+  assert.ok(mil({ hora: 20 }).every((r) => top(r) !== TOP.guardapolvo));
+  assert.equal(mil({ hora: 2 }).filter((r) => r.quien === "chico").length, 0, "chicos solos a las 2 de la mañana");
+  assert.ok(mil({ hora: 11, centro: 1 }).filter((r) => r.quien === "oficina").length > 3 * mil({ hora: 11, centro: 0 }).filter((r) => r.quien === "oficina").length);
+  // Con 2 grados nadie de bermuda, pollera ni manga corta.
+  for (const r of mil({ grados: 2, hora: 14 })) assert.ok(![TOP.musculosa].includes(top(r)) && bajo(r) !== BAJO.bermuda, r.quien);
+  assert.ok(mil({ grados: 33, hora: 14 }).filter((r) => bajo(r) === BAJO.bermuda || r.pollera).length > 200);
+  for (const r of [...mil({ grados: 8 }), ...mil({ grados: 30, lluvia: 1 })]) {
+    const c = codigo(r);
+    assert.ok(Number.isInteger(c) && (c >> 16) <= GORRO.lana && ((c >> 12) & 15) <= 7 && top(r) <= 7 && bajo(r) <= 6);
+    assert.ok(r.cuerpo >= 0 && r.cuerpo <= 9 && (r.cuerpo % 1 === 0 || Math.floor(r.cuerpo) !== 3 && Math.floor(r.cuerpo) !== 7), `mezcla entre un hombre y una mujer: ${r.cuerpo}`);
+    assert.ok(!(r.paraguas && (r.baston || r.bolsa)));
+  }
+});
+
+test("un archivo de cuerpos que no es no rompe nada", async () => {
+  const { leerCuerpos } = await import("./gente-dibujo.js");
+  for (const t of ["", "vacio", "<!doctype html><html></html>".repeat(9)]) assert.equal(leerCuerpos(new TextEncoder().encode(t).buffer), null);
+});
+test("en una vereda en subida los pies van en el piso, no 9 cm adentro ni en el aire", () => {
+  const g = new Gente({ random: azar(3) });
+  g.mundo = { height: (x) => 0.3 * x };
+  g.graph = { near: () => [] };
+  for (const v of [1.3, -1.3, 4]) {
+    const p = g.nuevo(0, 0, 0);
+    let peor = 0;
+    for (let t = 0; t < 6; t += 1 / 60) {
+      p.x += v / 60;
+      g.apoyar(p, 1 / 60);
+      if (t > 0.5) peor = Math.max(peor, Math.abs(p.y - 0.3 * p.x));
+    }
+    // A 14 por segundo de suavizado quedan unos centímetros de atraso corriendo; caminando, menos de 3,5.
+    assert.ok(peor < (Math.abs(v) < 2 ? 0.035 : 0.1), v + " " + peor);
+  }
+  // Y el cordón sigue siendo un escalón, no una rampa antes de llegar.
+  g.mundo = { height: (x) => (x > 3 ? 0.15 : 0) };
+  const q = g.nuevo(0, 0, 0);
+  for (; q.x < 2.9; g.apoyar(q, 1 / 60)) q.x += 1.3 / 60;
+  assert.ok(q.y < 0.01, "sube antes " + q.y);
+});
+test("con el último carril ocupado, el del mate se sienta en el que sigue", () => {
+  const m = barrio(),
+    g = new Gente({ random: azar(3) });
+  let n = 0;
+  g.carriles = () => 0b01111;
+  g.lugar = () => true;
+  Object.assign(g, { mundo: m, grados: 25, hora: 18 });
+  g.solidos = () => [];
+  g.graph = { near: () => [] };
+  const e = { ax: 0, az: 0, bx: 0, bz: -90, ux: 0, uz: -1, len: 90, w: 9, rank: 1 };
+  for (let k = 0; k < 10; k++) g.grupo(e, 1, 40, "mate", 2, { x: 0, z: 0 }, null, true, 0, -1);
+  n = g.list.filter((p) => p.tipo === "mate").length;
+  assert.ok(n > 5, "sentados " + n);
+});
+test("también en un barrio con negocios se toma mate; en pleno centro, no", () => {
+  const cuantos = (centro, torres = false) => {
+    const { world, city, g } = armar({}, { seed: 9 }),
+      me = lejos();
+    const mide = g.medirZona.bind(g);
+    g.medirZona = (m) => (mide(m), (g.zona = { centro, metros: 900, objetivo: 40, torres }));
+    let n = 0;
+    for (let v = 0; v < 6; v++) {
+      g.clear();
+      for (let k = 0; k < 200; k++) g.tick(1 / 30, { p: me, world, city, hour: 18, eye: ojo });
+      n += g.list.filter((p) => p.tipo === "mate").length;
+    }
+    return n;
+  };
+  assert.ok(cuantos(0.85) > 2, "con negocios");
+  assert.equal(cuantos(1, true), 0);
+});
+test("el sombreador no repite las poses: dos huesos por vértice, y cada uno saca sus ángulos una sola vez", async () => {
+  const { GenteDibujo, leerCuerpos } = await import("./gente-dibujo.js"),
+    T = await import("three"),
+    d = new GenteDibujo(new T.Scene(), { max: 4, datos: leerCuerpos(archivo("gente/cuerpos.bin")) });
+  // Direct3D despliega cada llamada: con ocho copias de las poses, compilarlo tardaba 10 s con el juego trabado.
+  for (const [m, base] of [[d.mallas[0].mesh.material, T.ShaderLib.lambert], [d.sombras[0].customDepthMaterial, T.ShaderLib.depth]]) {
+    const s = { uniforms: {}, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader };
+    m.onBeforeCompile(s, null);
+    const v = s.vertexShader.replace(/\/\/.*$/gm, ""),
+      veces = (f) => v.split(new RegExp("\\b" + f + "\\(")).length - 2; // menos la definición
+    assert.deepEqual([m.name, veces("mueve"), veces("giro")], [m.name, 2, 1]);
+  }
+});
+test("el que barre tiene las dos manos en el palo", async () => {
+  const { GenteDibujo, leerCuerpos } = await import("./gente-dibujo.js"),
+    T = await import("three"),
+    datos = leerCuerpos(archivo("gente/cuerpos.bin")),
+    d = new GenteDibujo(new T.Scene(), { max: 4, datos }),
+    s = { uniforms: {}, vertexShader: T.ShaderLib.lambert.vertexShader, fragmentShader: "" };
+  d.mallas[0].mesh.material.onBeforeCompile(s, null);
+  const [, der, izq] = s.vertexShader.match(/es\(11\.\)\) r=der\?vec3\(([^)]+)\):vec3\(([^)]+)\)/).map((q) => q.split(",").map(Number)),
+    { sin, cos, hypot, max, min } = Math,
+    // Lo mismo que hace el sombreador con un punto del antebrazo (mueve).
+    gx = ([x, y, z], [, b, c], a) => [x, b + (y - b) * cos(a) - (z - c) * sin(a), c + (y - b) * sin(a) + (z - c) * cos(a)],
+    gy = ([x, y, z], [a0, , c], a) => [a0 + (x - a0) * cos(a) + (z - c) * sin(a), y, c + (z - c) * cos(a) - (x - a0) * sin(a)],
+    suave = (x) => ((x = max(0, min(1, x))), x * x * (3 - 2 * x)),
+    lleva = (p, l, a) => {
+      const c = [l * 0.222, 1.137, 0.008];
+      return gx(gy(gx(p, c, a[1]), c, l * (0.6 * suave((a[1] - 1.1) / 0.6) + a[2])), [l * 0.186, 1.395, 0.004], a[0]);
+    },
+    todos = [...Array(datos.n).keys()],
+    punto = (i) => [0, 1, 2].map((e) => datos.tex[4 * i + e]),
+    medio = (l) => [0, 1, 2].map((e) => l.reduce((q, p) => q + p[e], 0) / l.length),
+    H = (i, k) => datos.hueso[4 * i + k],
+    palo = todos.filter((i) => (H(i, 3) & 7) === 5 && (H(i, 3) >> 3) & 64).map(punto),
+    arriba = medio(palo.filter((p) => p[1] > 1.2)),
+    abajo = medio(palo.filter((p) => p[1] > 0.12 && p[1] < 0.35)),
+    L = hypot(...arriba.map((x, e) => x - abajo[e])),
+    u = arriba.map((x, e) => (x - abajo[e]) / L);
+  for (const [hueso, lado, a] of [[8, 1, der], [6, -1, izq]]) {
+    const m = lleva(medio(todos.filter((i) => H(i, 0) % 16 === hueso && H(i, 1) < 5 && (H(i, 3) & 7) !== 5).map(punto).filter((p) => p[1] < 0.84)), lado, a),
+      t = m.reduce((q, x, e) => q + (x - abajo[e]) * u[e], 0),
+      lejos = hypot(...m.map((x, e) => x - abajo[e] - u[e] * t));
+    assert.ok(lejos < 0.06 && t > 0.5 && t < L, `mano ${lado > 0 ? "derecha" : "izquierda"} a ${(lejos * 100).toFixed(0)} cm del palo`);
+  }
+});
+test("los cuerpos se piden y se arman sin que haya nadie, una sola vez, y load() los espera antes de compilar", async () => {
+  const { GenteDibujo } = await import("./gente-dibujo.js"),
+    T = await import("three"),
+    scene = new T.Scene(),
+    d = new GenteDibujo(scene, { max: 4 }),
+    era = globalThis.fetch;
+  let pedidos = 0;
+  globalThis.fetch = async () => (pedidos++, { ok: true, arrayBuffer: async () => archivo("gente/cuerpos.bin") });
+  try {
+    await Promise.all([d.preparar(), d.preparar()]);
+    await d.preparar();
+  } finally {
+    globalThis.fetch = era;
+  }
+  let mallas = 0;
+  scene.traverse((o) => (mallas += !!o.isMesh));
+  assert.deepEqual([pedidos, mallas], [1, 5]);
+  // main.js no se puede cargar acá: se mira el orden. Sin la espera, la gente se compila con la primera persona a la vista.
+  const main = fs.readFileSync(new URL("../main.js", import.meta.url), "utf8"),
+    load = main.slice(main.indexOf("async function load("), main.indexOf("await world.gate.settled()")),
+    orden = ["genteDibujo.preparar()", "next.stream(0, 0, true)", "await Promise.race([personas", "await precompileVariants()"].map((q) => load.indexOf(q));
+  assert.ok(orden.every((n, i) => n > (orden[i - 1] ?? 0)), "orden en load(): " + orden);
+});
+test("a la hora de la escuela hay chicos con sus madres y padres en la puerta, sobre esa vereda; a otra hora, no", () => {
+  const cuantos = (hour) => {
+    const { world, city, g } = armar({}, { seed: 9 }),
+      escuela = { x: 50, z: 118, school: true };
+    // La escuela, a 18 m de la calle del sur (z 100) de la manzana de al lado.
+    world.tile = () => ({ neighborhood: { cells: new Map([["0,0", { houses: [escuela] }]]) } });
+    let n = 0;
+    for (let v = 0; v < 4; v++) {
+      g.clear();
+      for (let k = 0; k < 200; k++) g.tick(1 / 30, { p: lejos(), world, city, hour, eye: ojo });
+      const van = g.list.filter((p) => p.tipo === "escuela");
+      n += van.length;
+      for (const p of van) assert.ok(Math.abs(p.x - 50) < 14 && p.z > 104 && p.z < 108, `en (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
+      if (van.length) assert.ok(van.some((p) => p.ropa.quien === "chico") && van.some((p) => p.ropa.quien !== "chico"));
+    }
+    return n;
+  };
+  assert.ok(cuantos(12.5) >= 10, "a la salida: " + cuantos(12.5));
+  assert.equal(cuantos(15), 0);
+});
+test("nadie se queda parado arriba de las vías de un paso a nivel", () => {
+  // En Escobar un vecino barría entre los rieles. La vía cruza al sesgo todas las veredas de la manzana.
+  const via = [[-60, 40], [160, 60]],
+    d = (p) => Math.abs((p.x + 60) * 20 - (p.z - 40) * 220) / Math.hypot(220, 20),
+    parados = (vias) => {
+      let n = 0;
+      for (const seed of [9, 10, 11]) {
+        const { world, city, g } = armar({}, { seed });
+        world.tile = () => ({ barrio: { vias, homesNear: () => true } });
+        for (let v = 0; v < 12; v++) {
+          g.clear();
+          for (let k = 0; k < 90; k++) g.tick(1 / 30, { p: lejos(), world, city, hour: 9, eye: ojo });
+          n += g.list.filter((p) => p.e === "parado" && ["charla", "barre", "mate"].includes(p.tipo) && d(p) < 3).length;
+        }
+      }
+      return n;
+    };
+  assert.ok(parados([]) > 0, "sin la vía, ahí se para alguien");
+  assert.equal(parados([via]), 0);
+});
+test("si frente a la escuela no hay vereda, los chicos se juntan en la de la otra calle", () => {
+  const { world, city, g } = armar({}, { seed: 9 }),
+    escuela = { x: 75, z: 70, school: true };
+  world.tile = () => ({ neighborhood: { cells: new Map([["0,0", { houses: [escuela] }]]) } });
+  g.tick(1 / 30, { p: lejos(), world, city, hour: 12.5, eye: ojo });
+  // La más cercana (x 100), sin vereda.
+  for (const e of city.graph.near(75, 70, 60)) if (Math.abs(e.ax - 100) < 1 && Math.abs(e.bx - 100) < 1) e.seg.wild = true;
+  let n = 0;
+  for (let v = 0; v < 4; v++) {
+    g.clear();
+    for (let k = 0; k < 200; k++) g.tick(1 / 30, { p: lejos(), world, city, hour: 12.5, eye: ojo });
+    const van = g.list.filter((p) => p.tipo === "escuela");
+    n += van.length;
+    for (const p of van) assert.ok(p.z > 90 && p.z < 97, `en (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
+  }
+  assert.ok(n >= 6, "chicos y padres: " + n);
+});
+test("la escuela que cae más allá de la punta de la calle junta gente en la esquina", () => {
+  const { world, city, g } = armar({}, { seed: 9 }),
+    calle = [...city.graph.near(50, 100, 60)].find((e) => Math.abs(e.az - 100) < 1 && Math.abs(e.bz - 100) < 1),
+    fin = Math.max(calle.ax, calle.bx),
+    escuela = { x: fin + 20, z: 120, school: true };
+  world.tile = () => ({ neighborhood: { cells: new Map([[Math.floor(escuela.x / 128) + ",0", { houses: [escuela] }], ["0,0", { houses: [escuela] }]]) } });
+  // Sólo esa calle tiene vereda.
+  for (const e of city.graph.near(50, 50, 400)) if (e !== calle) e.seg.wild = true;
+  assert.ok(!calle.seg.wild);
+  let n = 0;
+  for (let v = 0; v < 4; v++) {
+    g.clear();
+    for (let k = 0; k < 200; k++) g.tick(1 / 30, { p: { x: 40, z: 100, h: 0, vx: 0, vz: 0 }, world, city, hour: 12.5, eye: ojo });
+    n += g.list.filter((p) => p.tipo === "escuela").length;
+  }
+  assert.ok(n >= 3, "chicos y padres: " + n);
+});
+test("en hora pico hay más gente esperando en la parada que a la siesta", async () => {
+  const { horaPico } = await import("./gente.js"),
+    esperan = (hour) => {
+      let n = 0;
+      for (const seed of [9, 10, 11, 12]) {
+        const { world, city, g } = armar({}, { seed }),
+          e = [...city.graph.near(50, 100, 20)].find((e) => Math.abs(e.az - 100) < 1 && Math.abs(e.bz - 100) < 1);
+        e.stops = [{ dir: 1, t: 50 }];
+        for (let v = 0; v < 6; v++) {
+          g.clear();
+          for (let k = 0; k < 120; k++) g.tick(1 / 30, { p: lejos(), world, city, hour, eye: ojo });
+          n += g.list.filter((p) => p.tipo === "parada").length;
+        }
+      }
+      return n;
+    };
+  assert.equal(horaPico(7.8), 1);
+  assert.equal(horaPico(18), 1);
+  assert.equal(horaPico(14.5), 0);
+  const pico = esperan(18), siesta = esperan(14.5);
+  assert.ok(siesta > 0 && pico > 1.5 * siesta, `a las 18, ${pico}; a la siesta, ${siesta}`);
 });

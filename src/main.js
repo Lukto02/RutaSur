@@ -18,6 +18,9 @@ import { CiclistasDibujo } from "./gente/ciclistas-dibujo.js";
 import { Perros } from "./gente/perros.js";
 import { PerrosDibujo } from "./gente/perros-dibujo.js";
 import { Puerta } from "./policia/puerta-patrulla.js";
+import { Puertas } from "./transito/puertas-colectivo.js";
+import { Pasajeros } from "./transito/pasajeros.js";
+import { Lugarenos } from "./rutas/lugarenos.js";
 import { Garage } from "./taller/garage.js";
 import { opcionesEsteticas } from "./taller/taller-estetica.js";
 import * as T from "three";
@@ -35,22 +38,23 @@ import { Viajes } from "./viajes/viajes.js";
 import { cartelParada, panelViajes } from "./viajes/viajes-panel.js";
 import { Weather, CLIMAS, ORDEN } from "./cielo/weather.js";
 import { Clima } from "./cielo/clima.js";
-import { climaUniforms, TORMENTA_GLSL } from "./cielo/clima-vista.js";
-import { NUBES_GLSL, nubesClaras } from "./cielo/nubes.js";
+import { crearCielo, tinteDelSol } from "./cielo/cielo.js";
 import { paradas } from "./cielo/sol.js";
 import { Noche, luzDeCiudad, tamanoDeCiudad } from "./cielo/noche.js";
 import { mesDelJuego } from "./campo/cultivos.js";
 import { calendario } from "./terreno/geologia.js";
-import { Effects, Shake, readPad } from "./vehiculos/effects.js";
+import { bocaMundo, bocasDe, Effects, Shake, readPad } from "./vehiculos/effects.js";
+import { CAJAS, CajaMandos } from "./interfaz/caja-mandos.js";
 import { EstelaAgua } from "./vehiculos/estela-agua.js"; // espuma atrás del auto en el agua
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { fronts } from "./fotos/facades.js";
 import { street } from "./fotos/street";
 import { makeCar, GARAGE, OWN } from "./vehiculos/car";
+import { Espejos } from "./vehiculos/espejos.js";
 import { Post, makeSun, GREENS } from "./graficos/post.js";
 import { aplicaCine, cine } from "./graficos/cine.js";
 import { AutosCine } from "./graficos/cine-autos.js";
-import { cieloCine, Nubes } from "./cielo/cine-nubes.js";
+import { calidadDe, Nubes } from "./cielo/nubes-volumen.js";
 import { Graficos, NOMBRES, Ritmo, clave, dibujo } from "./graficos/graficos.js";
 import { panelGraficos } from "./interfaz/graficos-panel.js";
 import { SombrasPie } from "./graficos/sombra-pie.js";
@@ -67,13 +71,16 @@ import { Police, LEVELS } from "./policia/police.js";
 import { CorteDibujo } from "./policia/corte-dibujo.js";
 import { Gente } from "./gente/gente.js";
 import { GenteDibujo } from "./gente/gente-dibujo.js";
-import { Arrivals, Shadows, allReady, distinct } from "./graficos/prepare.js";
+import { Arrivals, Shadows, allReady, distinct, sinNiebla } from "./graficos/prepare.js";
+import { placa } from "./graficos/soltar.js";
 import { Sonido } from "./sonido/sound.js";
 import { km, makeMenu, provinceOf } from "./interfaz/menu.js";
 import { Flight, LIFT, whoosh } from "./viajes/swoop.js";
 import { Vuelos } from "./aeropuertos/vuelos.js";
 import { heightAt, landing, merc, rising } from "./viajes/swoop-plan.js";
-import { Calles } from "./interfaz/minimapa.js";
+import { Calles, PALETA } from "./interfaz/minimapa.js";
+import { DESDE, ROJO, escala } from "./interfaz/tablero.js";
+import { Pistas } from "./interfaz/pistas.js";
 import { Gps } from "./viajes/gps.js";
 import { ubicar } from "./transito/camino.js";
 import { Knocked } from "./choques/knock.js";
@@ -88,7 +95,8 @@ import { avisos } from "./interfaz/avisos.js";
 import { barra, clase, dato, oculta, pon, usando } from "./interfaz/ui.js";
 import { Vitrina, autosCerca, libres } from "./interfaz/vitrina.js";
 import "./modos/rally.css";
-import { Picadas } from "./modos/picadas.js";
+import { Picadas, nombreDe } from "./modos/picadas.js";
+import { panelPicadas } from "./modos/picadas-panel.js";
 import { Vida, OPCIONES } from "./rutas/vida.js";
 import { ControlModel } from "./rutas/vida-piezas.js";
 const $ =(id) => document.getElementById(id);
@@ -150,6 +158,7 @@ const renderer = (globalThis.__renderer = new T.WebGLRenderer({
 // (getProgramInfoLog, getShaderInfoLog): con la GPU integrada eran 0,5 s de 30 manejando por
 // Córdoba. En desarrollo siguen, para ver los errores de los shaders en la consola.
 renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
+placa(renderer); // la geometría ya subida no queda también en JavaScript (soltar.js)
 let orbit = 0,
   drag = null;
 // Cámara con el auto rígido: alto filtrado (la de persecución no salta con cada bache) y lo que
@@ -261,110 +270,15 @@ scene.add(sun, hemi);
 const post = (globalThis.__post = new Post(renderer));
 // Para las pruebas de luz (survey/luz.mjs).
 Object.assign(globalThis, { __sun: sun, __hemi: hemi, __T: T });
-// Cielo: degradé de Rayleigh (horizonte celeste, cenit azul profundo como en las fotos de
-// Argentina) con el resplandor del sol y las nubes del HDR encima (sólo lo blanco del HDR: su azul
-// era pálido). Los colores son lineales de escena y pasan por el mismo ACES que el resto.
-const skyUniforms = {
-  dome: { value: null },
-  zenith: { value: new T.Vector3(0.022, 0.1, 0.5) },
-  middle: { value: new T.Vector3(0.075, 0.25, 0.85) },
-  horizon: { value: new T.Vector3(0.24, 0.48, 1.05) },
-  haze: { value: new T.Vector3(0.38, 0.5, 0.68) },
-  sunDir: { value: SUN },
-  clouds: { value: 0.25 },
-  // Luz de las nubes (hora del día): blancas de día, rosadas al atardecer, apenas grises de noche.
-  cloudLight: { value: new T.Vector3(1, 1, 1) },
-  // La tormenta que viene (clima-vista.js).
-  tormenta: climaUniforms.tormenta,
-  rayo: climaUniforms.rayo,
-  tormentaN: climaUniforms.tormentaN,
-  ...nubesClaras,
-};
-const sky = new T.Mesh(
-  new T.SphereGeometry(2050, 32, 24),
-  new T.ShaderMaterial({
-    side: T.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: skyUniforms,
-    defines: { CLOUDS: 0 },
-    vertexShader:
-      "varying vec3 ray; void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader: `uniform sampler2D dome;
- uniform vec3 zenith, middle, horizon, haze, sunDir;
- uniform float clouds;
- uniform vec3 cloudLight;
- varying vec3 ray;
- float azN(vec2 p){ vec3 k=fract(vec3(p.xyx)*.1031); k+=dot(k,k.yzx+33.33); return fract((k.x+k.y)*k.z); }
- float ruN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(azN(i),azN(i+vec2(1.,0.)),f.x),mix(azN(i+vec2(0.,1.)),azN(i+1.),f.x),f.y); }
- // El cielo del HDR agrandado mostraba sus píxeles como una tela cuadriculada en las nubes de lluvia: se lee con una curva (B-spline).
- vec3 domo(vec2 uv,int nivel){
-  float l=float(nivel);
-  vec2 T=vec2(textureSize(dome,nivel)),q=uv*T-.5,f=fract(q),i=floor(q);
-  vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f*f+3.*f*f*f)/6.,w3=f*f*f/6.,w2=1.-w0-w1-w3,g0=w0+w1,g1=w2+w3;
-  vec2 a=(i-.5+w1/g0)/T,b=(i+1.5+w3/g1)/T;
-  return (textureLod(dome,a,l).rgb*g0.x+textureLod(dome,vec2(b.x,a.y),l).rgb*g1.x)*g0.y+(textureLod(dome,vec2(a.x,b.y),l).rgb*g0.x+textureLod(dome,b,l).rgb*g1.x)*g1.y;
- }
- float cumulo(vec2 p){ const mat2 R=mat2(1.62,1.18,-1.18,1.62); float s=0.,a=.5; for(int k=0;k<5;k++){ s+=a*ruN(p); p=R*p+7.3; a*=.5; } return s; }
- ${NUBES_GLSL}
- ${TORMENTA_GLSL}
- void main(){
-  vec3 n=normalize(ray);
-  float h=max(n.y,0.);
-  vec3 c=mix(horizon,middle,smoothstep(0.,.28,h));
-  c=mix(c,zenith,smoothstep(.18,1.,h));
-  // De día el azul de arriba salía celeste chillón: 62,140,229 donde siete fotos despejadas dan 61,106,161 (vueltas 4 a 7).
-  c*=mix(vec3(1.),vec3(.95,.69,.56),smoothstep(.03,.42,h)*smoothstep(.12,.4,sunDir.y)*(1.-smoothstep(.05,.45,abs(clouds)))); // nublado o con niebla, nada: quedaba rosa
-  float mu=max(0.,dot(n,sunDir));
-  // Con el sol bajando, el resplandor es del color del horizonte y se queda abajo; puesto, se apaga. Era blanco a toda hora: de noche quedaba
-  // un sector gris claro de un cuarto de cielo.
-  vec3 brillo=mix(horizon*vec3(.75,.7,.6)*exp(-h*5.),vec3(1.,.9,.75),smoothstep(0.,.25,sunDir.y))*(.35*pow(mu,6.)+1.2*pow(mu,90.));
-  c+=brillo+vec3(40.)*smoothstep(.99985,.99995,mu)*smoothstep(-.06,.0,sunDir.y);
- #if CLOUDS
-  vec2 uv=vec2(atan(n.z,n.x)*.15915494+.5,asin(h)*.31831+.5);
-  // Con buen tiempo la capa del HDR no se ve: no se lee.
-  float capa=smoothstep(.3,.7,clouds);
-  vec3 d=capa>0.?domo(uv,0):vec3(0.);
-  float top=max(d.r,max(d.g,d.b));
-  // La máscara de nube sale de la saturación del HDR borroso (mip 2, ~2°): promediada en cinco puntos en cruz, cada nubecita
-  // se repetía en cruz y las nubes de lluvia parecían una tela cuadriculada. Con un solo punto los claros de cielo azul dentro de una capa de nubes quedaban recortados, como agujeros
-  // (Mar del Plata, tanda 4). Y el corte, más ancho.
-  float sat=0.;
-  if(capa>0.){
-   vec3 e=domo(uv,2);
-   float t=max(e.r,max(e.g,e.b));
-   sat=(t-min(e.r,min(e.g,e.b)))/max(t,1e-4);
-  }
-  // Con buen tiempo, cúmulos sueltos sobre el azul. La capa del HDR, al 25 %, cubría casi todo y dejaba el cielo lechoso (medido
-  // contra ocho fotos: 173,192,231 donde la real da 62,116,177); queda para el cubierto.
-  float cloud=smoothstep(.5,.08,sat)*capa*clouds*smoothstep(.02,.1,h);
-  if(capa<1.&&h>.015){
-   // clouds negativo: adentro de la niebla o del polvo no se ven (rain.js).
-   vec4 N=cumulosEn(n,h,sunDir);
-   c=mix(c,N.xyz*cloudLight*(1.+.4*pow(mu,4.)),N.w*(1.-capa)*(1.+min(clouds,0.)));
-  }
-  c=mix(c,vec3(.9,.93,1.)*cloudLight*(.55+.9*min(top,1.4))*(1.+.4*pow(mu,4.)),cloud);
- #endif
-  c=mix(haze,c,smoothstep(-.03,.06,n.y));
-  if(tormenta.z>0.) c=tormentaEn(c,n);
-  gl_FragColor=vec4(c,1.);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
- }`,
-  }),
-);
+const sky = (globalThis.__sky = crearCielo(SUN)),
+  skyUniforms = sky.material.uniforms;
 scene.add(sky);
-globalThis.__sky = sky;
-// Primero el cielo, después las montañas del horizonte (horizon.js) y encima todo lo demás.
-sky.renderOrder = -10;
-// Ultra: otras nubes y la luz de los pases de cine-post.js.
-cieloCine(sky.material);
 const cieloNoche = (globalThis.__noche = new Noche(sky));
 let localidades = null; // public/rutas/lugares.json, para la luz de ciudad de noche
 let lucesEn = 0, lucesCerca = 0;
-let nubes = null;
+const nubes = (globalThis.__nubes = new Nubes(renderer, calidadDe(G)));
+nubes.alListas = () => reflectSky();
 post.sol = sun;
-post.masCine = () => (nubes ??= new Nubes(renderer)).pases();
 const horizon = (globalThis.__horizon = new Horizon(scene));
 // Lo que reflejan autos y vidrios: el HDR de día y, a las otras horas o con lluvia, el cielo que se ve.
 const skyEnv = new SkyEnv(renderer, sky);
@@ -376,13 +290,6 @@ function reflectSky() {
 }
 new HDRLoader().load("/nueve/sky.hdr", (hdr) => {
   hdr.mapping = T.EquirectangularReflectionMapping;
-  // Con mips: la máscara de las nubes lee la versión borrosa (domo, en el cielo).
-  hdr.generateMipmaps = true;
-  hdr.minFilter = T.LinearMipmapLinearFilter;
-  hdr.needsUpdate = true;
-  skyUniforms.dome.value = hdr;
-  sky.material.defines.CLOUDS = 1;
-  sky.material.needsUpdate = true;
   skyEnv.hdr = hdr;
   reflectSky();
 });
@@ -410,7 +317,7 @@ car.add(headlight, headlight.target);
 // queda fijo, y las horas no pasan. `libre` son los ajustes del modo libre (tecla O), guardados en el navegador.
 const asked = new URLSearchParams(location.search),
   fixed = ["clima", "hora", "calidad"].some((k) => asked.has(k));
-const libre = { auto: true, reloj: true, blur: 0.6, shake: true, policia: true, dano: true, lenta: false, copiloto: true, vuelo: true, desgaste: false, vida: { ...OPCIONES } };
+const libre = { auto: true, reloj: true, blur: 0.6, shake: true, policia: true, dano: true, lenta: false, copiloto: true, vuelo: true, desgaste: false, caja: "automatica", conductores: "argentinos", fantasma: true, vida: { ...OPCIONES } };
 try {
   Object.assign(libre, JSON.parse(localStorage.getItem("libre") || "{}"));
 } catch {}
@@ -434,13 +341,19 @@ const rain = new Rain(scene),
   bounce = new LampBounce(scene),
   rainVel = new T.Vector3();
 const autosCine = (globalThis.__cineAutos = new AutosCine(renderer, scene, car, post));
+// Lo que se ve en los espejos con la cámara de adentro (espejos.js), y el interior, que se compila antes de colgarlo del auto (car.js).
+const espejos = (car.userData.espejos = new Espejos(renderer, scene));
+car.userData.precompila = (malla) => precompile(malla);
 const effects = (globalThis.__effects = new Effects(scene)),
   shake = new Shake();
 // Hora del día: ?hora=17.5 la fija (pruebas); la N recorre mañana, mediodía, tarde, atardecer y
 // noche. Sin parámetro, la tarde de siempre (14,5).
 let hour = Number(new URLSearchParams(location.search).get("hora")) || 14.5,
   light = null,
-  lampsAt = 0;
+  lampsAt = 0,
+  jugando = false, // ya se cargó: lo que haya que compilar, con el juego andando
+  deNoche = false, // cuál de las dos sombras está puesta: la del sol o la de los faros (anochece)
+  anocheciendo = false; // la otra se está compilando
 // El lugar y el mes para el sol (sol.js). Antes de que haya mundo, el del pedido.
 const llInicial = ["lat", "lon"].map((k) => Number(new URLSearchParams(location.search).get(k)));
 function dondeEstoy() {
@@ -459,7 +372,7 @@ function setHour(h, bake = true) {
   sun.intensity = light.sunIntensity * (G.sol ? 1 : 0.62);
   // La sombra del sol y la del faro se turnan: cada combinación son otros programas de todos los materiales y
   // sólo se compilan dos antes de arrancar (precompileVariants).
-  sun.castShadow = G.sol && light.night <= 0.5;
+  anochece();
   hemi.color.copy(light.hemiSky);
   hemi.groundColor.copy(light.hemiGround);
   hemi.intensity = light.hemiIntensity * (1 + 2 * light.night * cieloNoche.luz); // con luna llena el campo se adivina
@@ -473,7 +386,8 @@ function setHour(h, bake = true) {
   scene.background.copy(light.fog);
   // Antes de hornear los reflejos: con el color de la hora anterior, de noche todo quedaba iluminado de rosa.
   post.hora(light);
-  nubes?.hora(light);
+  nubes.hora(light, cieloNoche.u.ciudad.value);
+  tinteDelSol(light);
   if (bake) {
     reflectSky();
     skyAt = performance.now();
@@ -487,7 +401,6 @@ function setHour(h, bake = true) {
   lampGlass().emissive.setRGB(3, 1.9, 0.9).multiplyScalar(light.night);
   lampGlassLed().emissive.setRGB(2.6, 2.9, 3.2).multiplyScalar(light.night);
   headlight.intensity = FARO * light.night;
-  headlight.castShadow = G.faroSombra && light.night > 0.5;
   car.userData.night = light.night;
   if (bake) lampsAt = 0;
   renderer.shadowMap.needsUpdate = true;
@@ -773,10 +686,12 @@ const shadows = new Shadows();
 // Sin efectos se dibuja directo a la pantalla (draw): los programas son otros. Mientras se cambia de perfil, los dos.
 let cambiando = null; // el perfil que se está compilando
 function precompile(object, target = scene) {
-  if (!cambiando) return precompileFor(object, target);
-  return Promise.all([precompileFor(object, target), precompileFor(object, target, cambiando)]);
+  const jobs = [precompileFor(object, target)];
+  if (cambiando) jobs.push(precompileFor(object, target, cambiando));
+  if (anocheciendo) jobs.push(precompileFor(object, target, G, !esNoche()));
+  return Promise.all(jobs);
 }
-const esNoche = () => light.night > 0.5;
+const esNoche = () => deNoche;
 // Qué luces hay y cuáles hacen sombra con el perfil g, de día o de noche: van en la clave de todos los programas.
 function luces(g, noche) {
   sun.castShadow = g.sol && !noche;
@@ -791,16 +706,17 @@ function precompileFor(object, target, g = G, noche = esNoche()) {
   renderer.setRenderTarget(g.directo ? null : post.color);
   luces(g, noche);
   try {
-    const extra = shadows.proxies(object, () => new T.MeshDepthMaterial());
-    const batch = {
-      traverse(f) {
-        object.traverse(f);
-        extra.forEach(f);
-      },
-      // Las luces de lo que se agrega; las de la escena ya las junta three de `target`.
-      traverseVisible: (f) => object !== scene && object.traverseVisible(f),
-    };
-    const done = renderer.compileAsync(batch, camera, target),
+    const extra = shadows.proxies(object, () => new T.MeshDepthMaterial(), [noche, g.sol, g.faroSombra, g.rebote, g.cine].join());
+    // Las luces de lo que se agrega; las de la escena ya las junta three de `target`.
+    const traverseVisible = (f) => object !== scene && object.traverseVisible(f),
+      partes = [renderer.compileAsync({ traverse: (f) => object.traverse(f), traverseVisible }, camera, target)];
+    // Las sombras aparte: three las dibuja en su mapa (lineal) y sin escena, o sea sin niebla. Las dos cosas van en la clave: compiladas
+    // con lo demás no servía ninguna, y cada sombra nueva se compilaba al dibujarla (la de la gente, 1,6 s).
+    if (extra.length) {
+      renderer.setRenderTarget(post.color);
+      partes.push(renderer.compileAsync({ traverse: (f) => extra.forEach(f), traverseVisible }, camera, sinNiebla(target)));
+    }
+    const done = Promise.all(partes),
       programs = [...renderer.info.programs];
     return done.then(() => allReady(programs));
   } finally {
@@ -848,6 +764,31 @@ async function compila(g, noche, sigue = () => true) {
     await Promise.all(jobs);
   }
 }
+/**
+ * Pasa de la sombra del sol a la de los faros, o al revés. Lo que llegó a la escena después de cargar tiene compilada sólo la variante puesta:
+ * al cruzar el límite se compilaba todo en un cuadro (2,4 s en Córdoba). Ahora se compila con el juego andando y se cambia al terminar; la
+ * hora, los colores y la fuerza de los faros no esperan.
+ */
+function anochece() {
+  const va = light.night > 0.5;
+  if (va !== deNoche && !anocheciendo) {
+    if (jugando && (G.sol || G.faroSombra)) {
+      const g = G;
+      anocheciendo = true;
+      compila(g, va)
+        .catch((e) => console.warn("anochecer", e))
+        .then(() => {
+          anocheciendo = false;
+          // Si mientras tanto cambió el perfil, lo compilado no es lo que hace falta: de nuevo.
+          if (clave(g) === clave(G)) deNoche = va;
+          anochece();
+          renderer.shadowMap.needsUpdate = true;
+        });
+    } else deNoche = va;
+  }
+  sun.castShadow = G.sol && !deNoche;
+  headlight.castShadow = G.faroSombra && deNoche;
+}
 /** Aplica lo que diga graficos.js; si hay que compilar, con el juego andando. */
 function cambia() {
   return (turno ??= (async () => {
@@ -887,7 +828,6 @@ function aplica(g) {
     shadowQuality();
     headlight.shadow.map?.dispose();
     headlight.shadow.map = null;
-    if (!g.cine) nubes?.suelta();
     reflectSky();
   }
   shadowX = Infinity;
@@ -919,11 +859,8 @@ globalThis.__cine = cine;
 // World.stream ya las compiló. `coming` es el mundo al que se está viajando.
 const arrivals = new Arrivals();
 let coming = null;
-scene.addEventListener("childadded", ({ child }) => {
-  const w = coming || world;
-  if (!w?.compile || [...w.tiles.values()].some((t) => t.group === child)) return;
-  arrivals.add(child, w.gate, w.compile);
-});
+// También lo que se cuelga después de un grupo ya puesto. El auto propio no: esconderle piezas lo haría parpadear, y se compila aparte.
+arrivals.vigila(scene, () => coming || world, (o) => o === car);
 // Viaje por satélite (swoop.js). En capturas y mediciones (parámetros en la dirección) sólo con ?vuelo=1.
 const flight = new Flight((kind) => whoosh(sound, kind === "pan")),
   flying = () => (asked.has("vuelo") ? asked.get("vuelo") !== "0" : libre.vuelo && !fixed);
@@ -1074,27 +1011,31 @@ async function arrive(fly) {
 }
 async function load(lat, lon, name, showPhotos, fly, going) {
   loading = true;
+  jugando = false;
   const began = performance.now();
   // Los autos estacionados y el tránsito usan los modelos livianos (models.js): si no están, las
   // celdas se arman con los de vehicles.js. Bajan una sola vez (~3 MB) y no fallan nunca.
   // Motos del tránsito (motos.js, ~1 MB): las toma fleet.js.
-  await Promise.all([loadModels({ lod: true }), loadMotos()]);
+  // Se preparan mientras bajan los datos de la tesela, que los espera recién para armar (`listos`, world.js).
   const next = new World(scene, lat, lon);
+  next.listos = Promise.all([loadModels({ lod: true }), loadMotos()]);
   next.renderer = renderer;
   // Shaders de cada tesela compilados en paralelo antes de mostrarla (world.js, stream).
   next.compile = (group) => precompile(group, scene);
   coming = next;
   horizon.prepara(next); // el relieve lejano, a la vez que las teselas
+  const personas = conGente && G.gente && genteDibujo.preparar().catch(() => {});
   flight.progress(0.08, "Calles, edificios y relieve", usual);
   // La barra avanza con el tiempo que suele tardar: la carga no avisa por dónde va.
   const spent = () => (performance.now() - began) / 1000,
-    ticking = setInterval(() => flight.progress(0.08 + 0.72 * (1 - Math.exp((-1.7 * spent()) / usual)), "", Math.max(3, usual - spent())), 400);
+    ticking = setInterval(() => flight.progress(0.08 + 0.72 * (1 - Math.exp((-1.7 * spent()) / usual)), next.reintento ? "El relieve no responde, probando de nuevo" : "", Math.max(3, usual - spent())), 400);
   await Promise.race([next.stream(0, 0, true), going.stop]).finally(() => clearInterval(ticking));
   if (going.off) {
     // `dead`: lo que todavía se está armando se tira al terminar (World.stream).
     next.dispose();
     coming = null;
     loading = false;
+    jugando = !!world;
     return false;
   }
   trip = null;
@@ -1104,6 +1045,7 @@ async function load(lat, lon, name, showPhotos, fly, going) {
     next.dispose();
     coming = null;
     loading = false;
+    jugando = !!world;
     note("No se pudo cargar la zona · Revisá la conexión y probá de nuevo desde el mapa", 6000, { tipo: "viaje" });
     return false;
   }
@@ -1124,6 +1066,8 @@ async function load(lat, lon, name, showPhotos, fly, going) {
   // casas) se arman en el primer cuadro y sus materiales se compilaban ahí, de a uno y sin
   // paralelo. Se arman ya y se compila toda la escena junta mientras sigue el cartel de carga.
   world.cull(0, 0, G.limite);
+  // Y la gente, aunque todavía no haya nadie: su sombreador es el más largo y se compilaba al aparecer la primera persona.
+  if (personas) await Promise.race([personas, new Promise((ok) => setTimeout(ok, 4000))]);
   await precompileVariants().catch(() => {});
   flight.progress(0.9, "", 1.5);
   await world.gate.settled();
@@ -1133,6 +1077,7 @@ async function load(lat, lon, name, showPhotos, fly, going) {
   } catch {}
   clock = 0;
   loading = false;
+  jugando = true;
   label = name || "Destino libre";
   $("place").textContent = label;
   const t = world.tile(0, 0);
@@ -1202,6 +1147,8 @@ $("rally").onclick = () => {
   keys.KeyE = true;
   setTimeout(() => (keys.KeyE = false), 150);
 };
+// La caja manual: teclas, avisos y tablero (caja-mandos.js); la mecánica, en caja.js.
+const caja = (globalThis.__caja = new CajaMandos({ modo: () => libre.caja, avisa: note, suena: (e) => sound.evento(e), mando: () => document.body.dataset.usa === "mando" }));
 // El destino marcado (gps.js) y el menú con el mapa (menu.js).
 const gps = (globalThis.__gps = new Gps());
 const EXTRA = [
@@ -1246,6 +1193,11 @@ const metros = (lat, lon) => {
 };
 const menu = (globalThis.__menu = makeMenu({
   dialog,
+  manejo: [
+    { label: "Caja", nota: "Secuencial: subís con I (RB) y bajás con K (LB). Con embrague, además pisás J", opciones: CAJAS, valor: () => libre.caja, cambia: (v) => ((libre.caja = v), save()) },
+    { label: "Conductores", nota: "Argentinos: sin guiño, en doble fila y pasando en amarillo", opciones: [["argentinos", "Argentinos"], ["prolijos", "Prolijos"]], valor: () => libre.conductores, cambia: (v) => ((libre.conductores = v), save()) },
+    { label: "Auto fantasma", nota: "El de tu mejor pasada, en los autódromos y en el rally", opciones: [[false, "No"], [true, "Sí"]], valor: () => libre.fantasma, cambia: (v) => ((libre.fantasma = v), save()) },
+  ],
   viajes: panelViajes({
     viajes,
     empezar: (id, n) => goViaje(() => viajes.empezar(id, n)),
@@ -1263,6 +1215,10 @@ const menu = (globalThis.__menu = makeMenu({
       dialog.close();
     },
   }),
+  // El panel se arma la primera vez que se abre: las picadas se crean más abajo.
+  get picadas() {
+    return (this.panelPic ??= panelPicadas({ picadas, autos: GARAGE.map(([m, , n]) => [m, n]), nombre: (m) => GARAGE.find(([k]) => k === m)?.[2] || nombreDe(m) }));
+  },
   get sonido() {
     return audio;
   },
@@ -1275,6 +1231,7 @@ const menu = (globalThis.__menu = makeMenu({
       mapa: gps.goal && !gps.goal.viaje ? "Ruta a " + gps.goal.name : "",
       viajes: viajes.estado ? viajes.ficha.nombre + (viajes.activo ? "" : ", en pausa") : "",
       rally: rally?.active ? rally.stage.name : "",
+      picadas: picadas.ambiente.historial.length ? picadas.ambiente.rango().nombre : "",
       garaje: GARAGE.find(([m]) => m === OWN.model)?.[2] || "",
       taller: ((t) => (t ? (t.nombre || "El más cercano") + ", a " + km(t.d) : ""))(workshops()[0]),
       ajustes: "Gráficos: " + NOMBRES[graficos.estado.perfil][0].toLowerCase(),
@@ -1406,9 +1363,15 @@ const openMap = () => openMenu("mapa");
 $("open").onclick = openMap;
 $("photoExit").onclick = () => real.close();
 $("credits").onclick = () => openMenu("creditos");
+// La cámara del que maneja es una variante de la del capó (cam 1): lo demás del juego las trata igual.
+let adentro = false;
+const ojosAdentro = () => adentro && cam === 1 && !foto && !dive && !menu.live && !garage.activa && graficos.opciones.sombras > 2 && !!car.userData.interior;
 $("camera").onclick = () => {
-  cam = (cam + 1) % 4;
-  note(["Cámara de seguimiento", "Cámara del capó", "Cámara panorámica", "Cámara aérea · Rueda para acercar"][cam], 1400);
+  cambioCamara = true;
+  // Después de la del capó, la del que maneja (car.js), si el perfil dibuja el interior.
+  adentro = cam === 1 && !adentro && graficos.opciones.sombras > 2 && !!car.userData.interior;
+  if (!adentro) cam = (cam + 1) % 4;
+  note(adentro ? "Cámara de adentro" : ["Cámara de seguimiento", "Cámara del capó", "Cámara panorámica", "Cámara aérea · Rueda para acercar"][cam], 1400);
 };
 // Sonido (sound.js): el botón ♫ lo prende o apaga (se recuerda); arranca con el primer clic o tecla.
 // Q es la bocina (keys.KeyQ).
@@ -1485,6 +1448,7 @@ window.onkeydown = (e) => {
     setHour(horas[i < 0 ? 0 : i]);
     note(HOUR_NAMES[i < 0 ? 0 : i], 1200);
   }
+  if (!e.repeat && e.code === "KeyU" && !dialog.open && !typing) note((car.userData.balizas = !car.userData.balizas) ? "Balizas prendidas" : "Balizas apagadas", 1200);
   if (!e.repeat && e.code === "KeyP") photo();
   if (e.code === "Enter" && foto) shoot = true;
   if (e.code === "Space") e.preventDefault();
@@ -1494,6 +1458,7 @@ window.onkeydown = (e) => {
   if (!e.repeat && e.code === "KeyE" && !dialog.open) enterWorkshop();
   if (!e.repeat && e.code === "KeyG" && !dialog.open) note(nextCar(), 1500);
   if (!e.repeat && e.code === "KeyR" && p) rearm();
+  if (!e.repeat) caja.tecla(e.code, p);
   keys[key(e)] = true;
 };
 window.onkeyup = (e) => (keys[key(e)] = false);
@@ -1551,24 +1516,30 @@ $("setBlur").oninput = (e) => {
   save();
   cambia();
 };
+// Para volver a aparecer donde está el auto. elegida: con la calidad de Ajustes y no la de la dirección.
+function volverAca(elegida) {
+  const u = new URL(location.href),
+    ll = p && world?.ll(p.x, p.z);
+  if (elegida) u.searchParams.delete("calidad");
+  if (ll) {
+    u.searchParams.set("lat", ll[0].toFixed(6));
+    u.searchParams.set("lon", ll[1].toFixed(6));
+    u.searchParams.set("rumbo", ((p.h * 180) / Math.PI).toFixed(0));
+  }
+  return u;
+}
+// La placa se reinició (controlador, memoria): lo dibujado se perdió y los arreglos ya no están (soltar.js). Se empieza de nuevo en el
+// mismo lugar, una vez: si vuelve a pasar enseguida, recargar no lo arregla.
+renderer.domElement.addEventListener("webglcontextrestored", () => {
+  if (performance.now() > 20000) location.replace(volverAca());
+});
 const muestraGraficos = panelGraficos($("graficos"), {
   graficos,
   cambia,
   listo: () => !turno && !pendiente,
   // El antialias del canvas es el único que pide un contexto nuevo.
   recargar: () => G.directo && G.suavizado > 0 !== alisado,
-  recarga: () => {
-    // Se vuelve a aparecer donde está el auto.
-    const u = new URL(location.href),
-      ll = p && world?.ll(p.x, p.z);
-    u.searchParams.delete("calidad");
-    if (ll) {
-      u.searchParams.set("lat", ll[0].toFixed(6));
-      u.searchParams.set("lon", ll[1].toFixed(6));
-      u.searchParams.set("rumbo", ((p.h * 180) / Math.PI).toFixed(0));
-    }
-    location.href = u;
-  },
+  recarga: () => (location.href = volverAca(true)),
   detalle: () => `Ahora: ${NOMBRES[graficos.automatica.nivel][0].toLowerCase()}, resolución al ${Math.round(G.escala * 100)} %.`,
 });
 avisaGraficos = () => {
@@ -1607,6 +1578,8 @@ for (const [id, k] of [["setReloj", "reloj"], ["setShake", "shake"], ["setPoli",
 }
 $("tune").onclick = () => openMenu("pausa");
 // Con el mouse en la mano aparecen los botones de arriba; al rato se van.
+// Tocado con el mouse, el botón no se queda con el foco: la barra seguía a la vista (arriba del reloj de la vuelta) y Enter lo volvía a apretar.
+$("botones").addEventListener("click", (e) => e.detail && document.activeElement?.blur());
 let ratonT = 0;
 addEventListener("pointermove", (e) => {
   if (e.pointerType !== "mouse" || (!e.movementX && !e.movementY) || dialog.open) return;
@@ -1641,6 +1614,7 @@ function pad() {
   if (tap("rearma")) rearm();
   if (tap("mapa")) openMap();
   if (tap("pausa")) openMenu("pausa");
+  caja.boton(s, padWas, p);
   if (tap("accion")) {
     if (enElLote()) enterWorkshop();
     else {
@@ -1669,7 +1643,7 @@ function mini() {
   zoomed += (clamp(1.45 - Math.hypot(p.vx, p.vz) / 60, 0.78, 1.45) - zoomed) * 0.045;
   const k = zoomed,
     reach = 330 / k;
-  ctx.fillStyle = "#1c1f20";
+  ctx.fillStyle = PALETA.fondo;
   ctx.fillRect(0, 0, W, H);
   ctx.save();
   ctx.translate(cx, cy);
@@ -1693,8 +1667,12 @@ function mini() {
     ctx.moveTo(0, 0);
     for (const [x, z] of gps.path.slice(gps.next)) ctx.lineTo(x - p.x, z - p.z);
     ctx.lineJoin = "round";
+    // Con borde: sobre una avenida, que es clara, el camino se perdía.
+    ctx.strokeStyle = "#0c0d0e";
+    ctx.lineWidth = 9 + 6 / k;
+    ctx.stroke();
     ctx.strokeStyle = "#d5fa48";
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 9;
     ctx.stroke();
   }
   const tramo = rally?.phase && rally.stage.xz;
@@ -1786,8 +1764,12 @@ function mini() {
     ctx.strokeStyle = "#0c0d0e";
     ctx.lineWidth = 5 / k;
     ctx.beginPath();
-    ctx.arc(x, z, 13 / k, 0, Math.PI * 2);
+    ctx.arc(x, z, 14 / k, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = "#0c0d0e";
+    ctx.beginPath();
+    ctx.arc(x, z, 5 / k, 0, Math.PI * 2);
     ctx.fill();
   }
   const [nx, nz] = inside(0, -5000, 22);
@@ -1982,7 +1964,9 @@ const ciclistas = (globalThis.__bicis = new Ciclistas()),
   conPerros = !fixed || asked.has("perros"),
   // En el primer cuadro la gente todavía no sabe en qué mundo está.
   pisoDe = (x, z) => (gente.mundo ? gente.piso(x, z) : world.height(x, z)),
-  puerta = new Puerta(scene);
+  puerta = new Puerta(scene),
+  puertasBus = new Puertas(scene),
+  pasajeros = (globalThis.__pasajeros = new Pasajeros());
 // El tren y las barreras (paso-nivel.js). En capturas y mediciones el tren viene sólo con ?tren=1.
 const pasosNivel = (globalThis.__tren = new PasosNivel()),
   pasosVista = new PasosNivelVista(scene),
@@ -1996,6 +1980,7 @@ const knocked = (globalThis.__knocked = new Knocked());
 const conGente = asked.has("gente") ? asked.get("gente") !== "0" : !fixed,
   gente = (globalThis.__gente = new Gente({ max: 60 })),
   genteDibujo = new GenteDibujo(scene, { max: 90 }),
+  lugarenos = (globalThis.__lugarenos = new Lugarenos()),
   mirada = new T.Vector3(),
   ojos = () => (camera.getWorldDirection(mirada).setY(0).normalize(), { x: camera.position.x, z: camera.position.z, fx: mirada.x, fz: mirada.z });
 city.gente = gente; // el tránsito cede a los que cruzan (city.js)
@@ -2032,23 +2017,30 @@ function showRace() {
     ? [t.el && t.rival + " " + coma(t.el) + " s", t.c100 && "0-100 " + coma(t.c100) + " s", t.m400 && "400 m " + coma(t.m400) + " s"].filter(Boolean).join(" · ")
     : h.tiempo !== null
       ? coma(h.tiempo) + " s · faltan " + Math.round(h.distancia) + " m · " + (h.ventaja < 0 ? "−" : "+") + Math.abs(h.ventaja).toFixed(0) + " m"
-      : "");
+      : h.linea);
+  // Con el resultado: el respeto que va y lo que dice el rival (ambiente.js).
+  pon("raceRespeto", t ? h.linea : "");
+  pon("racePie", h.pie);
   const m = t?.marcas;
   pon("raceBest", m && (m.c100 || m.m400) ? "Tu mejor: " + [m.c100 && "0-100 " + coma(m.c100) + " s", m.m400 && "400 m " + coma(m.m400) + " s a " + m.v400 + " km/h"].filter(Boolean).join(" · ") : "");
 }
 // Los petardeos del rival: la llamarada y el estampido, más bajo cuanto más lejos.
 function racePops() {
   for (const e of picadas.estampidos.splice(0)) {
-    const s = Math.sin(e.h),
-      c = Math.cos(e.h),
-      dx = e.x - camera.position.x,
+    const dx = e.x - camera.position.x,
       dz = e.z - camera.position.z,
       d = Math.hypot(dx, dz) || 1;
     if (d > 90) continue;
-    sound.evento({ t: "golpe", tipo: "estampido", f: e.f, gan: Math.min(1, 9 / (d + 2)), pan: clamp((dx * -eye.z + dz * eye.x) / d, -1, 1) * 0.8 });
-    if (e.f > 0.3) effects.flame(e.f, e.x + c * 0.45, e.y + 0.27, e.z + s * 0.45, [-s, c], [e.vx, e.vz]);
+    sound.evento({ t: "golpe", tipo: "estampido", f: e.f, en: e.en, lejos: d, gan: Math.min(1, 9 / (d + 2)), pan: clamp((dx * -eye.z + dz * eye.x) / d, -1, 1) * 0.8 });
+    // Por las bocas del modelo que se ve (escapes.js).
+    if (e.f > 0.3)
+      for (const boca of bocasDe(e.visto, e.half)) {
+        const b = bocaMundo(boca, e.x, e.y, e.z, giroRival.setFromAxisAngle(car.up, -e.h));
+        effects.flame(e.f, b.x, b.y, b.z, b.dir, [e.vx, e.vz], { azul: e.azul, espera: e.en + sound.demora });
+      }
   }
 }
+const giroRival = new T.Quaternion();
 // Vida de ruta (vida.js): nafta, peajes, controles y gomas. En capturas y mediciones, sólo con ?vida=1.
 const vida = (globalThis.__vida = new Vida({
   storage: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) },
@@ -2109,6 +2101,7 @@ function chase(dt) {
     if (e.type === "corte") avisaPoli(e.pinches ? "Corte adelante · Pinches de un lado: pasá por el otro" : "Corte adelante · Hay lugar por un costado", 3000);
     if (e.type === "pinches") vida.options.gomas !== "no" && vida.pinchar(e.rueda, false, "pinches");
     if (e.type === "fuera") avisaPoli("Un patrullero menos", 1500);
+    if (e.type === "cayo") avisaPoli(("Agarraron a " + (e.nombre || "el otro")).replace("a el ", "al "), 2200);
     if (e.type === "vuelca") avisaPoli("Volcó un patrullero", 1800);
     if (e.type === "trompo") avisaPoli("Un patrullero perdió el control", 1500);
     if (e.type === "perdiste") avisaPoli("Los perdiste", 2500);
@@ -2132,7 +2125,7 @@ function chase(dt) {
 }
 // La sirena más cercana, según dónde mira la cámara.
 function siren() {
-  const c = police.active.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+  const c = police.cops.filter((c) => c.hunt).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
   if (!c) return null;
   const dx = c.x - camera.position.x,
     dz = c.z - camera.position.z,
@@ -2145,11 +2138,43 @@ let drove = 0;
 try {
   if (localStorage.getItem("teclas")) drove = 99;
 } catch {}
+// Lo que hay para descubrir, de a una línea y cuando viene al caso (pistas.js).
+let pistas;
+try {
+  pistas = new Pistas(JSON.parse(localStorage.getItem("pistas") || "[]"), (l) => localStorage.setItem("pistas", JSON.stringify(l)));
+} catch {
+  pistas = new Pistas();
+}
+let cambioCamara = false,
+  tallerD = Infinity,
+  tallerT = 0,
+  cajaVista = libre.caja;
+function descubrir(speed, now) {
+  // Al elegir la caja manual, sus teclas quedan a la vista un rato, como las básicas la primera vez.
+  dato("keys", "caja", libre.caja);
+  if (cajaVista !== libre.caja) (cajaVista = libre.caja), (drove = libre.caja === "automatica" ? 99 : 0);
+  if (now > tallerT) (tallerT = now + 1500), (tallerD = workshops()[0]?.d ?? Infinity);
+  const t = pistas.tick(0.09, {
+    v: speed,
+    tranquilo: drove > 12 && !police.level && !rally?.active && picadas.fase === "nada" && !carteles.cola.va && !vida.hud?.aviso && $("lap").hidden,
+    mando: document.body.dataset.usa === "mando",
+    noche: light.night > 0.5,
+    taller: tallerD,
+    enTaller: !!enElLote(),
+    balizas: !!car.userData.balizas,
+    corrio: picadas.ambiente.historial.length > 0,
+    caja: libre.caja,
+    conductores: libre.conductores,
+    viaje: !!viajes.estado,
+    cambioCamara,
+  });
+  if (t) note(t, 5200, { tipo: "juego", clave: "pista" });
+}
 // La hora y la máxima se muestran al cambiar, unos segundos.
 const vistos = { cielo: "", cieloT: 0, max: 0, maxT: 0 };
 function showHud(speed, power) {
   const now = performance.now();
-  clase("rpm", "red", power > 0.84);
+  clase("rpm", "red", power > ROJO);
   pon("clock", clockText());
   pon("skyName", clima.texto);
   const cielo = Math.floor(hour) + String(clima.texto).split(" · ")[0];
@@ -2179,6 +2204,7 @@ function showHud(speed, power) {
     } catch {}
   }
   clase("keys", "off", drove > 12);
+  descubrir(speed, now);
   viajeHud();
   // El camino marcado.
   if (gps.goal) {
@@ -2215,7 +2241,7 @@ let last = performance.now(),
   capsized = 0,
   fromHood = false,
   stream = 0;
-const HALT = { Space: true };
+const HALT = { Space: true, embrague: 1 };
 // Lo que se ve y se siente de los golpes del cuadro: chispas, vidrios, sacudida, vibración y alarmas.
 const paint = new T.Color();
 function impact(golpes, fuerte) {
@@ -2316,7 +2342,7 @@ function cruzarAgua(dt) {
   estela.update(dt, 1 - clamp(nightUniforms.night.value, 0, 1));
 }
 // Lo que levantan las ruedas y larga el motor. `piso`: lo que pisa cada una (surface.js) y lo mojado.
-const spare = { smoke: 0, dust: 0, terron: 0, spray: 0, steam: 0 };
+const spare = { smoke: 0, dust: 0, terron: 0, spray: 0, steam: 0, negro: 0 };
 // Color del polvo en (x, z): el de la calle de tierra (world.js, seg.polvo), más claro porque lo que vuela es lo fino y seco.
 const polvo = [0.62, 0.5, 0.36];
 let polvoAt = 0;
@@ -2370,22 +2396,29 @@ function wake(dt, y, piso, speed) {
       // Derrapando, además, terrones que saltan para afuera.
       if (slip > 3) for (let n = due("terron", Math.min(26, slip * 3.2)); n-- > 0; ) effects.add("terron", x, yy, z, p.vx * 0.5 + jx() * 2.5, 1 + r() * 2.2, p.vz * 0.5 + jx() * 2.5, yy - 0.1, 1, polvoColor(x, z, 0.55));
     } else if (!loose && slip > 3 && wet < 0.4) {
-      for (let n = due("smoke", clamp((slip - 2.5) * 5, 0, 38)); n-- > 0; ) effects.add("humo", x, yy, z, p.vx * 0.2 + jx(), 0.3 + r() * 0.7, p.vz * 0.2 + jx());
+      // Nace a ras del piso, atrás de la goma, y sube recién cuando se abre (effects.js, `nace`).
+      for (let n = due("smoke", clamp((slip - 2.5) * 5, 0, 38)); n-- > 0; ) effects.add("humo", x - s * 0.25 + jx() * 0.1, yy - 0.06, z + c * 0.25 + jx() * 0.1, p.vx * 0.2 + jx(), 0.05 + r() * 0.35, p.vz * 0.2 + jx(), yy - 0.12);
     }
     if (wet > 0.35 && speed > 7)
-      for (let n = due("spray", clamp((speed - 6) * 1.6, 0, 40) * wet * (i > 1 ? 1 : 0.4)); n-- > 0; )
-        effects.add("agua", x - s * 0.3, yy, z + c * 0.3, p.vx * 0.55 + jx() * 1.4, 0.6 + r() * speed * 0.07, p.vz * 0.55 + jx() * 1.4);
+      for (let n = due("spray", clamp((speed - 6) * 2.2, 0, 60) * wet * (i > 1 ? 1 : 0.4)); n-- > 0; ) {
+        // La niebla que queda flotando atrás y, del dibujo de la cubierta, gotas gruesas que salen para arriba.
+        effects.add("agua", x - s * 0.3, yy, z + c * 0.3, p.vx * 0.55 + jx() * 1.4, 0.6 + r() * speed * 0.07, p.vz * 0.55 + jx() * 1.4, yy - 0.12, 0.8 + speed / 50);
+        if (i > 1 && r() < 0.5) effects.add("gota", x - s * 0.3, yy, z + c * 0.3, p.vx * (0.6 + r() * 0.3) + jx() * 0.7, 1 + r() * speed * 0.09, p.vz * (0.6 + r() * 0.3) + jx() * 0.7, yy - 0.12, 0.7);
+      }
   }
-  // Escape potenciado: cada estampido con su llamarada, a la derecha y atrás.
+  // Escape potenciado: cada estampido (escape.js) con su llamarada en el mismo instante, por cada boca que tenga el auto (escapes.js).
   if (p.spec?.escape) {
-    const back = (p.spec.len ?? 4.45) / 2 + 0.03;
-    for (const f of exhaust.update(dt, { open: p.spec.escape, throttle: p.throttle, rpm: p.rpm, cut: p.spec.cut, shift: p.shift, gear: p.gear, diesel: p.spec.diesel })) {
-      sound.evento({ t: "golpe", tipo: "estampido", f });
-      gente.ruido(0.4 * f, p.x, p.z, "escape");
-      if (f <= 0.3) continue;
-      // Por el caño que se le puso en el taller, que puede salir de costado.
-      const bocas = car.userData.bocas || [{ x: 0.45, y: 0.27, z: back, lado: 0 }];
-      for (const { x, y: alto, z, lado } of bocas) effects.flame(f, p.x - s * z + c * x, y + alto + (p.spec.ride || 0), p.z + c * z + s * x, lado ? [0.9 * c - 0.1 * s, 0.9 * s + 0.1 * c] : [-s, c], [p.vx, p.vz]);
+    const bocas = (car.userData.bocas || [{ x: 0.45, y: 0.27, z: (p.spec.len ?? 4.45) / 2 + 0.03 }]).map((b) => bocaMundo({ ...b, y: b.y + (p.spec.ride || 0) }, p.x, y + 0.025, p.z, car.quaternion));
+    for (const e of exhaust.update(dt, { open: p.spec.escape, throttle: p.throttle, rpm: p.rpm, cut: p.spec.cut, shift: p.shift, gear: p.gear, diesel: p.spec.diesel, turbo: p.spec.turbo, name: p.spec.name })) {
+      sound.evento({ t: "golpe", tipo: "estampido", f: e.f, en: e.en });
+      gente.ruido(0.4 * e.f, p.x, p.z, "escape");
+      if (e.f > 0.3) for (const b of bocas) effects.flame(e.f, b.x, b.y, b.z, b.dir, [p.vx, p.vz], { azul: e.azul, espera: e.en + sound.demora });
+    }
+    // Un diésel potenciado a fondo desde abajo larga humo negro hasta que carga el turbo.
+    const negro = p.spec.diesel ? clamp((p.throttle - 0.6) * 2.5, 0, 1) * clamp((3000 - p.rpm) / 1400, 0, 1) * p.spec.escape : 0;
+    if (negro > 0.05) for (let n = due("negro", 34 * negro); n-- > 0; ) {
+      const b = bocas[n % bocas.length];
+      effects.add("hollin", b.x, b.y, b.z, p.vx * 0.75 + b.dir[0] * 2.2 + (r() - 0.5) * 0.5, 0.35 + r() * 0.4, p.vz * 0.75 + b.dir[2] * 2.2 + (r() - 0.5) * 0.5, y, 1.5);
     }
   }
   // Motor golpeado: vapor del radiador.
@@ -2451,7 +2484,7 @@ function plunge() {
   camera.quaternion.slerpQuaternions(topQ, diveQ.copy(camera.quaternion), k);
   camera.fov = 60 + (camera.fov - 60) * k;
   camera.near = 0.08 + 1.5 * (1 - k);
-  scene.fog.density *= 0.25 + 0.75 * k;
+  scene.fog.density *= 0.06 + 0.94 * k; // desde un kilómetro de alto, con más, la ciudad entraba gris
 }
 const ritmo = new Ritmo(),
   sombrasPie = new SombrasPie(scene);
@@ -2509,8 +2542,9 @@ function frame(now) {
     const L = Math.hypot(eye.x, eye.z) || 1;
     ciclistas.tick(dt, { world, city, p, piso: pisoDe, lanePoint, lluvia: weather.falling || 0, bocina: ciclistas.bocina, ojo: { x: camera.position.x, z: camera.position.z, fx: eye.x / L, fz: eye.z / L } });
   }
-  ciclistasDibujo.update(ciclistas.lista, camera.position);
+  ciclistasDibujo.update(ciclistas.lista, camera.position, conGente && genteDibujo.conRopa ? { grados: gente.grados, hora: hour } : null);
   if (dt > 0) metrobus.tick(dt, world, p, { x: camera.position.x, z: camera.position.z, fx: eye.x / (Math.hypot(eye.x, eye.z) || 1), fz: eye.z / (Math.hypot(eye.x, eye.z) || 1) });
+  city.criollo = libre.conductores === "argentinos"; // criollo.js
   city.tick(dt, world, p, { x: camera.position.x, z: camera.position.z, fx: eye.x / (Math.hypot(eye.x, eye.z) || 1), fz: eye.z / (Math.hypot(eye.x, eye.z) || 1) });
   choques.sigue(p);
   if (!paused) live(dt, now);
@@ -2535,8 +2569,9 @@ function frame(now) {
   }
   const mandos = vida.mandos(held);
   // Picadas: el rival, la largada y el motor en vacío (freno + W, con uno al lado en el semáforo).
-  picadas.tick(dt, { p, keys: held, world, city, police, hour, limit: limitHere, say: note, mojado: rainUniforms.wet.value || 0 });
-  const pies = picadas.pedales(p, mandos);
+  picadas.tick(dt, { p, keys: held, world, city, police, hour, limit: limitHere, say: note, lugar: $("place").textContent, mojado: rainUniforms.wet.value || 0 });
+  caja.cuadro(p, { dt, seco: vida.seco, solo: garage.activa });
+  const pies = caja.teclas(picadas.pedales(p, mandos), stick);
   showRace();
   racePops();
   // Reloj del juego (sólo para las pruebas: survey/manejo-web.mjs espera tiempo de juego, no real).
@@ -2679,14 +2714,18 @@ function frame(now) {
   // El agente que se baja cuando te detienen (agentes.js) y los pájaros del piso (pajaros.js).
   if (conGente) detencion.tick(dt, { p, police, gente, y: (x, z) => gente.piso(x, z) });
   puerta.update(detencion.puerta);
+  if (conGente) pasajeros.tick(dt, { p, city, gente });
+  // Los de los puestos y paradores de la ruta (lugarenos.js).
+  if (conGente && G.gente) lugarenos.tick(dt, { p, world, gente, hour });
+  puertasBus.update(city.cars, camera.position, NIGHT.value);
   ciclistas.bocina = !!held.KeyQ; // la del cuadro pasado: las teclas se leen después
   perros.max = conPerros && !circuito && !rally?.active ? (G.gente >= 60 ? 4 : G.gente >= 45 ? 2 : 0) : 0;
   if (dt > 0 && (perros.max || perros.lista.length)) {
     const L = Math.hypot(eye.x, eye.z) || 1;
-    perros.tick(dt, { world, graph: city.graph, p, cars: city.cars, bocina: !!held.KeyQ, piso: pisoDe, ojo: { x: camera.position.x, z: camera.position.z, fx: eye.x / L, fz: eye.z / L } });
+    perros.tick(dt, { world, graph: city.graph, gente: conGente ? gente : null, p, cars: city.cars, bocina: !!held.KeyQ, piso: pisoDe, ojo: { x: camera.position.x, z: camera.position.z, fx: eye.x / L, fz: eye.z / L } });
     for (const e of perros.eventos.splice(0)) sound.animal({ especie: "perro", susto: true, dx: e.x - p.x, dz: e.z - p.z, h: p.h });
   }
-  perrosDibujo.update(perros.lista);
+  perrosDibujo.update(perros.lista, dt);
   if (conAnimales) {
     pajaros.tick(dt, { world, graph: city.graph, p, hora: hour, dia: light.dir.y > 0.02, lluvia: weather.falling || 0, ruido: !!held.KeyQ || hits.pared > 1.5 || carHits.length > 0 });
     pajarosDibujo.update(pajaros.lista, camera.position);
@@ -2832,7 +2871,7 @@ function frame(now) {
       if (z < 0) pivot.rotation.y = -p.steer;
     }
   }
-  autodromos.tick(dt, p, world, (x, z) => world.height(x, z), !foto && !menu.live);
+  autodromos.tick(dt, p, world, (x, z) => world.height(x, z), libre.fantasma && !foto && !menu.live, rally);
   // La abolladura, con el auto ya dibujado donde quedó: con la posición del cuadro anterior, a 60 km/h el golpe
   // caía hasta medio metro corrido (o afuera de la chapa).
   // La chapa la hunde choques.js con lo que entró de verdad; damage sólo abolla con los golpes que no hunden (un cartel, un cono).
@@ -2875,12 +2914,13 @@ function frame(now) {
   // para que el bloom de post.js las tome. Apagadas son acrílico rojo (car.js).
   const braking = held.Space || (p.drift ? held.KeyS : p.brake > 0.1);
   car.userData.lights.emissive.setRGB(2.4, 0.09, 0.07).multiplyScalar(braking ? 1 + 0.4 * light.night : 0.35 * light.night);
+  effects.cola(p.x - Math.sin(p.h) * 2.2, y + 0.8, p.z + Math.cos(p.h) * 2.2, light.night * (braking ? 1 : 0.3));
   // Los faros rotos (damage.js) alumbran la mitad o nada.
   const broken = p.damage?.lamps ? p.damage.lamps[0] + p.damage.lamps[1] : 0;
   headlight.intensity = FARO * light.night * [1, 0.45, 0.06][broken];
   garage.vestir(step_, light.night);
   // Lo que se dibuja distinto de la física: las ruedas detrás de la chapa (ruedas.js), y quien maneja (car.js).
-  car.userData.acomoda?.(p, step_, { freno: braking, noche: light.night, solo: garage.activa, mano: !!held.Space, transparente: graficos.opciones.sombras > 2, lejos: camera.position.distanceTo(car.position) });
+  car.userData.acomoda?.(p, step_, { freno: braking, noche: light.night, solo: garage.activa, mano: !!held.Space, lluvia: garage.techo ? 0 : weather.falling || 0, adentro: ojosAdentro(), transparente: graficos.opciones.sombras > 2, lejos: camera.position.distanceTo(car.position) });
   const showroom = menu.live && ["garaje", "taller"].includes(menu.tab) && !garage.activa;
   if (!showroom) vitrina.soltar();
   if (showroom && !drag) {
@@ -3030,6 +3070,8 @@ function frame(now) {
     camera.translateX(sigue.tiembla[0]);
     camera.translateY(sigue.tiembla[1]);
   }
+  // Desde adentro: los ojos del que maneja, pegados a la carrocería (car.js).
+  if (ojosAdentro()) car.userData.ojos(camera, orbit + (held.KeyX ? Math.PI * 0.82 : 0), step_);
   // Sacudida: la carga cada choque (impact); de la aérea no se ve.
   const jolt = shake.offset(dt);
   if (jolt && libre.shake && cam < 3) {
@@ -3124,14 +3166,16 @@ function frame(now) {
   const lit = light.fog;
   knocked.update(dt);
   if (conGente) {
-    const mas = [...choques.gente, ...detencion.gente, ...(control?.agente ? [control.agente] : [])];
+    const mas = [...gente.muebles, ...ciclistasDibujo.gente, ...lugarenos.gente, ...choques.gente, ...detencion.gente, ...pasajeros.gente, ...(control?.agente ? [control.agente] : [])];
     genteDibujo.update(mas.length ? [...gente.list, ...mas] : gente.list, ojos(), dt);
   }
-  effects.update(garage.activa ? step_ : dt, [0.03 + lit.r * 1.25, 0.03 + lit.g * 1.25, 0.03 + lit.b * 1.25]);
+  const solea = Math.min(1, light.sunIntensity / 3.5);
+  effects.soplo = garage.activa ? [0, 0] : weather.soplo();
+  effects.marcha = [p.vx || 0, p.vz || 0];
+  effects.update(garage.activa ? step_ : dt, [0.03 + lit.r * 1.25, 0.03 + lit.g * 1.25, 0.03 + lit.b * 1.25], solea > 0.02 && !garage.activa ? { dir: light.dir, color: [light.sunColor.r * solea, light.sunColor.g * solea, light.sunColor.b * solea] } : null);
+  effects.alumbra(G.rebote && bounce.lights, garage.activa ? 0.6 : light.night);
+  nubes.cuadro(dt, { light, ajustes: G, clima, hora: hour, lugar: dondeEstoy(), ciudad: cieloNoche.u.ciudad.value });
   if (G.cine) {
-    if (!nubes) nubes = new Nubes(renderer);
-    if (nubes.dir !== light.dir) nubes.hora(light);
-    nubes.update(rainUniforms.rainTime.value);
     post.cine.adentro = !!garage.techo;
     post.cine.u.piso.value = y;
   }
@@ -3147,12 +3191,14 @@ function frame(now) {
   post.final.uniforms.rainTime.value = rainUniforms.rainTime.value;
   post.final.uniforms.speed.value = speed;
   post.final.uniforms.ssr.value = garage.techo || !G.reflejos ? 0 : rainUniforms.wet.value;
+  post.adentro(ojosAdentro() ? 1.8 : 0, camera);
   sombrasPie.update(!G.sol && light.night <= 0.5 && !dive, car, city.cars, camera.position);
   medidor(now);
   renderer.info.reset();
   autosCine.antes(camera, sun, light);
   draw();
   autosCine.cuadro(step_, p, { piso: y, headlight, fuera: [rain.mesh, effects.mesh], moja: weather.falling || 0, polvo, solo: garage.activa, lejos: cam === 3 || !!dive });
+  espejos.cuadro(camera, { on: ojosAdentro(), fino: G.cine, fuera: [car, rain.mesh, effects.mesh] });
   drawn++;
   garage.dibujado();
   if (shoot) {
@@ -3202,9 +3248,13 @@ function frame(now) {
     gates.update(rally, world, p);
     hitosVista.update(dt, world, camera);
     // Marcha y vueltas del motor de la caja automática (physics.js): la aguja va de ralentí a corte.
-    const gear = p.gear,
-      power = clamp(((p.rpm || 850) - 600) / ((p.spec?.cut || 6800) - 600), 0.05, 1);
-    pon("gear", gear < 0 ? "R" : speed < 0.2 && !p.throttle ? "N" : gear);
+    const cambio = caja.tablero(p, speed),
+      corta = p.spec?.cut || 6800,
+      power = clamp(((p.rpm || 850) - DESDE) / (corta - DESDE), 0.03, 1);
+    escala($("rpm"), corta);
+    pon("gear", cambio.marcha);
+    clase("gear", "sube", cambio.pide === "sube");
+    clase("gear", "baja", cambio.pide === "baja");
     barra("rpm", power, "--power");
     pon("speed", Math.round(speed * 3.6));
     showHud(speed, power);
@@ -3232,7 +3282,7 @@ function frame(now) {
   sound.bajo = copilot.speaking;
   if (conGente) sound.gritos(gente.events.splice(0), camera);
   vuelos.update(dt, world, camera, sound);
-  sound.update(dt, { lluvia: weather.falling, soplo: weather.state.viento * weather.racha, sirena: siren(), p, keys: held, q, road, estacion: road && !!world.station(p.x, p.z), cam, camera, city, world, ...hits, piso: stance });
+  sound.update(dt, { lluvia: weather.falling, soplo: weather.state.viento * weather.racha, sirena: siren(), p, keys: held, q, road, estacion: road && !!world.station(p.x, p.z), cam, camera, city, world, ...hits, piso: stance, mojado: rainUniforms.wet.value });
 }
 const params = new URLSearchParams(location.search);
 const start = Object.hasOwn(spots, params.get("destino"))

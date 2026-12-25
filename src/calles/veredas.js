@@ -45,18 +45,19 @@ const PESOS = {
 };
 const uno = (lista, u) => lista[Math.min(lista.length - 1, Math.floor(u * lista.length))];
 /**
- * El piso de un frente. lugar: { capital, gba, laja, rico (0 a 1), humilde, comercio (0 a 1), rota (0 a 1) }; r: azar del frente.
+ * El piso de un frente. lugar: { capital, gba, laja, rico (0 a 1), humilde, comercio (0 a 1), rota (0 a 1),
+ * centro (costados.js: el centro de la ciudad, con la vereda terminada y pareja aunque no se sepa qué casa hay) }; r: azar del frente.
  * Devuelve { capa, color, rota (0 a 1: cuántas baldosas faltan), sucio }.
  */
-export function pisoDe({ capital, gba, laja, rico = 0, humilde, comercio = 0, rota = 0.3 }, r) {
+export function pisoDe({ capital, gba, laja, rico = 0, humilde, comercio = 0, rota = 0.3, centro }, r) {
   const u = r(),
-    pesos = humilde ? PESOS.humilde : r() < rico ? PESOS.rico : r() < comercio * 0.6 ? PESOS.comercio : capital ? PESOS.capital : gba ? PESOS.gba : laja ? PESOS.laja : PESOS.interior;
+    pesos = centro && !capital ? PESOS.comercio : humilde ? PESOS.humilde : r() < rico ? PESOS.rico : r() < comercio * 0.6 ? PESOS.comercio : capital ? PESOS.capital : gba ? PESOS.gba : laja ? PESOS.laja : PESOS.interior;
   let x = u * pesos.reduce((a, b) => a + b, 0),
     k = 0;
   while (k < 8 && (x -= pesos[k]) >= 0) k++;
   const nombre = NOMBRES[k],
     v = r();
-  return { capa: k, nombre, color: uno(TONOS[nombre], r()), rota: k === 8 ? 0 : Math.min(1, v * v * (0.35 + rota)), sucio: r() };
+  return { capa: k, nombre, color: uno(TONOS[nombre], r()), rota: k === 8 ? 0 : Math.min(1, v * v * (centro ? 0.25 : 0.35 + rota)), sucio: r() };
 }
 
 // ---------------------------------------------------------------- los dibujos

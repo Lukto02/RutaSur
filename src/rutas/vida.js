@@ -3,13 +3,16 @@
 // situaciones para manejar. Se juega con parar en el lugar y, a lo sumo, la E. El porqué de cada número, en
 // docs/DISENO-vida-de-ruta.md.
 import { clamp, specFor, torque } from "../fisica/physics.js";
+import { manual } from "../fisica/caja.js";
 import { paso } from "../transito/peaje-transito.js";
+import { suma } from "../vehiculos/garaje.js";
 
 export const OPCIONES = { nafta: "real", peajes: true, telepase: true, controles: true, gomas: "golpes" };
 // Cuánto más rápido baja el tanque: con el consumo de verdad un tanque son cinco horas de juego.
 const RITMO = { no: 0, real: 1, rapida: 5 };
 // Litros. El que no está (el sedán de siempre), 50.
-export const TANQUE = { gol: 55, p208: 50, r12: 50, uno: 50, corolla: 55, hilux: 80, hilux4x4: 80, p504: 56, furgon: 50 };
+export const TANQUE = { gol: 55, p208: 50, r12: 50, corolla: 55, hilux: 80, hilux4x4: 80, p504: 56, furgon: 50 };
+suma(TANQUE, "tanque");
 const RESERVA = 0.12,
   BIDON = 5,
   AUXILIO = 10; // lo que trae el auxilio mecánico
@@ -22,12 +25,13 @@ export const CONTROL = { adelante: [560, 680], aviso: 330, seña: 110, tolera: 6
 
 /**
  * Litros por segundo. Lo que entrega el motor más lo que gasta en girar (roce y bombeo, según cilindrada y vueltas),
- * sobre el rendimiento de adentro del cilindro. La cilindrada sale del par de fábrica. throttle: 0 a 1.
+ * sobre el rendimiento de adentro del cilindro. La cilindrada sale del par de fábrica, o de la ficha (litros) si da poco para lo que cubica;
+ * rinde: contra un motor de hoy, los de poca compresión y carburador. throttle: 0 a 1.
  */
 export function consumo(C, throttle, rpm) {
   const base = C.tune ? specFor(C.name) : C,
     peak = Math.max(...base.torque.map((t) => t[1])),
-    V = peak / (C.diesel ? 160 : 90) / 1000,
+    V = (base.litros || peak / (C.diesel ? 160 : 90)) / 1000,
     n = Math.max(rpm || 0, C.idle),
     stage = C.tune?.motor || 0;
   // Soltando con el motor arriba, la inyección corta.
@@ -36,7 +40,7 @@ export function consumo(C, throttle, rpm) {
     roce = (1.25e5 + 22 * n) * (1 + 0.12 * stage) * V * (n / 120) + 700,
     // El preparado va siempre con la mezcla más rica, y a fondo se enriquece más todavía.
     rica = [1, 1.1, 1.25, 1.35][stage] + clamp((throttle - 0.75) / 0.25, 0, 1) * [0.08, 0.1, 0.12, 0.2][stage];
-  return ((out + roce) * rica) / (C.diesel ? 0.43 * 35.8e6 : 0.38 * 32.2e6);
+  return ((out + roce) * rica) / ((base.rinde || 1) * (C.diesel ? 0.43 * 35.8e6 : 0.38 * 32.2e6));
 }
 
 const parado = (p) => Math.hypot(p.vx, p.vz) < 0.35;
@@ -98,7 +102,8 @@ export class Vida {
     if (p.drift) return { ...keys, KeyW: false, KeyS: keys.KeyS && p.vx * Math.sin(p.h) - p.vz * Math.cos(p.h) > 0.3 };
     // Sin empujar, con el freno de mano puesto: si no, seguía rodando diez segundos y no dejaba usar el bidón.
     if (!keys.KeyW && !keys.KeyS && this.v < 2) return { ...keys, Space: true };
-    return p.gear < 0 ? { ...keys, frena: 0 } : { ...keys, gas: 0 };
+    // Con la caja en la mano (caja.js) el acelerador es siempre la W, también marcha atrás.
+    return p.gear < 0 && !manual(p) ? { ...keys, frena: 0 } : { ...keys, gas: 0 };
   }
   /** La E, o tocar el cartel de la acción. */
   usar() {

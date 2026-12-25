@@ -1,12 +1,13 @@
 // Lo que mide molde.js en cada auto, en números: PUERTO= node survey/molde.mjs
 import { chromium } from "playwright";
+import { PROPIOS } from "../src/vehiculos/garaje.js";
 const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] }), p = await b.newPage();
 p.on("pageerror", (e) => console.log("ERR", e.message));
 await p.goto(`http://localhost:${process.env.PUERTO || 5265}/survey/vitrina/propio.html`);
 await p.waitForFunction(() => document.title === "listo", undefined, { timeout: 90000 });
 console.log(await p.evaluate(async () => {
   const { loadModels } = await import("/src/vehiculos/models.js"), { Molde } = await import("/src/taller/molde.js"), out = [], f = (x) => (x == null ? "-" : x.toFixed(2));
-  for (const n of ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"]) {
+  for (const n of PROPIOS) {
     const m = (await loadModels({ names: [n] })).get(n), g = m.body.clone().rotateY(Math.PI), t = performance.now(),
       M = new Molde(g, m.wheels.map((w) => ({ x: -w.x, y: w.y, z: -w.z, r: w.r }))), B = M.bordes();
     const L = M.borde(-1), Q = M.borde(1), Z = M.zocalo();

@@ -47,7 +47,9 @@
           <b id="raceText"></b>
           <span id="raceMore"></span>
           <span id="raceNumbers"></span>
+          <span id="raceRespeto"></span>
           <small id="raceBest"></small>
+          <small id="racePie"></small>
         </div>
         <div id="rally" class="placa" hidden></div>
       </div>
@@ -75,8 +77,11 @@
         <div id="keys">
           <span class="solo-teclado"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>Manejar</span>
           <span class="solo-teclado"><kbd>Espacio</kbd><i class="handLabel">Freno de mano</i></span>
-          <span class="solo-teclado"><kbd>C</kbd>Cámara</span>
-          <span class="solo-teclado"><kbd>M</kbd>Mapa</span>
+          <span class="solo-teclado con-caja"><kbd>I</kbd><kbd>K</kbd>Cambios</span>
+          <span class="solo-teclado con-embrague"><kbd>J</kbd>Embrague</span>
+          <span class="solo-mando con-caja"><kbd>RB</kbd><kbd>LB</kbd>Cambios</span>
+          <span class="solo-teclado extra"><kbd>C</kbd>Cámara</span>
+          <span class="solo-teclado extra"><kbd>M</kbd>Mapa</span>
           <span class="solo-teclado"><kbd>Esc</kbd>Pausa</span>
           <span class="solo-mando"><kbd>RT</kbd><kbd>LT</kbd>Acelerar y frenar</span>
           <span class="solo-mando"><kbd>A</kbd><i class="handLabel">Freno de mano</i></span>
@@ -86,8 +91,9 @@
       </div>
       <div id="dash">
         <div id="limit" hidden></div>
-        <div id="numbers"><b id="speed">0</b><span><strong id="gear">N</strong><small>km/h</small></span></div>
-        <div id="rpm"><i></i></div>
+        <!-- La escala de vueltas la arma tablero.js según el motor. -->
+        <svg id="rpm" viewBox="0 0 224 178" aria-hidden="true"></svg>
+        <div id="numbers"><b id="speed">0</b><small>km/h</small><strong id="gear">N</strong></div>
       </div>
       <!-- No se ven manejando: los usan el menú, las fotos de la calle y las pruebas. -->
       <div class="fuera"><span id="coords"></span><span id="surface"></span><span id="distance"></span><button id="real" tabindex="-1"></button></div>
@@ -183,6 +189,19 @@
         <aside class="panel lado"><h2 id="shopCar"></h2><p id="shopVs"></p><div id="shopSpecs"></div></aside>
       </section>
 
+      <section data-pane="picadas" class="columna-y-ficha" aria-label="Picadas">
+        <div class="panel columna">
+          <header><h1>Picadas</h1></header>
+          <div class="curso"><small id="picRespeto"></small><b id="picRango"></b><i class="barra"><u id="picBarra"></u></i><small id="picTotal"></small></div>
+          <div class="cuerpo">
+            <div data-grupo="Rivales"><div id="picRivales" class="lista"></div></div>
+            <div data-grupo="Historial"><div id="picHistorial" class="lista"></div></div>
+            <div data-grupo="Marcas"><div id="picMarcas" class="ficha"></div></div>
+          </div>
+        </div>
+        <aside class="panel lado"><h2 id="picQuien"></h2><p id="picComo"></p><div id="picFicha"></div><p id="picNota"></p></aside>
+      </section>
+
       <section data-pane="ajustes" aria-label="Ajustes">
         <div class="panel columna">
           <header><h1>Ajustes</h1></header>
@@ -262,6 +281,7 @@
           <h2>Autos, sonido y letra</h2>
           <dl>
             <div><dt>Autos</dt><dd><a href="/autos/creditos.html" target="_blank">modelos 3D de Sketchfab · CC BY</a></dd></div>
+            <div><dt>Gente y animales</dt><dd><a href="/gente/creditos.html" target="_blank">cuerpos y ropa de MakeHuman · CC0</a>; <a href="/animales/creditos.html" target="_blank">animales propios</a></dd></div>
             <div><dt>Motores</dt><dd><a href="/sonido/creditos.html" target="_blank">grabaciones de Wikimedia Commons y Zenodo · CC BY</a></dd></div>
             <div><dt>Tipografía</dt><dd><a href="/fuente/OFL.txt" target="_blank">Archivo, de Omnibus-Type (Buenos Aires) · SIL Open Font License 1.1</a></dd></div>
             <div><dt>Motor gráfico y mapa</dt><dd><a href="https://threejs.org/" target="_blank">three.js</a> · <a href="https://leafletjs.com/" target="_blank">Leaflet</a></dd></div>

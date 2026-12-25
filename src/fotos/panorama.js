@@ -255,7 +255,7 @@ function hideTree(t) {
   t.hidden = true;
   const i = t.at;
   for (const [m, per] of [
-    [P.crowns, 3],
+    [P.crowns, P.matas || 3],
     [P.tops, 1],
     [P.trunks, 1],
     [P.far, 2],

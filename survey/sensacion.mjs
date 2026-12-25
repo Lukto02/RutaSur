@@ -4,8 +4,9 @@ import { writeFileSync } from "node:fs";
 import { vehicle, specFor } from "../src/fisica/physics.js";
 import { drive, place, attitude } from "../src/fisica/rigid.js";
 import { SURFACES } from "../src/fisica/surface.js";
+import { PROPIOS } from "../src/vehiculos/garaje.js";
 const H = 1 / 120, flat = () => 0, deg = (x) => (x * 180) / Math.PI, vel = (p) => Math.hypot(p.vx, p.vz);
-export const AUTOS = ["gol", "p208", "r12", "uno", "corolla", "hilux", "ka", "p504", "furgon"];
+export const AUTOS = [...PROPIOS, "ka"];
 const PISOS = { asfalto: [SURFACES.asfalto, 0], mojado: [SURFACES.asfalto, 1], tierra: [SURFACES.tierra, 0], pasto: [SURFACES.pasto, 0] };
 const piso = (n) => ({ s: new Array(4).fill(PISOS[n][0]), wet: PISOS[n][1] });
 export function auto(n, kmh, ground = flat) {

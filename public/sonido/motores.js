@@ -258,19 +258,35 @@ export const AUTOS = {
   // 1.6 de 8 válvulas: grueso, algo ronco en el medio.
   gol: { tono: 0.94, ral: "ralenti", pasa: 3300, pk: [[165, 1, 3], [520, 1.1, 3]], lp: 6000, cano: [2.9, 0.6], mec: 0.5, tiembla: 0.5 },
   // 1.6 de 16 válvulas: más fino y parejo, sube cantando.
-  p208: { tono: 1.05, ral: "ralentiB", pasa: 2500, pk: [[330, 1.2, 2.5], [1500, 0.9, 3]], lp: 8500, cano: [2.6, 0.35], aire: 0.8, mec: 0.4, tiembla: 0.25 },
+  p208: { tono: 1.05, ral: "ralentiB", pasa: 2500, pk: [[330, 1.2, 2.5], [1500, 0.9, 3]], lp: 8500, cano: [2.6, 0.35], aire: 0.8, mec: 0.4, tiembla: 0.25, pop: 0.05 },
   // Carburador, varillas y escape cortito: rasposo, medio, con ruido de válvulas.
   r12: { tono: 1.0, ral: "ralentiC", pasa: 4700, pk: [[260, 1.2, 4], [900, 1, 4], [90, 0.8, -4]], lp: 5200, cano: [2.3, 0.75], aire: 0.9, mec: 1.2, tiembla: 1, pop: 0.6 },
   // Fire 1.3: chico, agudo y metálico.
   uno: { tono: 1.13, ral: "ralentiC", pasa: 3900, pk: [[420, 1.1, 4], [1900, 1, 4], [110, 0.7, -4]], lp: 7000, cano: [2.1, 0.55], aire: 0.6, mec: 1, tiembla: 0.7, pop: 0.3 },
+  // 1.1 de varillas y escape cortito: finito y traqueteador.
+  r4: { tono: 0.98, ral: "ralentiC", pasa: 4000, pk: [[230, 1.2, 4], [820, 1, 4], [90, 0.8, -4]], lp: 5000, cano: [1.9, 0.7], aire: 0.9, mec: 1.3, tiembla: 1.1, pop: 0.5 },
+  // 1.6 de varillas y carburador: tranquilo, con ruido de válvulas.
+  p404: { tono: 0.93, ral: "ralentiC", pasa: 4400, pk: [[140, 1, 4], [430, 1, 3], [1500, 0.8, -2]], lp: 4600, cano: [3.1, 0.8], aire: 0.8, mec: 0.9, tiembla: 0.9, pop: 0.5 },
+  // 1.8 de dieciséis válvulas: lleno abajo, áspero arriba.
+  argo: { tono: 1.02, ral: "ralentiB", pasa: 3000, pk: [[180, 1, 3], [900, 0.9, 2.5]], lp: 6800, cano: [2.7, 0.5], aire: 0.8, mec: 0.35, tiembla: 0.25, pop: 0.1 },
+  // 1.6 de varillas a carburador: seco, más parejo que el del 12.
+  r9: { tono: 1.0, ral: "ralentiC", pasa: 4200, pk: [[160, 1, 3], [700, 1, 3], [2000, 0.8, -2]], lp: 5200, cano: [2.9, 0.7], aire: 0.7, mec: 0.75, tiembla: 0.6, pop: 0.4 },
+  // 2.0 de dieciséis válvulas, moderno y aislado.
+  duster: { tono: 0.97, ral: "ralentiB", pasa: 4600, pk: [[130, 1, 3], [520, 1, 2]], lp: 5200, cano: [3.4, 0.7], aire: 0.8, mec: 0.4, tiembla: 0.3, pop: 0.2 },
+  // 2.0 de ocho válvulas a inyección: lleno y parejo.
+  p405: { tono: 0.92, ral: "ralenti", pasa: 3300, pk: [[170, 1, 2], [600, 1, 2], [1800, 0.9, 3.5]], lp: 6500, cano: [3.1, 0.55], aire: 0.7, mec: 0.45, tiembla: 0.4, pop: 0.15 },
+  // 2.0 de aluminio con carburador doble: grave y lleno, ronco a fondo.
+  fuego: { tono: 0.9, ral: "ralenti", pasa: 4000, pk: [[150, 1.1, 4], [480, 1.1, 3.5], [1700, 0.9, 2]], lp: 6000, cano: [3.0, 0.7], aire: 0.9, mec: 0.7, tiembla: 0.6, pop: 0.5 },
+  // 1.3 de ocho válvulas a carburador: áspero y chillón arriba, con la chapa que acompaña.
+  spazio: { tono: 1.09, ral: "ralentiC", pasa: 4200, pk: [[310, 1.1, 4], [1300, 1, 4], [120, 0.8, -3]], lp: 6000, cano: [2.2, 0.7], aire: 0.8, mec: 1.1, tiembla: 0.9, pop: 0.5 },
   // 1.8 de 16 válvulas, bien silenciado.
-  corolla: { tono: 0.9, ral: "ralentiB", pasa: 2700, pk: [[210, 0.9, 2], [2200, 0.8, -4]], lp: 4800, cano: [3.2, 0.4], aire: 0.6, mec: 0.2, tiembla: 0.1, vol: 0.85 },
+  corolla: { tono: 0.9, ral: "ralentiB", pasa: 2700, pk: [[210, 0.9, 2], [2200, 0.8, -4]], lp: 4800, cano: [3.2, 0.4], aire: 0.6, mec: 0.2, tiembla: 0.1, pop: 0.03, vol: 0.85 },
   // 2.8 turbodiésel.
   hilux: { diesel: true, tono: 1, ral: "ralentiD", bajo: "diesel", alto: "diesel", pasa: 1600, suelta: "diesel", pk: [[120, 0.9, 3], [1700, 0.9, 4]], lp: 6000, cano: [3.6, 0.5], aire: 0.8, mec: 1, tiembla: 0.3, silba: 0.45, pop: 0 },
   // 2.0 de varillas, carburador: hondo, tranquilo, ronco a fondo.
   p504: { tono: 0.86, ral: "ralenti", pasa: 4500, pk: [[120, 0.9, 4], [380, 1, 3], [1500, 0.8, -2]], lp: 4400, cano: [3.4, 0.9], aire: 0.8, mec: 0.7, tiembla: 0.9, pop: 0.6 },
   // Kangoo 1.6 de 8 válvulas: caja vacía que retumba.
-  furgon: { tono: 0.97, ral: "ralentiC", pasa: 3300, pk: [[145, 1.6, 6], [700, 1, 2]], lp: 5000, cano: [3.0, 0.55], mec: 0.8, tiembla: 0.5, pop: 0.2 },
+  furgon: { tono: 0.95, ral: "ralentiC", pasa: 3300, pk: [[145, 1.6, 6.5], [700, 1, 2], [2300, 0.8, -4]], lp: 5000, cano: [3.0, 0.55], mec: 0.8, tiembla: 0.5, pop: 0.2 },
 };
 AUTOS.hilux4x4 = AUTOS.hilux;
 export const deAuto = (nombre, diesel) => ({ ...BASE, ...(AUTOS[nombre] || (diesel ? AUTOS.hilux : AUTOS.p208)) });
@@ -346,9 +362,52 @@ export class Cano {
 }
 
 /**
- * Un petardeo: nafta que se prende en el caño. Una onda en N (sube en décimas de milisegundo y chupa), que rebota en
- * el caño y le da el cuerpo grave; el chasquido, ruido de pocos milisegundos cortado en dos o tres; y la cola, el
- * fogonazo que se va y la calle que lo devuelve. Cada uno sale distinto. `sordo`: por el silenciador (los de fábrica).
+ * Estampidos de verdad, uno por uno (petardeos.bin, survey/petardeo-banco.mjs): de 15 a 50 ms, del más sordo al más filoso.
+ * Ley mu de 8 bits; pesa 34 KB y se abre de una.
+ */
+export class Petardos {
+  constructor(buffer) {
+    const dv = new DataView(buffer);
+    if (dv.getUint32(0, false) !== 0x52535031) throw new Error("petardeos.bin: formato desconocido");
+    const largo = dv.getUint32(4, true),
+      crudo = new Uint8Array(buffer, 8, largo);
+    let txt = "";
+    for (let i = 0; i < largo; i++) txt += String.fromCharCode(crudo[i]);
+    const cab = JSON.parse(txt),
+      by = new Uint8Array(buffer, 8 + largo);
+    this.sr = cab.sr;
+    this.golpes = cab.golpes.map((g) => {
+      const x = new Float32Array(g.n + 4);
+      let e = 0;
+      for (let i = 0; i < g.n; i++) {
+        const q = by[g.de + i] - 128;
+        x[i + 1] = (Math.sign(q) * (256 ** (Math.abs(q) / 127) - 1)) / 255;
+        e += x[i + 1] ** 2;
+      }
+      // Parejos en energía, no en pico: uno de 50 ms sonaba el doble que uno de 15.
+      return { x, n: g.n, brillo: g.brillo, k: Math.min(1, 3.2 / Math.sqrt(e)) };
+    });
+    this.vistos = [];
+  }
+  /** Uno parecido a `brillo` (0 sordo a 1 filoso) que no haya sonado recién. */
+  elegir(az, brillo) {
+    const N = this.golpes.length;
+    let i = 0;
+    for (let k = 0; k < 6; k++) {
+      i = clamp(Math.floor((brillo + 0.5 * (az.u() + az.u() - 1)) * N), 0, N - 1);
+      if (!this.vistos.includes(i)) break;
+    }
+    this.vistos.push(i);
+    if (this.vistos.length > 9) this.vistos.shift();
+    return this.golpes[i];
+  }
+}
+
+/**
+ * Un petardeo: nafta que se prende en el caño. Con petardeos.bin, un golpe grabado (o dos encimados: uno solo no alcanza para que
+ * no se repitan), corrido de tono según el caño, más el golpe de aire en el pecho. Hasta que llega el archivo, sintetizado: una
+ * onda en N (sube en décimas de milisegundo y chupa) que rebota en el caño, los modos de la chapa, un chasquido y la cola.
+ * Acá va seco: lo que devuelve la calle lo pone Calle (calle.js). `sordo`: por el silenciador (los de fábrica) o la distancia.
  */
 export class Estampido {
   constructor(sr, az) {
@@ -357,37 +416,57 @@ export class Estampido {
     this.t = 99;
     this.fin = 0;
     this.cano = new Cano(sr, 2);
-    this.eco = new Float32Array(16384);
-    this.ie = 0;
     this.gl = this.gr = 1;
     this.modos = [0, 1, 2].map(() => ({ c1: 0, c2: 0, k: 0, a: 0, b: 0 }));
-    this.b1 = this.b2 = this.g1 = this.g2 = this.ch = this.ch2 = this.ch3 = this.co = this.sa = 0;
+    this.capas = [0, 1].map(() => ({ g: null, p: 0, r: 1, a: 0, t: 0 }));
+    this.b1 = this.b2 = this.g1 = this.g2 = this.ch = this.ch2 = this.ch3 = this.co = this.s1 = this.s2 = 0;
   }
   libre() {
     return this.t > this.fin;
   }
-  disparar(f, a, largo = 2.6, sordo = 0, gl = 1, gr = 1) {
+  /** espera: a cuántos segundos de ahora pega. banco: un Petardos, o null. */
+  disparar(f, a, largo = 2.6, sordo = 0, gl = 1, gr = 1, espera = 0, banco = null) {
     const az = this.az,
       sr = this.sr;
-    this.t = 0;
+    this.t = -espera;
     this.a = a;
     this.gl = gl;
     this.gr = gr;
+    this.banco = banco;
     this.sube = 0.00025 + 0.0005 * az.u() + 0.0012 * sordo;
     this.d1 = (0.0016 + 0.0016 * az.u()) * (0.8 + 0.5 * f) * (1 + sordo);
     this.d2 = this.d1 * (1.8 + az.u());
+    // El golpe de aire en el pecho: una resonancia de 55 a 95 Hz que dura unas pocas vueltas.
+    const w = (2 * Math.PI * (52 + 42 * az.u())) / sr,
+      r = Math.exp(-1 / ((0.012 + 0.014 * f) * sr));
+    this.c1 = 2 * r * Math.cos(w);
+    this.c2 = -r * r;
+    this.k = (0.09 * Math.sin(w)) / (0.4 * this.d1 * sr);
+    this.b1 = this.b2 = this.s1 = this.s2 = 0;
+    // Dos polos: destapado apenas redondean el filo que agrega la saturación; tapado, bajan con lo que hay en el medio.
+    this.as = 1 - Math.exp((-2 * Math.PI * 13000 * 0.055 ** sordo) / sr);
+    if (banco) {
+      const brillo = 0.42 + 0.35 * f - 0.3 * sordo,
+        tono = (banco.sr / sr) * (2.6 / largo) ** 0.3,
+        doble = az.u() < 0.35 + 0.35 * f;
+      for (let i = 0; i < 2; i++) {
+        const c = this.capas[i];
+        c.g = i && !doble ? null : banco.elegir(az, brillo);
+        c.r = tono * (0.8 + 0.42 * az.u()) * (i ? 1.1 : 1.08 - 0.2 * f);
+        c.p = 0;
+        c.a = (i ? 0.35 + 0.4 * az.u() : 1) * (az.u() < 0.5 ? -1 : 1) * (c.g?.k || 0);
+        c.t = i ? 0.003 + 0.014 * az.u() : 0;
+      }
+      this.pecho = 0.12 + 0.3 * f;
+      this.fuerza = 1.6 + 1.6 * f;
+      this.fin = 0.09;
+      return;
+    }
     this.cano.largo(sr, largo * (0.55 + 0.35 * az.u()));
     this.cano.x.fill(0);
     this.g1 = this.g2 = 0;
     this.ag = 1 - Math.exp((-2 * Math.PI * 150) / sr);
     this.vuelve = 0.5 + 0.25 * az.u();
-    // El golpe de aire en el pecho: una resonancia de 55 a 95 Hz que dura unas pocas vueltas.
-    const w = (2 * Math.PI * (52 + 42 * az.u())) / sr,
-      r = Math.exp(-1 / ((0.016 + 0.018 * f) * sr));
-    this.c1 = 2 * r * Math.cos(w);
-    this.c2 = -r * r;
-    this.k = (0.09 * Math.sin(w)) / (0.4 * this.d1 * sr);
-    this.b1 = this.b2 = 0;
     // Lo que canta la chapa del caño y del silenciador: tres modos cortos, siempre en otro lugar.
     for (let i = 0; i < 3; i++) {
       const m = this.modos[i],
@@ -404,31 +483,66 @@ export class Estampido {
     this.ach = 1 - Math.exp((-2 * Math.PI * (1700 + 2300 * az.u()) * (1 - 0.75 * sordo)) / sr);
     // Uno a tres rebrotes del chasquido.
     this.reb = [0.004 + 0.008 * az.u(), 0.012 + 0.014 * az.u(), az.u() < 0.5 ? 0.028 + 0.02 * az.u() : 9];
-    this.cola = 0.05 + 0.07 * f;
+    this.cola = 0.03 + 0.04 * f;
     this.nco = 0.1 + 0.12 * f;
-    this.ecos = [0.017 + 0.01 * az.u(), 0.039 + 0.015 * az.u(), 0.071 + 0.03 * az.u(), 0.118 + 0.05 * az.u()].map((s) => Math.round(s * sr));
-    this.eco.fill(0);
-    this.fin = 0.55;
+    this.fin = 0.3;
+  }
+  // Onda en N.
+  onda(t) {
+    if (t < this.sube) return t / this.sube;
+    if (t < this.sube + this.d1) return 1 - ((t - this.sube) / this.d1) * 1.55;
+    if (t < this.sube + this.d1 + this.d2) return -0.55 * (1 - (t - this.sube - this.d1) / this.d2);
+    return 0;
   }
   muestra() {
     const t = this.t;
     if (t > this.fin) return 0;
     this.t += 1 / this.sr;
+    if (t < 0) return 0;
+    const n = this.onda(t),
+      bom = this.c1 * this.b1 + this.c2 * this.b2 + n * this.k;
+    this.b2 = this.b1;
+    this.b1 = bom;
+    let y;
+    if (this.banco) {
+      y = 0;
+      for (let i = 0; i < 2; i++) {
+        const c = this.capas[i];
+        if (!c.g || t < c.t) continue;
+        const k = c.p | 0;
+        if (k >= c.g.n) {
+          c.g = null;
+          continue;
+        }
+        const x = c.g.x,
+          q = c.p - k;
+        // Cúbica entre muestras, como los motores: lineal apaga justo el chasquido.
+        const p0 = x[k - 1] || 0,
+          p1 = x[k],
+          p2 = x[k + 1],
+          p3 = x[k + 2],
+          m = 0.5 * (p2 - p0),
+          u = p1 - p2,
+          w = m + u,
+          z = w + 0.5 * (p3 - p1) + u;
+        y += (((z * q - (w + z)) * q + m) * q + p1) * c.a;
+        c.p += c.r;
+      }
+      y = Math.tanh((y + bom * this.pecho) * this.fuerza) / Math.tanh(this.fuerza);
+    } else y = this.sintetico(t, n, bom);
+    this.s1 += (y - this.s1) * this.as;
+    y = this.s2 += (this.s1 - this.s2) * this.as;
+    const cierre = t > this.fin - 0.03 ? (this.fin - t) / 0.03 : 1;
+    return y * this.a * cierre;
+  }
+  sintetico(t, n, bom) {
     const az = this.az;
-    // Onda en N.
-    let n = 0;
-    if (t < this.sube) n = t / this.sube;
-    else if (t < this.sube + this.d1) n = 1 - ((t - this.sube) / this.d1) * 1.55;
-    else if (t < this.sube + this.d1 + this.d2) n = -0.55 * (1 - (t - this.sube - this.d1) / this.d2);
     // El caño, sin lo de abajo de ~150 Hz: en una grabación de verdad ahí hay menos del 5 % y acá se comía el golpe.
     let c = this.cano.run(n, this.vuelve);
     this.g1 += (c - this.g1) * this.ag;
     c -= this.g1;
     this.g2 += (c - this.g2) * this.ag;
     c -= this.g2;
-    const bom = this.c1 * this.b1 + this.c2 * this.b2 + n * this.k;
-    this.b2 = this.b1;
-    this.b1 = bom;
     let mod = 0;
     for (let i = 0; i < 3; i++) {
       const m = this.modos[i],
@@ -436,7 +550,6 @@ export class Estampido {
       m.b = m.a;
       mod += m.a = v;
     }
-    // Chasquido.
     let e = Math.exp(-t / this.tch);
     for (let i = 0; i < 3; i++) if (t > this.reb[i]) e += (0.45 - 0.1 * i) * Math.exp(-(t - this.reb[i]) / (this.tch * 0.8));
     const r = az.n();
@@ -447,17 +560,6 @@ export class Estampido {
     // Fogonazo: ruido grave que se apaga.
     this.co += (az.n() - this.co) * 0.07;
     const cola = this.co * this.nco * Math.exp(-t / this.cola) * (1 - Math.exp(-t / 0.004)) * 2.6;
-    let y = Math.tanh((c * 0.42 + bom + mod + chas + cola) * 1.1);
-    // La calle: cuatro rebotes, cada vez más apagados.
-    const E = this.eco,
-      q = this.ie;
-    E[q] = y;
-    let v = 0;
-    for (let i = 0; i < 4; i++) v += E[(q - this.ecos[i]) & 16383] * (0.17 - 0.035 * i);
-    this.sa += (v - this.sa) * 0.16;
-    E[q] += this.sa * 0.5;
-    this.ie = (q + 1) & 16383;
-    const cierre = t > this.fin - 0.06 ? (this.fin - t) / 0.06 : 1;
-    return (y + this.sa) * this.a * cierre;
+    return Math.tanh((c * 0.42 + bom + mod + chas + cola) * 1.1);
   }
 }

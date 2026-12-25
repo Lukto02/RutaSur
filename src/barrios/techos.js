@@ -28,8 +28,8 @@ export const TECHOS = {
   nea: { chapa: 0.74, pretil: 0.22, empinado: 0.36, alero: 0.65, colores: [...GALVANIZADA, [0x8a4634, 2], [0x4d6b57, 1]], cenefa: 0xe8e2d4 },
   misiones: { chapa: 0.85, pretil: 0.1, empinado: 0.42, alero: 0.7, colores: [[0xaab0b1, 4], [0x8b5a44, 3], [0x8a4634, 2], [0x4d6b57, 1]], cenefa: 0xd9d2c2 },
   valle: { chapa: 0.6, pretil: 0.2, empinado: 0.34, alero: 0.45, colores: [[0xaab0b1, 4], [0x7c8084, 2], [0x7a4236, 1], [0x48604f, 1]], cenefa: 0x5a4636 },
-  patagonia: { chapa: 0.75, pretil: 0.05, empinado: 0.52, alero: 0.35, colores: [[0x9c3a2e, 3], [0x3f6b4c, 3], [0x3c5a85, 2], [0x9da3a5, 4], [0x5b5f63, 2]], cenefa: 0xe9e6de },
-  fueguino: { chapa: 0.85, pretil: 0.02, empinado: 0.68, alero: 0.4, colores: [[0x9c3a2e, 3], [0x3f6b4c, 3], [0x3c5a85, 2], [0x6d7276, 4], [0x3d4043, 2]], cenefa: 0xefece4 },
+  patagonia: { chapa: 0.75, pretil: 0.05, empinado: 0.52, alero: 0.35, colores: [[0x8a463b, 3], [0x3f6b4c, 3], [0x3c5a85, 2], [0x9da3a5, 4], [0x5b5f63, 2]], cenefa: 0xe9e6de },
+  fueguino: { chapa: 0.85, pretil: 0.02, empinado: 0.68, alero: 0.4, colores: [[0x8a463b, 3], [0x3f6b4c, 3], [0x3c5a85, 2], [0x6d7276, 4], [0x3d4043, 2]], cenefa: 0xefece4 },
   andino: { chapa: 0.8, pretil: 0, empinado: 0.78, alero: 0.6, colores: [[0x3f4a3f, 3], [0x2f4436, 3], [0x3d3f42, 4], [0x6b2f26, 2]], cenefa: 0x4a3222 },
 };
 
@@ -93,6 +93,12 @@ export function techoPara({ censo, look, seed, house, area, chalet }) {
   }
   return out;
 }
+
+/**
+ * De qué se dibuja un techo: "teja", "chapa" o "losa". Un faldón que no es de teja es de chapa, lo haya decidido `techoPara` o no: los
+ * locales, las iglesias y las casas de tres pisos de Esquel o Comodoro quedaban con un plano rojo sin ondas.
+ */
+export const cubiertaDe = ({ tc, pitch, teja, industrial, metal }) => (pitch >= 1 && pitch <= 3 && teja && !industrial && !metal ? "teja" : tc || pitch >= 1 ? "chapa" : "losa");
 
 /** Color [r, g, b] sRGB de 0 a 1 de una chapa medida: la foto trae el sol y el óxido; se apaga la saturación. */
 export function chapaMedida(r, g, b) {

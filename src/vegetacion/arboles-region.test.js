@@ -1,11 +1,10 @@
-// Arbolado de vereda por región: toda especie que nombra regional.js existe en foliage.js, y no hay especies tropicales en el sur.
+// Arbolado de vereda por región: toda especie que nombra regional.js existe en especies.js, y no hay especies tropicales en el sur.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { ESPECIES } from "./especies.js";
 import { ESTILOS, regional } from "../barrios/regional.js";
 
-const src = readFileSync("src/vegetacion/foliage.js", "utf8");
-const existe = (sp) => new RegExp(`(^|[\\s{,"'])${sp}"?'?\\s*:`, "m").test(src);
+const existe = (sp) => !!ESPECIES[sp];
 
 const LUGARES = [[-27.38, -55.91], [-27.45, -58.98], [-26.82, -65.21], [-24.79, -65.41], [-23.577, -65.396], [-31.54, -68.53], [-32.89, -68.84], [-38.95, -68.06], [-41.13, -71.3], [-45.86, -67.49], [-54.8, -68.3], [-34.6, -58.4], [-31.41, -64.19], [-27.79, -64.26]];
 

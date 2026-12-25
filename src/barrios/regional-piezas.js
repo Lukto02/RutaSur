@@ -10,6 +10,7 @@ import { weathered } from "./walls.js";
 import { Anotador } from "./vidrios.js";
 import { FRONTS } from "./frentes.js";
 import { techoPB } from "./cuadra.js";
+import { apagar, LOSA_GLSL } from "./azoteas.js"; // techos planos
 
 // Franjas del atlas regional: frente (planta baja, con la distribución de frentes.js), alto (pisos
 // de arriba, con ventanas) y costado (liso). null: el atlas de siempre de suburb.js.
@@ -504,14 +505,15 @@ export function tejaColor(color, seed) {
 // Chapa acanalada (techos.js): `chapaColor` marca el color con +4 en el verde (son floats); el vértice saca la
 // marca y el fragmento dibuja la onda, las hojas de un metro con su solape y el óxido que baja.
 export function chapaColor(color, seed) {
-  const c = color.clone().multiplyScalar(0.92 + (((seed >>> 4) % 9) / 8) * 0.16);
+  // La pintura de chapa se lava con el sol: el rojo oscuro de la cordillera (0x6b2f26) salía bermellón puro al mediodía (El Bolsón, Esquel).
+  const c = apagar(color.clone(), 0.27).multiplyScalar(0.92 + (((seed >>> 4) % 9) / 8) * 0.16);
   c.g += 4;
   return c;
 }
 const tejaVertex = `
 chapaK = 0.;
 #ifdef USE_COLOR
-chapaK = step(3.5, vColor.g);
+chapaK = floor(vColor.g * .25 + .001); // 1: chapa; de 2 en adelante, losa y su rumbo (azoteas.js)
 vColor.g -= 4. * chapaK;
 #endif
 tejaPos = (modelMatrix * vec4(transformed, 1.)).xyz;
@@ -520,12 +522,17 @@ tejaN = normalize(mat3(modelMatrix) * objectNormal);
 const tejaFragment = `
 #include <normal_fragment_maps>
 #ifdef USE_COLOR
-if (chapaK > .5) {
+// Un techo blanco medido por el satélite no es papel: tiene tierra y refleja un tercio (con la mitad seguía saliendo quemado). Al sol, media manzana de Rosario era un blanco quemado.
+if (chapaK > .5) diffuseColor.rgb *= min(1., .3 / max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, .001)));
+if (chapaK > 1.5 && abs(tejaN.y) > .7) {${LOSA_GLSL}
+} else if (chapaK > .5 && chapaK < 1.5) {
   vec3 tn = normalize(tejaN);
   tn *= tn.y < 0. ? -1. : 1.;
   vec2 down = normalize(tn.xz + 1e-5), along = vec2(-down.y, down.x);
   float u = dot(tejaPos.xz, along), v = -dot(tejaPos.xz, down) / max(tn.y, .2);
   float dist = length(cameraPosition - tejaPos), near = 1. - smoothstep(22., 75., dist);
+  // Mirada rasante: con menos de cuatro píxeles por onda (13 cm) hacía aguas en vez de chapa.
+  near *= 1. - smoothstep(.03, .06, dist * .0013 / max(.05, abs(dot(tn, cameraPosition - tejaPos)) / dist));
   // Hojas de 1 m por 3 m: cada una con su brillo; el solape, una línea oscura.
   vec2 hoja = floor(vec2(u, v / 3.));
   float h1 = fract(sin(dot(hoja, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(sin(dot(floor(vec2(u * 2.3, 1.)), vec2(39.346, 11.135))) * 24634.63);
@@ -541,8 +548,10 @@ if (chapaK > .5) {
   float franja = smoothstep(1. - .8 * oxida, 1.15 - .5 * oxida, h2) * smoothstep(.15, 1., fract(v / 3. + h1));
   float gasto = mix(franja, .3 * oxida, lejosO) * (.35 + .5 * oxida);
   // Hojas enteras ya picadas en los techos más viejos.
-  gasto = max(gasto, step(h1, .5 * oxida - .12) * (.4 + .3 * fract(h1 * 31.)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, oxido * (.5 + dot(diffuseColor.rgb, vec3(.7))), gasto);
+  // Con medio tono: a 0,4-0,7 el techo de un galpón era un damero de chapas naranjas.
+  gasto = max(gasto, step(h1, .4 * oxida - .12) * (.16 + .24 * fract(h1 * 31.)));
+  // Sobre pintura oscura el óxido es oscuro: a .5 de base, los techos verdes y negros de Esquel eran un camuflaje naranja.
+  diffuseColor.rgb = mix(diffuseColor.rgb, oxido * (.1 + dot(diffuseColor.rgb, vec3(1.))), gasto);
   diffuseColor.rgb *= (.88 + .2 * h1) * (1. + near * (.16 * onda - corte));
   normal = normalize(normal + normalize(mat3(viewMatrix) * vec3(along.x, 0., along.y)) * cos(u * 48.33) * .4 * near);
 } else {
@@ -599,7 +608,7 @@ export function tejado(material) {
     shader.vertexShader = "varying vec3 tejaPos; varying vec3 tejaN; varying float chapaK;\n" + shader.vertexShader.replace("#include <fog_vertex>", tejaVertex);
     shader.fragmentShader = "varying vec3 tejaPos; varying vec3 tejaN; varying float chapaK;\n" + shader.fragmentShader.replace("#include <normal_fragment_maps>", tejaFragment);
   };
-  material.customProgramCacheKey = () => prevKey.call(material) + "|tejas-chapa";
+  material.customProgramCacheKey = () => prevKey.call(material) + "|tejas-chapa-losa";
   material.needsUpdate = true;
   return material;
 }

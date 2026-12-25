@@ -30,6 +30,19 @@ test("en barranca la planta baja no se entierra, la puerta tiene alto de piso y 
     }
   }
 });
+test("una casa de un piso medida en 5 m no estira la puerta: el dibujo llega a 4,2 m y lo de arriba es pretil", () => {
+  for (const H of [4.4, 5]) {
+    const foot = pisadas(() => 5, 0, 0, 10, 0, 0, -1, 1, 5, H);
+    assert.ok(foot, "parte el frente aunque la vereda esté a nivel");
+    const t = techoPB(foot[0], 5 + H, H);
+    assert.ok(t - foot[0] <= 4.2 + 1e-9);
+    assert.deepEqual(rellenoPB(foot[0], 5 + H, H).map(([a, b, v]) => [a === t, Math.abs(b - 5 - H) < 1e-9, v]), [[true, true, false]]);
+  }
+  // Un galpón sí: su portón ocupa el alto que tenga. Y un piso común no se parte.
+  assert.equal(pisadas(() => 5, 0, 0, 10, 0, 0, -1, 1, 5, 7, Infinity), null);
+  assert.equal(techoPB(5, 12, 7, Infinity), 12);
+  assert.equal(pisadas(() => 5, 0, 0, 10, 0, 0, -1, 1, 5, 3.6), null);
+});
 test("un bloque largo se parte en lotes de unos 8,66 m que cubren todo el frente", () => {
   assert.equal(lotes(12, 5), null);
   for (const seed of [1, 77, 4021]) {

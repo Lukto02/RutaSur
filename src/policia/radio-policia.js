@@ -1,5 +1,7 @@
 // Lo que se escucha de la radio policial durante una persecución (police.js la pide por `id`). Frases cortas, para leer manejando.
-const AUTOS = { gol: "un Gol", p208: "un 208", r12: "un Renault 12", uno: "un Fiat Uno", corolla: "un Corolla", hilux: "una Hilux", p504: "un 504", furgon: "un furgón" };
+import { suma } from "../vehiculos/garaje.js";
+const AUTOS = { gol: "un Gol", p208: "un 208", r12: "un Renault 12", corolla: "un Corolla", hilux: "una Hilux", p504: "un 504", furgon: "un furgón" };
+suma(AUTOS, "radio");
 const RUMBOS = ["al norte", "al este", "al sur", "al oeste"];
 
 // {a}: el auto; {c}: la calle con "por", o para dónde va; {n}: el móvil.
@@ -9,7 +11,12 @@ const FRASES = {
   sube: ["Mandame otro móvil que solo no puedo", "Base, necesito apoyo, va {c}", "¿Quién anda cerca? Se nos va {c}"],
   todos: ["A todos los móviles: ciérrenle el paso", "Que vengan todos, este no para más"],
   apoyo: ["Móvil {n}: estoy cerca, voy para allá", "Móvil {n} en camino", "Aguantame que llego, móvil {n}"],
+  reparten: ["Se abren: yo me llevo al otro", "Vos seguí a ese, que el otro es mío", "Móvil {n}: voy atrás del que largó con él"],
+  otrocae: ["Al otro ya lo tenemos", "Móvil {n}: paró el otro, me quedo con él"],
   corta: ["Yo le corto por la otra", "Móvil {n}: lo espero en la esquina", "Seguilo vos que yo le salgo adelante"],
+  paralela: ["Seguilo vos, yo voy por la de al lado", "Móvil {n}: le voy a la par por la otra calle", "Le tapo la doblada, voy por la paralela"],
+  guarda: ["Me quedo en la salida, por acá no pasa", "Móvil {n}: cuido la avenida, ustedes revisen adentro", "Yo miro la esquina, den la vuelta manzana"],
+  vecino: ["Llamó un vecino: escuchó ruido {c}", "Base a móviles: nos avisan que pasó {c}", "Lo vieron {c}, vayan para ahí"],
   encierra: ["Cerralo, cerralo que afloja", "Me le pongo adelante, vos quedate atrás"],
   aparea: ["Me le pongo al lado", "¡Pará el auto, flaco!"],
   empuja: ["Le toco la cola a ver si para", "Ahí va, lo empujo"],

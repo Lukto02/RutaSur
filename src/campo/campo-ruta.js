@@ -4,6 +4,9 @@
 const CELDA = 25,
   // De lejos: al lado de una autopista del conurbano hay pocas calles a 150 m, pero la ciudad sigue ahí.
   LEJOS = { radio: 400, campo: 700, pueblo: 1200 },
+  // La autopista mira más lejos y pide más: sus dos colectoras de tierra, a 40 m, sumaban como un barrio y una mano salía de tres carriles y
+  // la otra de dos (Córdoba–Rosario). Dos colectoras y dos cruces dan 2.350; la ciudad de un solo lado, 3.800. Las vecinas llegan a 600 m.
+  AUTOPISTA = { radio: 600, campo: 2400, pueblo: 3800 },
   // Metros de calle de barrio alrededor (pesan menos cuanto más lejos): una manzana de 100 m da unos 470, un cruce de
   // campo menos de 150 y un pueblo de un solo lado de la ruta, 230.
   CERCA = { radio: 150, campo: 150, pueblo: 330 },
@@ -40,8 +43,10 @@ export function campoDeCalles(calles) {
     const t = Math.min(1, (pueblo - s) / (pueblo - campo));
     return t * t * (3 - 2 * t);
   };
-  return (x, z) => {
+  const campo = (x, z) => {
     const c = de(x, z, CERCA);
     return c && Math.min(c, de(x, z, LEJOS));
   };
+  campo.autopista = (x, z) => de(x, z, AUTOPISTA);
+  return campo;
 }

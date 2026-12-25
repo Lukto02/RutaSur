@@ -1,7 +1,7 @@
 // node --test linea.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aPie, anchos, cerrarFrentes, lineaDe, parcelar, superficie } from "./linea.js";
+import { aPie, anchos, cerrarFrentes, deCorrido, lineaDe, parcelar, superficie } from "./linea.js";
 import { armarLote } from "./lotes.js";
 
 // Una manzana de 100 m con sus cuatro calles de 8 m y casas a 5 m de la vereda, con huecos.
@@ -127,4 +127,109 @@ test("la ochava de un edificio de esquina no queda detrás de una tapia", () => 
   const r = correr(casas);
   // Sobre la diagonal, entre la esquina y la ochava, no hay nada nuevo.
   for (const v of [...r.lotes.map((l) => l.p), ...r.casas.filter((h) => h.relleno).map((h) => h.vertices)]) assert.ok(!v.some(([x, z]) => x > 0 && z > 0 && x + z < 20), JSON.stringify(v));
+});
+
+// Cuatro manzanas sobre una avenida: tres llenas y sobre la línea, y una (la tercera) con las casas hundidas y huecos. Partida en los cruces, como la
+// deja nudos.js, o de corrido, como venía antes.
+const avenida = (partida) => {
+  const largo = 4 * M,
+    eje = partida ? [0, 1, 2, 3].map((k) => [k * M, 0, (k + 1) * M, 0]) : [[0, 0, largo, 0]],
+    otras = [0, 1, 2, 3, 4].flatMap((k) => [[k * M, 0, k * M, 90], [k * M, -90, k * M, 0]]),
+    vias = [...eje, ...otras].map((q) => [...q, W, "minor"]),
+    casas = [];
+  for (let k = 0; k < 4; k++)
+    for (let x = k * M + 8; x < k * M + 84; x += 14) if (k !== 2 || x < k * M + 60) casas.push(caja(x, k === 2 ? 9.5 : 7, x + (k === 2 ? 11 : 13.8), 28));
+  for (let x = 8; x < largo; x += 30) casas.push(caja(x, 34, x + 29, 90), caja(x, -90, x + 29, -30));
+  const g = cerrarFrentes(casas, vias, { calle: (x, z, pad = 0, ig) => vias.find((r) => r !== ig && distancia(x, z, r) < r[4] / 2 + pad) });
+  let r;
+  do r = g.next();
+  while (!r.done);
+  // Metros con una pared a menos de 5,2 m del cordón, por cuadra.
+  return [0, 1, 2, 3].map((k) => {
+    let m = 0;
+    for (let x = k * M + 8; x < (k + 1) * M - 8; x++)
+      if (r.value.casas.some(({ vertices: v }) => v.some(([a, b], i) => { const [c, d] = v[(i + 1) % v.length]; return x >= Math.min(a, c) && x < Math.max(a, c) && Math.max(b, d) < W / 2 + 5.2 && Math.min(b, d) > 0; }))) m++;
+    return m;
+  });
+};
+
+test("una cuadra céntrica no pierde su frente porque la calle venga partida en los cruces", () => {
+  const corrida = avenida(false),
+    partida = avenida(true);
+  assert.ok(corrida[2] > 60, `de corrido se cierra: ${corrida}`);
+  partida.forEach((m, k) => assert.ok(m >= corrida[k] - 12, `cuadra ${k}: ${m} m partida, ${corrida[k]} m de corrido`));
+});
+
+test("la calle se arma con los tramos que siguen derecho en un cruce, y nada más", () => {
+  const v = (...q) => [...q, W, "minor"],
+    a = v(0, 0, 100, 0),
+    b = v(200, 0.3, 100, 0), // la siguiente, dibujada al revés: es otra mano, no se junta
+    c = v(100, 0, 200, 0),
+    d = v(200, 0, 270, 70), // dobla
+    n = v(100, 0, 100, 80),
+    s = v(100, -80, 100, 0),
+    e = v(200, 0, 200, 80),
+    f = v(200, -80, 200, 0),
+    de = deCorrido([a, b, c, d, n, s, e, f]);
+  assert.equal(de.get(c), a);
+  assert.equal(de.get(b), b);
+  assert.equal(de.get(d), d);
+
+  assert.equal(de.get(n), de.get(s));
+  assert.equal(de.size, 8);
+  // Sin cruce (dos brazos) no hay nada que juntar: ahí la calle ya cambiaba de tramo antes.
+  assert.equal(deCorrido([a, c]).get(c), c);
+});
+
+test("la casa de una esquina en ángulo que corren dos calles no vuelve a quedar encima de la calzada", () => {
+  // Trelew, -43.25298, -65.31125, reducido a lo que hace falta: la primera calle la sacaba de la calzada, la segunda la metía en la vereda y se
+  // deshacían las dos.
+  const vias = [[-200.83,353.54,-152.12,464.45,7,"minor"], [-261.29,512.73,-207.36,488.81,7.6,"tertiary"], [-207.36,488.81,-158.21,599.73,7.6,"tertiary"], [-207.36,488.81,-152.12,464.45,7.6,"tertiary"], [-229.54,439.22,-207.36,488.81,7.6,"tertiary"]],
+    plantas = [
+      [[-240.85, 494.47], [-249.11, 474.89], [-239.98, 470.98], [-231.71, 490.12]],
+      [[-236.5, 479.24], [-225.19, 474.02], [-221.71, 481.42], [-223.02, 486.2], [-231.71, 490.12]],
+      [[-193.44, 495.77], [-180.39, 490.12], [-181.69, 487.07], [-174.73, 484.03], [-157.77, 522.74], [-161.69, 524.48], [-145.67, 560.41], [-161.7, 567.5]],
+      [[-157.77, 522.74], [-169.95, 494.47], [-145.16, 483.59], [-132.54, 511.43]],
+      [[-114.27, 497.51], [-98.18, 490.55], [-95.57, 497.08], [-98.62, 498.38], [-95.57, 505.77], [-92.53, 504.47], [-87.74, 515.34], [-107.75, 524.04], [-112.1, 513.6], [-104.7, 510.12], [-108.18, 502.29], [-111.66, 504.03]],
+      [[-191.26, 471.85], [-199.53, 475.76], [-203.88, 474.46], [-208.23, 463.58], [-196.92, 458.8]],
+      [[-196.92, 458.8], [-175.6, 448.79], [-169.51, 462.28], [-191.26, 471.85]],
+      [[-175.6, 448.79], [-165.8, 444.48], [-160.17, 457.3], [-160.38, 457.93], [-169.51, 462.28]],
+      [[-198.66, 429.66], [-192.13, 427.05], [-188.22, 435.75], [-215.19, 447.92], [-219.54, 438.79]],
+      [[-192.13, 427.05], [-176.46, 420.21], [-172.63, 428.95], [-188.22, 435.75]],
+      [[-163.96, 426.3], [-151.25, 420.52], [-147.77, 428.79], [-151.68, 430.09], [-142.55, 450.1], [-151.73, 454.14]],
+      [[-165.8, 444.48], [-186.48, 453.58], [-193, 438.35], [-172.61, 428.98]],
+      [[-151.68, 430.09], [-140.81, 425.74], [-132.11, 445.31], [-142.55, 450.1]],
+      [[-159.08, 380.07], [-163.43, 370.5], [-143.42, 361.37], [-139.07, 371.81]],
+      [[-180, 389.77], [-139.07, 371.81], [-134.72, 380.94], [-176.16, 398.52]],
+      [[-172.56, 374.42], [-181.26, 355.28], [-166.03, 348.75], [-157.34, 367.46]],
+      [[-184.54, 379.43], [-163.43, 370.5], [-159.08, 380.07], [-180.02, 389.74]],
+      [[-189.16, 368.92], [-184.74, 367.02], [-179.95, 377.46], [-184.55, 379.43]],
+      [[-190.07, 389.23], [-197.35, 392.68], [-199.96, 386.16], [-214.32, 392.25], [-218.23, 383.55], [-196.74, 374.04]],
+      [[-152.46, 398.96], [-148.2, 407.91], [-168.18, 416.7], [-172.16, 407.63]],
+      [[-176.47, 420.2], [-198.66, 429.66], [-203.01, 419.65], [-180.92, 410.07]],
+      [[-202.14, 410.08], [-204.75, 403.99], [-186.96, 396.31], [-184.36, 402.23]],
+      [[-226.58, 420.77], [-242.15, 386.16], [-241.28, 382.24], [-222.58, 373.98], [-214.32, 392.25], [-210.4, 390.94], [-202.23, 409.87]],
+      [[-215.19, 447.92], [-193, 438.35], [-188.65, 448.36], [-210.84, 457.93]],
+      [[-210.84, 457.93], [-188.65, 448.36], [-186.48, 453.58], [-208.23, 463.58]],
+      [[-225.19, 474.02], [-236.5, 479.24], [-239.98, 470.98], [-228.67, 466.19]],
+      [[-233.02, 456.62], [-261.73, 468.8], [-266.08, 458.8], [-237.37, 446.18]],
+      [[-253.46, 465.32], [-233.02, 456.62], [-228.67, 466.19], [-249.11, 474.89]],
+      [[-249.11, 474.89], [-240.85, 494.47], [-253.9, 500.12], [-262.16, 480.55]],
+    ],
+    calle = (x, z, pad = 0, ig) => vias.find((r) => r !== ig && distancia(x, z, r) < r[4] / 2 + pad),
+    medio = (v, k) => v.reduce((s, p) => s + p[k], 0) / v.length,
+    casas = plantas.map((vertices) => ({ vertices, x: medio(vertices, 0), z: medio(vertices, 1), h: 6 })),
+    esquina = casas.find((h) => Math.hypot(h.x + 166.3, h.z - 454.1) < 4);
+  esquina.osm = true;
+  const g = cerrarFrentes(casas, vias, { calle });
+  let r;
+  do r = g.next();
+  while (!r.done);
+  const v = r.value.casas.find((h) => h.osm).vertices;
+  for (let k = 0; k < v.length; k++)
+    for (let t = 0; t < 1; t += 0.05) {
+      const [a, b] = v[k], [c, d] = v[(k + 1) % v.length];
+      assert.ok(!calle(a + (c - a) * t, b + (d - b) * t, 2.35), `pared ${k} a menos de 2,35 m del cordón`);
+    }
+  assert.ok(r.value.casas.every((h) => !("previas" in h)), "no quedan copias guardadas");
 });

@@ -27,7 +27,13 @@ import { caras } from "../terreno/contencion.js";
 import { CARTELES, LOCALES, colorTorre, enLadera, ladrilloVisto, lotes, pisadas, pisosBajos, plantaBaja, rellenoPB, retiro, techoPB, vanosDeBalcon } from "./cuadra.js";
 import { pintarCarteles, pintarLocales } from "./locales.js";
 import { REGION_STRIPS, regionalWalls, regionalWall, regionalPieces, chimenea, tejado, isTeja, tejaColor, moldurasCerca, chapaColor } from "./regional-piezas.js";
-import { techoPara, faldones, mediaAgua, chapaMedida } from "./techos.js"; // qué techo lleva según el censo y la región
+import { techoPara, faldones, mediaAgua, chapaMedida, cubiertaDe } from "./techos.js"; // qué techo lleva según el censo y la región
+import { AULAS, FRANJAS, ROTULO, ROTULOS, SIN_SOMBRA, conBalcones, franjaAlta, franjaCiega, pintarFachada, tinteCortina } from "./fachadas.js";
+import { AVENIDA, eje, sinComercios } from "./eje.js"; // la avenida comercial
+import { tapada } from "./vecinas.js"; // el borde entre teselas
+import { armarMuelle } from "./muelles.js"; // edificios sobre el agua
+import { conductos, losaColor, sobreTecho } from "./azoteas.js"; // lo que se ve de un techo plano
+import { colorDeNave, glorietaDePlaza, hiper, institucional, nave, naveDeCerca } from "./naves.js"; // galpones, hipermercados, escuelas y hospitales
 export function readHouses(bytes, ox, oz, size) {
   const houses = [],
     view = new DataView(bytes);
@@ -55,7 +61,8 @@ export function readHouses(bytes, ox, oz, size) {
 // costados y fondos, 10 y 11 locales (vidriera, persianas metálicas), 12 piso de departamentos con
 // puertas-ventana a los balcones, 13 muro cortina de vidrio, 14 fábrica de ladrillo, 15 a 18 más plantas
 // bajas (LOCALES de cuadra.js, de a medio módulo), 19 carteles de los locales.
-const WALL_STRIPS = 20;
+// 20 a 29: medianeras, más frentes de edificio, galpones, escuelas y sus rótulos (fachadas.js).
+const WALL_STRIPS = FRANJAS;
 // Con `rec` (un Anotador, vidrios.js) lo dibuja a la mitad y apunta las aberturas, para el relieve y los vidrios de Ultra.
 function siding(rec) {
   // Each strip is a distinct residential elevation. UVs on industrial bays use the roller door strip.
@@ -107,6 +114,7 @@ function siding(rec) {
       pintarCarteles(g, y, rec);
       continue;
     }
+    if (pintarFachada(g, i, y, rect, windowAt, rec)) continue;
     if (i === 12) {
       // Tres puertas-ventana de piso a techo por módulo (las de los balcones), con la persiana de
       // enrollar a distintas alturas, como en las torres de Córdoba (co1) o Rosario.
@@ -230,7 +238,8 @@ function siding(rec) {
   let state = 37;
   const random = () =>
     (state = (state * 1664525 + 1013904223) >>> 0) / 4294967296;
-  for (let i = 0; i < CARTELES; i++) {
+  for (let i = 0; i < WALL_STRIPS; i++) {
+    if (i === CARTELES || SIN_SOMBRA.has(i)) continue;
     const y = i * 256;
     const shade = g.createLinearGradient(0, y, 0, y + 256);
     shade.addColorStop(0, "#1a1511aa");
@@ -276,43 +285,70 @@ function siding(rec) {
   tex.wrapS = T.RepeatWrapping;
   return tex;
 }
-const shopNames = ["supermarket", "pharmacy", "bakery", "bank", "restaurant"];
+const shopNames = ["supermarket", "pharmacy", "bakery", "bank", "restaurant"],
+  PUBLICOS = new Set(["hospital", "comisaria", "bomberos", "biblioteca"]); // features.js
+// Los cinco locales grandes que marca el mapa: 18 m de frente en 1024 px. Cada uno con sus vanos [x, ancho, es puerta], pilares, zócalo, carpintería,
+// afiches o mercadería y un cartel que no ocupa todo. Eran ocho paños turquesa lisos de punta a punta: tres bancos seguidos en Rosario
+// parecían una sola pecera.
+const RETAIL = [
+  { titulo: "SUPERMERCADO", color: "#a1322b", muro: "#cfc9bd", vanos: [[34, 270, 0], [330, 150, 1], [506, 270, 0], [802, 188, 2]] },
+  { titulo: "+  FARMACIA", color: "#126542", muro: "#dedcd4", vanos: [[60, 330, 0], [420, 130, 1], [580, 384, 0]] },
+  { titulo: "PANADERÍA", color: "#945922", muro: "#d8c7a6", vanos: [[70, 260, 0], [372, 110, 1], [524, 220, 0], [790, 170, 2]] },
+  { titulo: "BANCO", color: "#21548c", muro: "#8f8b85", vanos: [[70, 180, 0], [300, 180, 0], [532, 170, 1], [752, 200, 0]] },
+  { titulo: "RESTAURANTE", color: "#4e2c29", muro: "#b9a48a", vanos: [[56, 200, 0], [296, 200, 0], [536, 120, 1], [696, 270, 0]] },
+];
 function retailAtlas() {
   const c = document.createElement("canvas");
   c.width = 1024;
   c.height = 2048;
-  const g = c.getContext("2d");
-  const titles = [
-    "SUPERMERCADO",
-    "+  FARMACIA",
-    "PANADERÍA",
-    "BANCO",
-    "RESTAURANTE",
-  ];
-  const colors = ["#a1322b", "#126542", "#945922", "#21548c", "#4e2c29"];
-  titles.forEach((title, i) => {
+  const g = c.getContext("2d"), rect = (x, y, w, h, col) => ((g.fillStyle = col), g.fillRect(x, y, w, h));
+  let s = 5;
+  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  RETAIL.forEach(({ titulo, color, muro, vanos }, i) => {
     const y = i * 256;
-    g.fillStyle = "#313d41";
-    g.fillRect(0, y, 1024, 256);
-    for (let k = 0; k < 8; k++) {
-      const x = k * 128;
-      const grad = g.createLinearGradient(0, y + 60, 0, y + 245);
-      grad.addColorStop(0, "#7999a3");
-      grad.addColorStop(0.56, "#485453");
-      grad.addColorStop(1, "#1a2328");
-      g.fillStyle = grad;
-      g.fillRect(x + 3, y + 60, 122, 180);
-      g.fillStyle = "#bab9ae";
-      g.fillRect(x, y + 52, 5, 204);
-      g.fillStyle = colors[i];
-      g.fillRect(x + 3, y + 170, 122, 10);
+    rect(0, y, 1024, 256, muro);
+    // Revestimiento de placas y zócalo.
+    for (let x = 0; x < 1024; x += 86) rect(x, y, 1, 256, "#00000026");
+    for (const t of [64, 128, 192]) rect(0, y + t, 1024, 1, "#00000022");
+    rect(0, y + 238, 1024, 18, "#5b5752");
+    for (const [x, w, tipo] of vanos) {
+      rect(x - 7, y + 63, w + 14, tipo === 1 ? 193 : 168, "#3a3d3f"); // carpintería
+      if (tipo === 2) {
+        // Cortina metálica baja, con su traba.
+        for (let t = 68; t < 226; t += 7) rect(x, y + t, w, 6, t % 14 ? "#9b9d9b" : "#a7a9a6"), rect(x, y + t + 6, w, 1, "#6e716f");
+        rect(x + w / 2 - 9, y + 214, 18, 6, "#3c3f40");
+        continue;
+      }
+      const H = tipo ? 180 : 156, grad = g.createLinearGradient(0, y + 68, 0, y + 68 + H);
+      grad.addColorStop(0, "#77838a");
+      grad.addColorStop(0.5, "#3f4a50");
+      grad.addColorStop(1, "#20272b");
+      rect(x, y + 68, w, H, grad);
+      // Adentro: mostrador, góndolas o mesas, apenas, y las luces del salón.
+      for (let k = 0; k < w / 22; k++) rect(x + 3 + k * 22, y + 68 + H - 20 - rnd() * 46, 19, 66, ["#4c4a45", "#3d4245", "#565047"][Math.floor(rnd() * 3)]);
+      for (let k = 0; k < w / 70; k++) rect(x + 12 + k * 70, y + 84, 40, 3, "#c9cdc4");
+      rect(x, y + 68 + H - 6, w, 6, "#2a2f32");
+      const hojas = Math.max(1, Math.round(w / 92));
+      for (let k = 1; k < hojas; k++) rect(x + (w * k) / hojas - 2, y + 68, 4, H, "#9a9d9b");
+      rect(x, y + 68, w, 3, "#a5a8a5");
+      if (tipo === 1) {
+        rect(x + w / 2 - 2, y + 68, 4, H, "#9a9d9b"), rect(x, y + 104, w, 4, "#9a9d9b");
+        for (const q of [-12, 8]) rect(x + w / 2 + q, y + 150, 4, 36, "#cfd2d0");
+      } else {
+        // Ploteo a la altura de los ojos y algún afiche: ofertas, no un vidrio pelado.
+        if (i === 3 || i === 1) rect(x, y + 158, w, 14, color), rect(x, y + 176, w, 3, color);
+        for (let k = 0; k < (i === 3 ? 1 : 3); k++) if (rnd() < 0.7) rect(x + 10 + rnd() * (w - 56), y + 84 + rnd() * 40, 34, 44, ["#d9d2bd", "#c8a93a", "#b8423a", "#d6d8d6"][Math.floor(rnd() * 4)]);
+      }
+      rect(x - 9, y + 224, tipo ? 0 : w + 18, 7, "#c7c2b6"); // antepecho
     }
-    g.fillStyle = colors[i];
-    g.fillRect(0, y, 1024, 61);
-    g.fillStyle = "white";
-    g.font = "bold 46px Arial";
+    // Cartel: una caja al medio, no una faja de lado a lado.
+    rect(204, y + 6, 616, 50, "#2a2c2e");
+    rect(207, y + 8, 610, 45, color);
+    g.fillStyle = "#f2f0ea";
+    g.font = "bold 36px Arial";
     g.textAlign = "center";
-    g.fillText(title, 512, y + 47);
+    g.fillText(titulo, 512, y + 43);
+    rect(0, y + 58, 1024, 4, "#00000040");
   });
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
@@ -327,11 +363,13 @@ function huecosRetail() {
   c.width = 512;
   c.height = 1024;
   c.getContext("2d").drawImage(retail.map.image, 0, 0, 512, 1024);
-  for (let i = 0; i < shopNames.length; i++) {
-    a.hueco(0, i * 256, 1024, 58, CARTEL);
-    a.hueco(0, i * 256 + 61, 1024, 180, VIDRIERA);
-    for (let k = 0; k < 8; k++) a.vidrio(k * 128 + 5, i * 256 + 61, 120, 180);
-  }
+  RETAIL.forEach(({ vanos }, i) => {
+    a.hueco(204, i * 256 + 6, 616, 50, CARTEL);
+    for (const [x, w, tipo] of vanos) {
+      a.hueco(x, i * 256 + 68, w, tipo ? 180 : 156, tipo === 2 ? PORTON : VIDRIERA);
+      if (tipo !== 2) a.vidrio(x + 2, i * 256 + 70, w - 4, (tipo ? 180 : 156) - 8);
+    }
+  });
   return a.texturas(c);
 }
 const retail = weathered(new T.MeshLambertMaterial({
@@ -426,12 +464,12 @@ class Chunk {
     this.idx.push(n, n + 1, n + 2);
     if (vertices.length === 4) this.idx.push(n, n + 2, n + 3);
   }
-  /** Cartel `k` (0 a 15) de la franja CARTELES sobre una cara de cuatro puntas. */
-  cartel(vertices, k, mirror) {
-    this.add(vertices, 0xffffff, CARTELES, [(k % 4) / 4 + 0.004, (k % 4) / 4 + 0.246], mirror);
+  /** Cartel `k` (0 a 15) de la franja CARTELES (o ROTULOS) sobre una cara de cuatro puntas. */
+  cartel(vertices, k, mirror, franja = CARTELES) {
+    this.add(vertices, 0xffffff, franja, [(k % 4) / 4 + 0.004, (k % 4) / 4 + 0.246], mirror);
     const n = this.uv.length,
-      top = 1 - (CARTELES + ((k >> 2) + 0.04) / 4) / this.strips,
-      low = 1 - (CARTELES + ((k >> 2) + 0.96) / 4) / this.strips;
+      top = 1 - (franja + ((k >> 2) + 0.04) / 4) / this.strips,
+      low = 1 - (franja + ((k >> 2) + 0.96) / 4) / this.strips;
     this.uv[n - 7] = this.uv[n - 5] = low;
     this.uv[n - 3] = this.uv[n - 1] = top;
   }
@@ -594,6 +632,8 @@ export function* alignSteps(houses, roads) {
  * saca (eran manchas de GBA en la calle).
  * También la que cruza la calle de lado a lado con todas las esquinas afuera de la franja: en Córdoba una
  * torre de 15,6 × 19 m tapaba entera General Simón Bolívar (README, tanda 11).
+ * Lo que no es de OSM cede 2,4 m en vez de 1: es una mancha con 3 m de error y la vereda se dibujaba por adentro de la casa (Trelew: 58 de
+ * unas 560 con frente a la calle tenían menos de 2,5 m libres). Si así perdiera demasiado, se corre para atrás (corrida) o vale el metro de siempre.
  * Las de servicio, aparte (yieldToService): no tienen ancho confiable y pasan por debajo de galpones y playas techadas.
  */
 // Lo elevado corta sólo a la que no entra debajo: 1,3 m de losa y viga, y 1,7 de aire (los remates suben después del recorte).
@@ -611,7 +651,7 @@ export function* clipSteps(houses, roads) {
     // Las ramas y puentes de servicio no: pasan por adentro de shoppings y cocheras.
     if (r[5] === "track" || r.foso?.tapa || ((r.bridge || r.ramp) && r[5] === "service")) continue;
     const [x, z, u, v, w] = r,
-      pad = w / 2 + 2;
+      pad = w / 2 + 3.4;
     for (let a = Math.floor((Math.min(x, u) - pad) / cell); a <= Math.floor((Math.max(x, u) + pad) / cell); a++)
       for (let b = Math.floor((Math.min(z, v) - pad) / cell); b <= Math.floor((Math.max(z, v) + pad) / cell); b++) {
         const k = a + "," + b;
@@ -636,40 +676,76 @@ export function* clipSteps(houses, roads) {
     }
     for (let a = Math.floor(x0 / cell); a <= Math.floor(x1 / cell); a++)
       for (let b = Math.floor(z0 / cell); b <= Math.floor(z1 / cell); b++) for (const r of grid.get(a + "," + b) || []) near.add(r);
-    let v = h.vertices,
-      cut = false;
-    const service = [];
-    for (const r of near) {
-      // Las de servicio al final: su recorte se mide sobre lo que dejaron las otras.
-      if (r[5] === "service") {
-        service.push(r);
+    // Las de servicio al final: su recorte se mide sobre lo que dejaron las otras.
+    const service = [...near].filter((r) => r[5] === "service"),
+      before = areaOf(h.vertices);
+    let kept = null;
+    for (const libre of h.osm ? [1] : [2.4, 1]) {
+      const v = sinVereda(h, near, libre);
+      if (!v) {
+        kept = h;
+        break;
+      }
+      const after = v.length < 3 ? 0 : areaOf(v);
+      if (after < 10 || after < (libre > 1 ? 0.6 : 0.4) * before) {
+        if (libre > 1 && (kept = corrida(h, near, libre))) break;
         continue;
       }
-      const [x, z, u, w, width] = r,
-        L = Math.hypot(u - x, w - z);
-      if (L < 1 || ((r.bridge || r.start || r.end) && bajoTablero(h, r))) continue;
-      const dx = (u - x) / L,
-        dz = (w - z) / L,
-        limit = width / 2 + 1 + Math.max(cunaEn(r, 0), cunaEn(r, L));
-      const off = ([a, b]) => -(a - x) * dz + (b - z) * dx;
-      // Sólo si alguna pared pisa la franja de este tramo.
-      if (!v.some((p, q) => insideLane(p, v[(q + 1) % v.length], [x, z, u, w, limit], 1))) continue;
-      const side = Math.sign(off([h.x, h.z])) || 1;
-      v = keepSide(v, (P) => side * off(P) - limit);
-      cut = true;
-      if (v.length < 3) break;
-    }
-    let kept = h;
-    if (cut) {
-      if (v.length < 3) continue;
-      const before = areaOf(h.vertices),
-        after = areaOf(v);
-      if (after < 10 || after < 0.4 * before) continue;
       kept = withPlan(h, v);
+      break;
     }
-    out.push(...(service.length ? yieldToService(kept, service) : [kept]));
+    if (kept) out.push(...(service.length ? yieldToService(kept, service) : [kept]));
   }
   return out;
+}
+/**
+ * La casa corrida para atrás hasta dejar `libre` m de vereda, o nada si habría que moverla más de 2,2 m o cae en otra calle. Para las angostas,
+ * que recortadas quedaban en nada: la mancha del satélite tiene 3 m de error. Si pisa a la de atrás, lo arregla desencimar.js, que va después.
+ */
+function corrida(h, calles, libre) {
+  let mx = 0,
+    mz = 0;
+  for (const r of calles) {
+    if (r[5] === "service") continue;
+    const [x, z, u, w, width] = r,
+      L = Math.hypot(u - x, w - z);
+    if (L < 1) continue;
+    const dx = (u - x) / L,
+      dz = (w - z) / L,
+      limit = width / 2 + libre + Math.max(cunaEn(r, 0), cunaEn(r, L)),
+      v = h.vertices.map(([a, b]) => [a + mx, b + mz]);
+    if (!v.some((p, q) => insideLane(p, v[(q + 1) % v.length], [x, z, u, w, limit], 1))) continue;
+    const off = ([a, b]) => -(a - x) * dz + (b - z) * dx,
+      side = Math.sign(off([h.x, h.z])) || 1,
+      falta = limit + 0.01 - Math.min(...v.map((p) => side * off(p)));
+    if (falta > 0) (mx -= side * dz * falta), (mz += side * dx * falta);
+  }
+  if (Math.hypot(mx, mz) > 2.2) return null;
+  const v = h.vertices.map(([a, b]) => [a + mx, b + mz]),
+    otra = { ...h, vertices: v, x: h.x + mx, z: h.z + mz };
+  return sinVereda(otra, calles, libre) ? null : otra;
+}
+/** La planta de h sin lo que queda a menos de `libre` m del cordón de esas calles, o nada si no la toca ninguna. */
+function sinVereda(h, calles, libre) {
+  let v = h.vertices,
+    cut = false;
+  for (const r of calles) {
+    if (r[5] === "service") continue;
+    const [x, z, u, w, width] = r,
+      L = Math.hypot(u - x, w - z);
+    if (L < 1 || ((r.bridge || r.start || r.end) && bajoTablero(h, r))) continue;
+    const dx = (u - x) / L,
+      dz = (w - z) / L,
+      limit = width / 2 + libre + Math.max(cunaEn(r, 0), cunaEn(r, L));
+    const off = ([a, b]) => -(a - x) * dz + (b - z) * dx;
+    // Sólo si alguna pared pisa la franja de este tramo.
+    if (!v.some((p, q) => insideLane(p, v[(q + 1) % v.length], [x, z, u, w, limit], 1))) continue;
+    const side = Math.sign(off([h.x, h.z])) || 1;
+    v = keepSide(v, (P) => side * off(P) - limit);
+    cut = true;
+    if (v.length < 3) break;
+  }
+  return cut ? v : null;
 }
 const within40 = (a) => a > 40 && a < 400;
 const areaOf = (v) => {
@@ -955,12 +1031,16 @@ export function mergeOsm(houses, osm) {
 }
 
 export function contains(v, x, z) {
-  let inside = false;
-  for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
-    const [a, b] = v[i],
-      [c, d] = v[j];
-    if (b > z !== d > z && x < ((c - a) * (z - b)) / (d - b) + a)
-      inside = !inside;
+  // Sin desarmar los puntos: se llama millones de veces por tesela y así tarda la mitad (la misma cuenta).
+  let inside = false,
+    q = v[v.length - 1],
+    d = q?.[1];
+  for (let i = 0; i < v.length; i++) {
+    const p = v[i],
+      b = p[1];
+    if (b > z !== d > z && x < ((q[0] - p[0]) * (z - b)) / (d - b) + p[0]) inside = !inside;
+    q = p;
+    d = b;
   }
   return inside;
 }
@@ -1485,6 +1565,7 @@ export function clearApron(v, sites) {
   );
 }
 
+const CERCA = 500; // metros: hasta dónde apura una celda que falta (Neighborhood.update)
 export class Neighborhood {
   // lazy: no lo arma; queda en `steps` para repartirlo entre cuadros (world.js `stepped`). De una vez eran 335 ms seguidos
   // manejando por Córdoba.
@@ -1497,6 +1578,14 @@ export class Neighborhood {
     this.overlaps = overlaps;
     this.near = [];
     if (!lazy) while (!this.steps.next().done);
+  }
+  /** Parte de los frentes de la calle r que son locales a la altura de (x, z): eje.js. 0 fuera de una avenida. */
+  ejeEn(x, z, r) {
+    if (!AVENIDA.has(r?.[5])) return 0;
+    const casas = [];
+    for (let i = Math.floor((x - 110) / 128); i <= Math.floor((x + 110) / 128); i++)
+      for (let j = Math.floor((z - 110) / 128); j <= Math.floor((z + 110) / 128); j++) casas.push(...(this.cells.get(i + "," + j)?.houses || []));
+    return eje(casas, r, x, z, this.poiPobre);
   }
   // Los lotes sin edificio de linea.js, en la celda de su frente. Antes de armar nada.
   cercar(lotes) {
@@ -1534,11 +1623,21 @@ export class Neighborhood {
           j = Math.floor(Z / 128);
         for (let p = i - 1; p <= i + 1; p++)
           for (let q = j - 1; q <= j + 1; q++)
-            for (const h of this.cells.get(p + "," + q)?.houses || []) {
-              if (h === house || h.canopy) continue;
-              const R = Math.sqrt(h.area || 200) * 1.6 + 4;
-              if (Math.abs(h.x - X) < R && Math.abs(h.z - Z) < R && contains(h.vertices, X, Z)) return true;
+          {
+            // Centro y radio de cada casa, seguidos en un arreglo: leerlos de cada una (seis puntos por pared contra las nueve celdas) era la
+            // cuarta parte de lo que tarda en armarse una celda del centro de Córdoba.
+            const cell = this.cells.get(p + "," + q);
+            if (!cell) continue;
+            const casas = cell.houses;
+            let C = cell.circulos;
+            if (!C || C.de !== casas || C.length !== casas.length * 3) {
+              C = cell.circulos = new Float64Array(casas.length * 3);
+              C.de = casas;
+              casas.forEach((h, k) => ((C[k * 3] = h.x), (C[k * 3 + 1] = h.z), (C[k * 3 + 2] = h.canopy ? -1 : Math.sqrt(h.area || 200) * 1.6 + 4)));
             }
+            for (let k = 0; k < C.length; k += 3)
+              if (Math.abs(C[k] - X) < C[k + 2] && Math.abs(C[k + 1] - Z) < C[k + 2] && casas[k / 3] !== house && contains(casas[k / 3].vertices, X, Z)) return true;
+          }
       }
     }
     return false;
@@ -1632,8 +1731,13 @@ export class Neighborhood {
           match.church = true;
           match.h = Math.min(18, Math.max(9, match.h));
         }
-      } else if (match && shop.type === "school") {
-        if ((match.area || 0) >= 60 && !match.box && !match.church && match.h < 13) match.school = true;
+      } else if (match && (shop.type === "school" || shop.type === "jardin")) {
+        if ((match.area || 0) >= 60 && !match.box && !match.church && match.h < 13) (match.school = true), (match.publico ||= shop.type === "jardin" ? "jardin" : "escuela");
+      } else if (match && PUBLICOS.has(shop.type)) {
+        if ((match.area || 0) >= 60 && !match.box && !match.church && !match.school) {
+          match.publico = shop.type;
+          if (match.area >= 300) match.institucion = true;
+        }
       } else if (match) match.shop = shopNames.indexOf(shop.type);
     }
     // Locales de Overture: la planta que contiene el punto o la más cercana a menos de 6 m (el punto
@@ -1641,6 +1745,7 @@ export class Neighborhood {
     // en la tesela, como en el centro de Escobar o Rosario), lo que no tiene local casi nunca lo
     // tiene: el azar de los locales baja a un cuarto (build).
     this.poiDense = (poi?.all || 0) >= 150;
+    this.poiPobre = sinComercios(poi?.all || 0, kept.length);
     const near = new Map();
     for (const p of poi?.shops || []) {
       const k = Math.floor(p.x / 40) + "," + Math.floor(p.z / 40);
@@ -1714,21 +1819,25 @@ export class Neighborhood {
       }
       if (dist > range + 125) {
         if ((dist > range + 360 || cell.stale) && cell.built) this.release(cell);
+        else if (dist > range + 360) this.abandona(cell);
         continue;
       }
-      if (!cell.built || cell.stale || (dist < dibujo.frentes && cell.detailVersion !== this.detailVersion(cell)))
+      if (!cell.built || cell.stale || cell.obra || (dist < dibujo.frentes && cell.detailVersion !== this.detailVersion(cell)))
         todo.push([dist, cell]);
     }
     todo.sort((a, b) => a[0] - b[0]);
     for (const [dist, cell] of todo) {
-      if (performance.now() > until && (dist > near || cell.built)) continue;
-      if (!cell.built || cell.stale) {
-        // Celda vieja (repaint, raise, applyOrtho): se ve la anterior hasta tener la nueva.
+      // La que falta a menos de CERCA metros tiene unos milisegundos más por cuadro: a cuatro por cuadro, con una tesela recién entrada, el
+      // auto llegaba a 150 m de una manzana todavía vacía.
+      // Más que las veredas (barrio.js, que va antes en el cuadro): con lo mismo se lo llevaban ellas y a las casas no les quedaba nada.
+      // Y a menos de 300, más o menos una celda entera por cuadro, como antes de repartirlas: ahí un hueco se nota más que un cuadro largo.
+      // Más allá, algo también: sin nada, en Laferrere las de 800 m recién se armaban al pasar los 500.
+      const hasta = cell.built ? until : until + (dist < 300 ? 20 : dist < CERCA ? 12 : 9);
+      if (performance.now() > hasta && (dist > near || cell.built)) continue;
+      if (!cell.built || cell.stale || cell.obra) {
+        // Celda vieja (repaint, raise, applyOrtho): se ve la anterior hasta tener la nueva. La que falta y está encima, de una vez.
         const old = cell.built ? cell.meshes : [];
-        cell.meshes = [];
-        cell.edges = [];
-        cell.stale = false;
-        this.build(cell);
+        if (!this.sigue(cell, dist <= near && !cell.built ? Infinity : hasta)) continue;
         cell.built = true;
         hold?.(...cell.meshes);
         // Quietas: matrices calculadas una vez, three no las recorre en cada cuadro.
@@ -1761,6 +1870,12 @@ export class Neighborhood {
           }
           // Marcos de las ventanas de arriba de los frentes con molduras (regional-piezas.js).
           for (const m of h.molduras || []) if (!isCovered(h, ...m.key)) moldurasCerca((p, col) => chunk.add(p, col), m);
+          for (const [que, w, seed, mirror] of h.cerca || []) {
+            const liso = (p, col) => chunk.add(p, col);
+            if (que === "azotea") sobreTecho(liso, w);
+            else if (que === "conductos") conductos(liso, w);
+            else naveDeCerca({ liso, cartel: (p, k) => carteles.cartel(p, k, mirror, ROTULOS) }, w, seed);
+          }
         }
         for (const r of cell.rejas || []) barrotes(r, (p, col) => chunk.add(p, col));
         const letras = carteles.mesh(walls);
@@ -1778,7 +1893,48 @@ export class Neighborhood {
   detailVersion(cell) {
     return cell.houses.reduce((n, h) => n + (h.frontVersion || 0), 0);
   }
+  // Armar una celda del centro de Córdoba tarda 17 ms y hasta más de 40: de un tirón era el tirón más repetido al manejar. `sigue`
+  // avanza hasta `until` y devuelve si terminó; lo que falta, en los cuadros que siguen. Mientras tanto la celda no cambia para nadie: lo
+  // que se va armando (mallas, autos de los playones, paredes para chocar) queda en `cell.obra` y se cambia todo junto al final.
+  sigue(cell, until) {
+    if (!cell.obra) {
+      cell.stale = false;
+      cell.obra = { pasos: this.armar(cell), meshes: [], edges: [], autos: null, baldios: undefined, rejas: undefined };
+    }
+    const { obra } = cell,
+      cambia = () => {
+        for (const k of ["meshes", "edges", "autos", "baldios", "rejas"]) [cell[k], obra[k]] = [obra[k], cell[k]];
+      };
+    let fin = false;
+    cambia();
+    try {
+      // Uno por lo menos: con el tiempo ya gastado en otra cosa, una celda no puede quedar parada para siempre.
+      do fin = obra.pasos.next().done;
+      while (!fin && performance.now() < until);
+    } catch (e) {
+      cambia(); // queda la celda de antes, entera
+      this.abandona(cell);
+      throw e;
+    }
+    if (fin) {
+      this.sacarAutos(obra); // los de la celda anterior
+      cell.obra = null;
+      for (const m of cell.autos || []) m.visible = true;
+      return true;
+    }
+    for (const m of cell.autos || []) m.visible = false;
+    cambia();
+    return false;
+  }
+  /** Tira lo que se estaba armando: la celda quedó lejos, se fue o cambió algo de sus casas. */
+  abandona(cell) {
+    if (!cell.obra) return;
+    cell.obra.pasos.return();
+    this.sacarAutos(cell.obra);
+    cell.obra = null;
+  }
   release(cell) {
+    this.abandona(cell);
     for (const m of cell.meshes) {
       m.removeFromParent();
       m.geometry.dispose();
@@ -1796,6 +1952,7 @@ export class Neighborhood {
   }
   // Rearmar una celda: queda marcada y update la rearma cuando le toca (lo viejo se ve mientras).
   restale(cell) {
+    this.abandona(cell); // mitad con lo de antes y mitad con lo de ahora, no
     if (cell.built) cell.stale = true;
     cell.detailVersion = undefined;
   }
@@ -1862,6 +2019,23 @@ export class Neighborhood {
     }
     for (const cell of this.cells.values()) this.restale(cell);
   }
+  // La pared de un hipermercado que lleva la entrada: la que tiene una calle (la del estacionamiento cuenta) más cerca, de 14 m o más.
+  entradaDe(v, x, z) {
+    let mejor = null, menos = Infinity;
+    for (let k = 0; k < v.length; k++) {
+      const [a, b] = v[k], [c, d] = v[(k + 1) % v.length], len = Math.hypot(c - a, d - b);
+      if (len < 14) continue;
+      const side = Math.sign((a - x) * (d - b) - (b - z) * (c - a)), ox = (side * (d - b)) / len, oz = (side * (a - c)) / len;
+      for (const r of [5, 9, 14, 20, 28, 38, 50, 65]) {
+        if (!this.overlaps((a + c) / 2 + r * ox, (b + d) / 2 + r * oz, 2)) continue;
+        // Con la calle pegada no entra la marquesina (3,5 m).
+        const p = r / Math.sqrt(len), junto = this.overlaps((a + c) / 2 + 3.6 * ox, (b + d) / 2 + 3.6 * oz, 0.2);
+        if (!junto && p < menos) (menos = p), (mejor = { a, b, c, d, len, ox, oz });
+        break;
+      }
+    }
+    return mejor;
+  }
   armarLotes(cell, tops, sides) {
     const autos = [];
     cell.baldios = [];
@@ -1883,7 +2057,13 @@ export class Neighborhood {
     cell.lodX = undefined;
     for (const m of cell.autos) this.group.add(m);
   }
+  /** De una vez (pruebas, survey/). */
   build(cell) {
+    for (const _ of this.armar(cell));
+  }
+  // En pasos: uno por casa. Lo de antes del bucle va entero: `houses` ya filtrada es la que leen `pegada`, barrio.js y `cell.circulos`.
+  *armar(cell) {
+    if (this.vecina) cell.houses = cell.houses.filter((h) => !tapada(h, this.vecina)); // la huella repetida del borde
     const sides = new Chunk(WALL_STRIPS),
       tops = new Chunk(),
       shopfronts = new Chunk(),
@@ -1909,6 +2089,11 @@ export class Neighborhood {
     }
     this.sacarAutos(cell);
     if (cell.lotes) this.armarLotes(cell, tops, sides);
+    for (const m of this.muelles || [])
+      if (Math.abs(m.x - cell.x) <= 64 && Math.abs(m.z - cell.z) <= 64) {
+        const [lat, lon] = this.ll ? this.ll(m.x, m.z) : [0, 0];
+        armarMuelle((p, c) => tops.add(p, c), m, this.terreno, lat < -36 && lon < -69); // madera en los lagos del sur
+      }
     for (const m of cell.muros || []) {
       for (const [c, que] of caras(m)) tops.add(c, que === "tapa" ? 0x7d796f : que === "remate" ? 0xa39d92 : 0x8f897e);
       const { p: [a, b], q: [c, d] } = m;
@@ -1920,6 +2105,7 @@ export class Neighborhood {
       local = new Chunk(REGION_STRIPS);
     if (region && !cell.planned) cell.planned = planes(cell.houses) + 1;
     for (const house of cell.houses) {
+      yield;
       // Barrio popular (villa.js, house.villa de villaHouses): ladrillo hueco, losa, tanque, escaleras.
       if (house.villa && !house.church && !house.school && !house.station && !(house.shop >= 0)) {
         popular.suelo = this.height;
@@ -2010,6 +2196,8 @@ export class Neighborhood {
             [0xf3f0e8, 0xebe5d8, 0xdcd8d0, 0xd8cdb6, 0xb9b3a8, 0xc98f6c][trait(seed, 18, 6)]
           : floorsOf(h) >= 4
           ? colorTorre(seed)
+          : house.zone === "industrial"
+          ? colorDeNave(seed)
           : look?.color ?? palette[trait(seed, 1, palette.length)];
       let area = 0;
       for (let k = 0; k < n; k++) {
@@ -2057,6 +2245,14 @@ export class Neighborhood {
         continue;
       }
       const measured = info && info[0] >= 0 && kind !== 5;
+      if (house.glorieta) {
+        glorietaDePlaza((p, c) => tops.add(p, c), v, x, y, z, seed, this.height);
+        for (let k = 0; k < n; k++) {
+          const [a, b] = v[k], [c, d] = v[(k + 1) % n];
+          cell.edges.push([a, b, c, d, Math.min(a, c) - 1.1, Math.max(a, c) + 1.1, Math.min(b, d) - 1.1, Math.max(b, d) + 1.1]);
+        }
+        continue;
+      }
       if (house.canopy) {
         // Media sombra: techo liviano a 3 m sobre caños, sin paredes (se pasa por abajo).
         const shade = measured
@@ -2161,14 +2357,37 @@ export class Neighborhood {
       if (house.church && n === 4) pitch = 1;
       const metal = kind === 3 || (industrial && !measured) || !!tc;
       house.techo = [pitch || (tc?.media ? 1 : 0), metal ? 1 : 0, measured ? 1 : 0, pitch && n > 4 && !convex(v) ? 1 : 0];
+      house.cerca = null; // lo que se arma con el relieve (update): azotea, conductos, galpón
+      house.galpon = industrial;
+      // Galpón de cuatro lados: naves a dos aguas, portón y frontis (naves.js). El de diente de sierra o bóveda, el que tiene una calle de servicio
+      // por el medio y el de planta irregular siguen como estaban.
+      if (industrial && !box && n === 4 && pitch < 4 && !house.pasos && !oldBrick && area > 60) {
+        let f = 0, mejor = -1;
+        for (let k = 0; k < 4; k++) {
+          const l = Math.hypot(v[(k + 1) % 4][0] - v[k][0], v[(k + 1) % 4][1] - v[k][1]) + (facing[k] ? 1e3 : 0);
+          if (l > mejor) (mejor = l), (f = k);
+        }
+        const plan = nave({ liso: (p, c) => tops.add(p, c), muro: (p, c, strip, rep) => sides.add(p, c, strip, rep, mirror) }, {
+          v, f, y, h, seed, color, techo: chapaColor(measured ? roof : new T.Color([0xb4b9ba, 0x9da3a5, 0xc6c9c7, 0x8d7d6e, 0xa9b3b0][trait(seed, 2, 5)]), seed), suelo: this.height,
+        });
+        for (let k = 0; k < 4; k++) {
+          const [a, b] = v[k], [c, d] = v[(k + 1) % 4];
+          cell.edges.push([a, b, c, d, Math.min(a, c) - 1.1, Math.max(a, c) + 1.1, Math.min(b, d) - 1.1, Math.max(b, d) + 1.1]);
+        }
+        house.frentes = [], (house.balconies = house.awnings = house.molduras = house.carteles = null), (house.storefront = false), (house.block = false);
+        house.cerca = [["nave", plan, seed, mirror]];
+        continue;
+      }
       // Techo de teja (regional-piezas.js): terracota apagada, no el naranja de la foto; las tejas las
       // dibuja el sombreador de `solid` (tejado). Los faldones van por roofAdd.
-      const tile = !metal && !industrial && pitch >= 1 && pitch <= 3 && isTeja(roof, look?.style) ? tejaColor(roof, seed) : tc ? chapaColor(roof, seed) : roof;
+      const cubre = cubiertaDe({ tc, pitch, teja: isTeja(roof, look?.style), industrial, metal });
+      if (cubre === "chapa" && !tc && measured) roof.setRGB(...chapaMedida(info[0], info[1], info[2]), T.SRGBColorSpace);
+      const tile = cubre === "teja" ? tejaColor(roof, seed) : cubre === "chapa" ? chapaColor(roof, seed) : roof;
       const roofAdd = (p) => tops.add(p, tile);
       // Monoblock (complejo FONAVI o de vivienda social): bloque de 3 a 5 pisos lejos de la calle,
       // en el medio del pasto común. Sin pared que dé a la calle todas cuentan como frente: salía con
       // portón de casa y, por sorteo, con locales en planta baja de los cuatro lados.
-      const block = !fronted && floorsOf(h) >= 3 && h < 20 && !industrial && !house.church && !house.school;
+      const block = !fronted && floorsOf(h) >= 3 && h < 20 && !industrial && !house.church && !house.school && !(house.institucion && house.uso !== "pisos");
       house.block = block;
       // Últimos pisos retirados del frente (cuadra.js): el cuerpo llega hasta `top` y arriba va otro prisma.
       const total = floorsOf(h),
@@ -2194,7 +2413,8 @@ export class Neighborhood {
       // mosaico bien cubierto, la probabilidad sigue a los locales a menos de 40 m: ninguno, casi
       // nunca; 3 o más, calle comercial aunque sean casas bajas; 5 o más, casi todas.
       const near = house.poiNear || 0;
-      const chance = !this.poiDense
+      const cuadra = avenue ? Math.max(...facing.map((r) => this.ejeEn(x, z, r))) : 0; // la avenida comercial (eje.js)
+      const chance = avenue && cuadra > 0 ? Math.max(cuadra, floorsOf(h) >= 3 && near ? shopChance : 0, house.zone === "retail" ? 0.4 : 0) : !this.poiDense
         ? shopChance
         : near === 0
           ? shopChance * 0.15
@@ -2307,6 +2527,7 @@ export class Neighborhood {
                 own = house.paint && trait(s, 26, 10) < 4 ? house.paint : null;
               const lk = lookFor(region, s, { vertices: [[0, 0], [9, 0], [9, 12], [0, 12]], h, zone: house.zone, paint: own });
               const P = [a + (c - a) * f0, b + (d - b) * f0, a + (c - a) * f1, b + (d - b) * f1];
+              if (house.institucion && house.uso !== "pisos") return { ...entera, visto, P };
               return {
                 P,
                 look: lk,
@@ -2326,18 +2547,17 @@ export class Neighborhood {
           len = Math.hypot(c - a, d - b),
           pared = visto ? ladrillo(color, total) : color;
         // Planta baja de locales o de edificio, de a medios módulos de unos 5,5 m.
-        const planta = facing[k] && (storefront || (total >= 4 && !block && !industrial && !house.church && !house.school && !(shop >= 0)));
+        const planta = facing[k] && (storefront || (total >= 4 && !block && !industrial && !house.church && !house.school && !(shop >= 0) && !(house.institucion && house.uso !== "pisos")));
         const huecos = Math.max(1, Math.round(len / 5.5)),
           modulos = Math.max(1, Math.round(len / (shop >= 0 ? 18 : 11)));
-        const foot = facing[k] && !house.church && len >= 3 ? pisadas(this.height, a, b, c, d, ox, oz, planta ? huecos : modulos, y, h / floors) : null;
+        const tope = industrial || oldBrick ? Infinity : undefined; // un portón o un ventanal de fábrica sí llega hasta arriba
+        const foot = facing[k] && !house.church && len >= 3 ? pisadas(this.height, a, b, c, d, ox, oz, planta ? huecos : modulos, y, h / floors, tope) : null;
         const tiles = planta ? (house.station ? Array(huecos).fill(4) : plantaBaja(huecos, seed, total, storefront)) : null;
         const frente = { a, b, c, d, len, ox, oz, key, seed, mirror, foot, frontStrip: strip, storefront: planta, rustico: look?.rustico };
         if (facing[k]) house.frentes.push(frente);
-        // Frente de los pisos altos de un edificio de departamentos: ventanas (6), puertas-ventana a
-        // los balcones (12, la mitad de los de 4 pisos o más) o muro cortina (13, uno de cada cinco de
-        // 8 pisos o más). Con todos los pisos de ventanas iguales una torre parecía una oficina vieja.
-        const pick = trait(seed, 17, 10),
-          tower = industrial || total < 4 || (house.institucion && house.uso !== "pisos") ? 0 : total >= 8 && pick < (house.vidriado ? 8 : 2) ? 13 : pick < 7 ? 12 : 0;
+        // Frente de los pisos altos de un edificio: ventanas (6), puertas-ventana a los balcones (12), muro cortina (13) y los de fachadas.js.
+        // Con todos los pisos de ventanas iguales una torre parecía una oficina vieja.
+        const tower = franjaAlta({ seed, pisos: total, vidriado: house.vidriado, institucion: house.institucion && house.uso !== "pisos", industrial });
         // Contrafrente: no da a la calle pero tampoco tiene un vecino pegado (un jardín, un estacionamiento, el pulmón de manzana). Lleva
         // ventanas; ciega sólo la medianera. Un hospital de siete pisos en el medio de su parque era un bloque liso (Avellaneda).
         const contrafrente = !facing[k] && fronted && total >= 4 && !industrial && len >= 3 && !this.pegada(house, a, b, c, d);
@@ -2347,7 +2567,7 @@ export class Neighborhood {
             f0 = j / m,
             f1 = (j + 1) / m,
             at = (f, yy, out = 0) => [a + (c - a) * f + ox * out, yy, b + (d - b) * f + oz * out];
-          for (const [de, a1, vent] of rellenoPB(lo, y + h / floors, h / floors)) {
+          for (const [de, a1, vent] of rellenoPB(lo, y + h / floors, h / floors, tope)) {
             const q = [at(f0, de), at(f1, de), at(f1, a1), at(f0, a1)];
             if (vent && !industrial) sides.add(q, pared, 6, Math.max(1, Math.round(len / m / 11)), mirror);
             else tops.add(q, pared);
@@ -2387,7 +2607,7 @@ export class Neighborhood {
                 f0 = j / huecos,
                 f1 = (j + 1) / huecos,
                 lo = foot ? foot[j] : base,
-                techo = foot ? techoPB(lo, upper, h / floors) : upper,
+                techo = foot ? techoPB(lo, upper, h / floors, tope) : upper,
                 at = (f, yy, out = 0) => [a + (c - a) * f + ox * out, yy, b + (d - b) * f + oz * out],
                 half = L.t % 1;
               sides.add([at(f0, lo), at(f1, lo), at(f1, techo), at(f0, techo)], L.tono ? color : [0xf4f1ec, 0xe9e3d8, 0xf1efee, 0xdfd9cf][trait(seed + j, 28, 4)], Math.floor(L.t), [half, half + 0.5], mirror);
@@ -2414,7 +2634,7 @@ export class Neighborhood {
             veces = (m) => (level === 0 && foot ? 1 : Math.max(1, Math.round(len / m)));
           for (const [j, lo] of suelos.entries()) {
           const at = (f, yy) => [a + (c - a) * f, yy, b + (d - b) * f];
-          const techo = level === 0 && foot ? techoPB(lo, upper, h / floors) : upper,
+          const techo = level === 0 && foot ? techoPB(lo, upper, h / floors, tope) : upper,
             corners = [at(j / pasos, lo), at((j + 1) / pasos, lo), at((j + 1) / pasos, techo), at(j / pasos, techo)];
           if (len < 3) tops.add(corners, color);
           else if (house.church)
@@ -2424,7 +2644,7 @@ export class Neighborhood {
           else if (oldBrick)
             // Fábrica de ladrillo: todo el perímetro igual, con los ventanales cada 3,7 m.
             sides.add(corners, color, 14, Math.max(1, Math.round(len / 11)), mirror);
-          else if (contrafrente) sides.add(corners, pared, 6, veces(11), mirror);
+          else if (contrafrente) sides.add(corners, pared, tower === AULAS ? AULAS : 6, veces(11), mirror);
           else if (!front && floors >= 4)
             // Medianera de un edificio: revoque gris o ladrillo sin pintar, sin ventanas. Con el color
             // y las ventanitas del frente, el costado de cada torre que asoma sobre las casas de al
@@ -2433,7 +2653,7 @@ export class Neighborhood {
               corners,
               // Casi todas revocadas (gris, crema o el color del frente); una de cada seis, ladrillo.
               [0xbab5ab, 0xcbc4b6, color, 0xbab5ab, 0xc4bfb5, ladrillo(0xb59a88, 1)][trait(seed, 19, 6)],
-              8,
+              franjaCiega(seed, k, level, total),
               Math.max(1, Math.round(len / 11)),
               mirror,
             );
@@ -2442,16 +2662,23 @@ export class Neighborhood {
             regionalWall(local, look, corners, color, level, front, veces(11), mirror, seed)
           ) {
             // Pared con material regional (piedra, colonial, adobe, chapa, madera, italianizante).
-          } else if (!front) sides.add(corners, pared, trait(seed, 9 + k * 3 + level, 3) ? 8 : 9, veces(11), mirror);
+          } else if (!front) sides.add(corners, pared, franjaCiega(seed, k, level, total), veces(11), mirror);
+          else if (shop >= 0 && level === 0 && !foot && len > 27) {
+            // Un banco no tiene cien metros de vidriera (Rosario): un frente de 18 a 36 m al medio y a los costados, las ventanas del edificio.
+            const g = (len > 80 ? 18 : 9) / len;
+            for (const [f0, f1] of [[0, 0.5 - g], [0.5 + g, 1]])
+              sides.add([at(f0, lo), at(f1, lo), at(f1, techo), at(f0, techo)], pared, tower === AULAS ? AULAS : 6, Math.max(1, Math.round(((f1 - f0) * len) / 11)), mirror);
+            shopfronts.add([at(0.5 - g, lo), at(0.5 + g, lo), at(0.5 + g, techo), at(0.5 - g, techo)], 0xffffff, shop, Math.round((2 * g * len) / 18), mirror);
+          }
           else if (shop >= 0 && level === 0) shopfronts.add(corners, 0xffffff, shop, veces(18), mirror);
           else if (level && house.station) sides.add(corners, 0xf2f4f5, 13, veces(11), mirror);
-          else if (level && tower) sides.add(corners, tower === 13 ? 0xf2f4f5 : pared, tower, veces(11), mirror);
+          else if (level && tower) sides.add(corners, tower === 13 ? tinteCortina(seed) : pared, tower, veces(11), mirror);
           else
             sides.add(
               corners,
               pared,
               // La escuela, con fila de ventanas también abajo (sin portón ni puerta de casa).
-              industrial ? 7 : level || house.school || block ? 6 : strip,
+              industrial ? 7 : house.school ? AULAS : level || block ? 6 : tower === AULAS ? AULAS : strip,
               veces(11),
               mirror,
             );
@@ -2462,16 +2689,21 @@ export class Neighborhood {
         // con ventanas pintadas.
         // Se arman con el relieve (update), que sabe qué paredes tienen la foto de la calle encima:
         // sobre la foto, que ya trae los balcones reales, quedaban otros flotando (e20).
-        if (floors >= 3 && fronted && facing[k] && len > 4 && !(house.institucion && house.uso !== "pisos") && !(shop >= 0) && tower !== 13 && (tower === 12 || trait(seed, 11, 5)))
+        if (floors >= 3 && fronted && facing[k] && len > 4 && !(house.institucion && house.uso !== "pisos") && !(shop >= 0) && conBalcones(tower, seed))
           (house.balconies ||= []).push(Object.assign([a, b, c, d, len, ox, oz, y, h / floors, floors, color, seed], { key }));
+        // Medianera: los conductos de ventilación que suben por afuera (azoteas.js), con el relieve de cerca.
+        if (!facing[k] && fronted && total >= 3 && !contrafrente && !industrial && !house.church && !house.school && len > 6)
+          (house.cerca ||= []).push(["conductos", { a, b, c, d, len, ox, oz, y0: y + h / floors, y1: cima, seed: seed + k }]);
         // Escuela pública: zócalo celeste de 1,3 m sobre el blanco de la pared en las que dan a la
         // calle y, sobre la primera, la bandera en un asta inclinada que sale de la fachada (como
         // las de las escuelas del conurbano y del interior).
         if (house.school && fronted && facing[k] && len > 4) {
           const u = ox * 0.04,
             w = oz * 0.04;
-          tops.add([[a + u, y + 0.02, b + w], [c + u, y + 0.02, d + w], [c + u, y + 1.3, d + w], [a + u, y + 1.3, b + w]], 0x6fa9d6);
-          tops.add([[a + u, y + 1.3, b + w], [c + u, y + 1.3, d + w], [c + u, y + 1.36, d + w], [a + u, y + 1.36, b + w]], 0x2d5f8f);
+          // Celeste en casi la mitad; las demás, gris, verde agua, ladrillo o azul: todas con el mismo celeste vivo no se parecían a ninguna.
+          const [zoc, filo] = [[0x9dbcd0, 0x5d86a6], [0x9dbcd0, 0x5d86a6], [0xa3a19a, 0x77756f], [0x9cb8a8, 0x5f8271], [0xa9745f, 0x7d4c3b], [0x6f8aa8, 0x3f5b7c]][trait(seed, 34, 6)];
+          tops.add([[a + u, y + 0.02, b + w], [c + u, y + 0.02, d + w], [c + u, y + 1.1, d + w], [a + u, y + 1.1, b + w]], zoc);
+          tops.add([[a + u, y + 1.1, b + w], [c + u, y + 1.1, d + w], [c + u, y + 1.17, d + w], [a + u, y + 1.17, b + w]], filo);
           if (!flagged) {
             flagged = true;
             flagPole(tops, (a + c) / 2, y + Math.min(3.4, h - 0.4), (b + d) / 2, ox, oz, (c - a) / len, (d - b) / len);
@@ -2595,7 +2827,7 @@ export class Neighborhood {
         for (let i = 0; i < S; i++) {
           const t0 = i / S,
             t1 = (i + 1) / S;
-          tops.add([arc(a, d, t0), arc(b, c, t0), arc(b, c, t1), arc(a, d, t1)], roof);
+          tops.add([arc(a, d, t0), arc(b, c, t0), arc(b, c, t1), arc(a, d, t1)], tile);
           // Frentes: el gajo de arco sobre la pared.
           tops.add([[a[0] + (d[0] - a[0]) * t0, top, a[2] + (d[2] - a[2]) * t0], arc(a, d, t0), arc(a, d, t1), [a[0] + (d[0] - a[0]) * t1, top, a[2] + (d[2] - a[2]) * t1]], color);
           tops.add([[b[0] + (c[0] - b[0]) * t0, top, b[2] + (c[2] - b[2]) * t0], arc(b, c, t0), arc(b, c, t1), [b[0] + (c[0] - b[0]) * t1, top, b[2] + (c[2] - b[2]) * t1]], color);
@@ -2613,7 +2845,7 @@ export class Neighborhood {
         for (let i = 0; i < N; i++) {
           const t0 = i / N,
             t1 = (i + 1) / N;
-          tops.add([at(a, b, t0, 0), at(d, c, t0, 0), at(d, c, t1, rise), at(a, b, t1, rise)], roof);
+          tops.add([at(a, b, t0, 0), at(d, c, t0, 0), at(d, c, t1, rise), at(a, b, t1, rise)], tile);
           tops.add([at(a, b, t1, 0), at(a, b, t1, rise), at(d, c, t1, rise), at(d, c, t1, 0)], 0x2e3a40);
           // Los triángulos de las puntas no llevan la textura: en una de ladrillo, color ladrillo.
           const cap = oldBrick ? 0x86452f : color;
@@ -2658,11 +2890,14 @@ export class Neighborhood {
           roofAdd([high[k], high[(k + 1) % n], apex]);
       } else {
         const tris = earcut(v.flat());
-        for (let i = 0; i < tris.length; i += 3)
-          tops.add(
-            [high[tris[i]], high[tris[i + 1]], high[tris[i + 2]]],
-            industrial && !measured ? 0xafb3b4 : roof,
-          );
+        // Con la marca de techo plano (azoteas.js) el sombreador dibuja la membrana, la baldosa o la chapa.
+        const cubierta = industrial && !box ? chapaColor(measured ? roof : new T.Color(0xafb3b4), seed) : tc ? tile : losaColor(roof, v);
+        for (let i = 0; i < tris.length; i += 3) tops.add([high[tris[i]], high[tris[i + 1]], high[tris[i + 2]]], cubierta);
+        const ocupados = []; // el tanque y la sala de máquinas: [x, z, radio]
+        if (!industrial && !house.station && !house.church) {
+          const f = house.frentes[0];
+          (house.cerca ||= []).push(["azotea", { ocupados, v: subida?.v || v, x, z, y: cima + 0.02, area, pisos: total, seed, estilo: look?.style, frente: subida ? null : f && { a: f.a, b: f.b, c: f.c, d: f.d, ox: f.ox, oz: f.oz } }]);
+        }
         // Tanque de agua sobre la losa: casi todas las casas del conurbano tienen uno.
         if (
           !industrial &&
@@ -2675,7 +2910,7 @@ export class Neighborhood {
           let tx = x + (corner[0] - x) * 0.45,
             tz = z + (corner[1] - z) * 0.45;
           if (!contains(v, tx, tz)) [tx, tz] = [x, z];
-          if (contains(v, tx, tz)) tank(tops, tx, top, tz, seed);
+          if (contains(v, tx, tz)) tank(tops, tx, top, tz, seed), ocupados.push([tx, tz, 1]);
         }
         // Sala de máquinas del ascensor y tanque de reserva sobre la terraza de un edificio alto:
         // una caja del color de la fachada de 3 a 6 m y 3 m de alto, que en la foto de una avenida
@@ -2683,19 +2918,18 @@ export class Neighborhood {
         // Pisos retirados del frente: paredes, baranda y losa sobre la terraza que dejan.
         if (subida) {
           const w = subida.v,
-            pick = trait(seed, 17, 10),
-            strip = total >= 8 && pick < (house.vidriado ? 8 : 2) ? 13 : pick < 7 ? 12 : 6;
+            strip = franjaAlta({ seed, pisos: total, vidriado: house.vidriado }) || 6;
           for (let k = 0; k < 4; k++) {
             const [a, b] = w[k],
               [c, d] = w[(k + 1) % 4],
               rep = Math.max(1, Math.round(Math.hypot(c - a, d - b) / 11));
             for (let level = 0; level < subida.floors; level++) {
               const y0 = top + level * H0;
-              sides.add([[a, y0, b], [c, y0, d], [c, y0 + H0, d], [a, y0 + H0, b]], strip === 13 && facing[k] ? 0xf2f4f5 : visto ? ladrillo(color, total) : color, facing[k] ? strip : 8, rep, mirror);
+              sides.add([[a, y0, b], [c, y0, d], [c, y0 + H0, d], [a, y0 + H0, b]], strip === 13 && facing[k] ? tinteCortina(seed) : visto ? ladrillo(color, total) : color, facing[k] ? strip : franjaCiega(seed, k, 9, total), rep, mirror);
             }
             tops.add([[a, cima, b], [c, cima, d], [c, cima + 0.9, d], [a, cima + 0.9, b]], color);
           }
-          tops.add(w.map(([a, b]) => [a, cima, b]), roof);
+          tops.add(w.map(([a, b]) => [a, cima, b]), losaColor(roof, v));
         }
         if (!industrial && !metal && cima - y >= 13 && area > 100 && contains(subida?.v || v, x, z)) {
           const L = Math.min(6, Math.max(3, Math.sqrt(area) * 0.28)) / 2,
@@ -2722,21 +2956,39 @@ export class Neighborhood {
           }
           tops.add(sq.map(([p, q]) => C(p, q, cima + Hm)), 0x9c978d);
           tank(tops, x + e0 * L * 0.4, cima + Hm, z + e1 * L * 0.4, seed + 1);
+          ocupados.push([x, z, L * 1.45]);
         }
       }
       if (house.church) steeple(tops, v, facing, x, z, y, h, color, seed);
+      const pinta = { liso: (p, c) => tops.add(p, c), muro: (p, c, strip, rep) => sides.add(p, c, strip, rep, mirror), cartel: (p, k) => sides.cartel(p, k, mirror, ROTULOS) };
+      // La puerta con su marquesina y su cartel, en la pared más larga a la calle.
+      if (house.publico || house.school) {
+        // Retirado de la vereda (un hospital con su parque) no tiene frentes: la entrada va del lado de la calle más cercana.
+        const w = house.frentes.length ? house.frentes.reduce((p, q) => (q.len > p.len ? q : p)) : this.entradaDe(v, x, z);
+        if (w && !w.foot) institucional(pinta, { w, y, H: h / floorsOf(h), tipo: house.publico, seed });
+      }
+      if (box && !house.pasos && area > 1000 && (house.uso === "hiper" || ["retail", "commercial"].includes(house.zone) || shop === 0)) {
+        const w = this.entradaDe(v, x, z);
+        if (w) hiper(pinta, { w, v, x, z, y, top, seed, area });
+      }
     }
     // El relieve de los frentes depende de house.storefront: se rearma en el próximo update.
     cell.detailVersion = undefined;
-    cell.meshes = [
-      tops.mesh(solid),
-      panos(tops.panos),
-      derrame(sides.mesh(walls), WALL_STRIPS, nightUniforms.night),
-      shopfronts.mesh(retail),
-      water.mesh(pool),
-      ...(popular ? popular.meshes() : []),
-      local.mesh(regionalWalls()),
-    ].filter(Boolean);
+    // Con un corte entre una y otra: las normales y las esferas de estas mallas son una buena parte del trabajo de la celda.
+    const mallas = [];
+    for (const f of [
+      () => tops.mesh(solid),
+      () => panos(tops.panos),
+      () => derrame(sides.mesh(walls), WALL_STRIPS, nightUniforms.night),
+      () => shopfronts.mesh(retail),
+      () => water.mesh(pool),
+      () => (popular ? popular.meshes() : []),
+      () => local.mesh(regionalWalls()),
+    ]) {
+      yield;
+      mallas.push(f());
+    }
+    cell.meshes = mallas.flat().filter(Boolean);
     for (const m of cell.meshes) if (m.material?.userData?.regional) m.userData.wall = true;
     this.group.add(...cell.meshes);
   }
@@ -2834,7 +3086,11 @@ function balconies(chunk, a, b, c, d, len, ox, oz, y, H, floors, color, seed) {
     b + ((d - b) * t) / len + oz * out,
   ];
   const slab = 0x9d9a92,
-    rail = masonry ? color : 0x2c2f31;
+    rail = masonry ? color : 0x2c2f31,
+    // Baranda de paños de vidrio (los edificios de 2000 para acá) en un tercio de los de baranda liviana. Y en uno de cada tres edificios de
+    // más de diez años los vecinos cerraron algún balcón con aluminio y vidrio: lo que rompe la grilla de un frente argentino.
+    vidrio = !masonry && trait(seed, 33, 3) === 0,
+    cierran = !vidrio && floors >= 4 && trait(seed, 35, 3) === 0;
   for (let level = 1; level < floors; level++) {
     const y0 = y + level * H;
     for (const [t0, t1] of spans) {
@@ -2844,7 +3100,22 @@ function balconies(chunk, a, b, c, d, len, ox, oz, y, H, floors, color, seed) {
       chunk.add([P(t0, y0 - 0.14, deep), P(t1, y0 - 0.14, deep), P(t1, y0, deep), P(t0, y0, deep)], slab);
       for (const t of [t0, t1])
         chunk.add([P(t, y0 - 0.14, 0), P(t, y0 - 0.14, deep), P(t, y0, deep), P(t, y0, 0)], slab);
-      if (masonry) {
+      if (cierran && trait(seed + level * 13 + Math.round(t0 * 7), 36, 100) < 22) {
+        const y1 = y0 + H - 0.16, hojas = Math.max(2, Math.round((t1 - t0) / 1.3));
+        for (const [p, q, col, o] of [[y0, y0 + 0.95, masonry ? color : 0xd9d6cd, 0], [y0 + 0.95, y1, 0x3d4c54, 0], [y0 + 0.92, y0 + 1, 0xe3e1db, 0.02], [y1 - 0.09, y1, 0xe3e1db, 0.02]]) {
+          chunk.add([P(t0, p, deep + o), P(t1, p, deep + o), P(t1, q, deep + o), P(t0, q, deep + o)], col);
+          if (!o) for (const t of [t0, t1]) chunk.add([P(t, p, 0), P(t, p, deep), P(t, q, deep), P(t, q, 0)], col);
+        }
+        for (let k = 0; k <= hojas; k++) {
+          const t = t0 + 0.03 + ((t1 - t0 - 0.06) * k) / hojas;
+          chunk.add([P(t - 0.03, y0 + 0.95, deep + 0.02), P(t + 0.03, y0 + 0.95, deep + 0.02), P(t + 0.03, y1, deep + 0.02), P(t - 0.03, y1, deep + 0.02)], 0xe3e1db);
+        }
+      } else if (vidrio) {
+        const n = Math.max(1, Math.round((t1 - t0) / 1.4)), w = (t1 - t0) / n;
+        for (let k = 0; k < n; k++) chunk.add([P(t0 + k * w + 0.03, y0 + 0.06, deep), P(t0 + (k + 1) * w - 0.03, y0 + 0.06, deep), P(t0 + (k + 1) * w - 0.03, y0 + 0.98, deep), P(t0 + k * w + 0.03, y0 + 0.98, deep)], 0x9fa5a3);
+        for (const t of [t0, t1]) chunk.add([P(t, y0 + 0.06, 0.04), P(t, y0 + 0.06, deep), P(t, y0 + 0.98, deep), P(t, y0 + 0.98, 0.04)], 0x959b9a);
+        chunk.add([P(t0, y0 + 0.98, deep + 0.01), P(t1, y0 + 0.98, deep + 0.01), P(t1, y0 + 1.03, deep + 0.01), P(t0, y0 + 1.03, deep + 0.01)], 0xc4c7c6);
+      } else if (masonry) {
         // Baranda llena de 1 m, del color de la fachada.
         chunk.add([P(t0, y0, deep), P(t1, y0, deep), P(t1, y0 + 1, deep), P(t0, y0 + 1, deep)], rail);
         for (const t of [t0, t1])

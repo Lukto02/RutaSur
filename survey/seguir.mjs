@@ -36,7 +36,7 @@ const medir = async () => {
       }
     }
   };
-  const L = []; __scene.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.renderOrder === 2 && o.material?.name !== "aeropuerto") L.push(o); });
+  const L = []; __scene.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.renderOrder === 2 && !/^(aeropuerto|agua|arroyo|orilla|lecho)/.test(o.material?.name || "")) L.push(o); }); // el agua de un canal bajo la calle no es otra calzada
   for (const o of L) { pintar(o, pav, false); if (++hechos % 6 === 0) await new Promise((r) => setTimeout(r)); }
   const anota = (t, r, v, x, z) => {
     const c2 = r[5] + (r.ramp ? "+rama" : "") + (r.bridge ? "+puente" : "") + (r.dirt ? "+tierra" : "");
@@ -84,7 +84,7 @@ for (const l of L) {
   const [n, lat, lon] = l.split(","), p = await b.newPage({ viewport: { width: 240, height: 140 } });
   try {
     await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=baja&hora=14&policia=0&trafico=0`, { waitUntil: "commit", timeout: 60000 });
-    await p.waitForFunction(() => globalThis.__world && globalThis.__coche && [...__world.tiles.values()].some((t) => t.stations && t.group) && !__world.pending.size, undefined, { timeout: 45000 });
+    await p.waitForFunction(() => globalThis.__world && globalThis.__coche && [...__world.tiles.values()].some((t) => t.stations && t.group) && !__world.pending.size, undefined, { timeout: +process.env.ESPERA || 45000 });
     await p.waitForTimeout(+(process.env.ESPERA || 5000));
     // Hasta que dejen de aparecer calles (las teselas de alrededor siguen armándose un rato): 5 s iguales, a lo sumo 40.
     for (let k = 0, antes = -1, igual = 0; k < 16 && igual < 2; k++) { const n = await p.evaluate(() => { let n = 0; __scene.traverse((o) => { if (o.isMesh && o.renderOrder === 2) n += o.geometry.attributes.position.count; }); return n + __world.pending.size; }); igual = n === antes ? igual + 1 : 0; antes = n; await p.waitForTimeout(2500); }

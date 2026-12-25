@@ -1,10 +1,11 @@
 // El clima regional en marcha: cada tanto mira dónde está el auto, qué mes y qué hora es, se lo cuenta a weather.js y pone lo que se
 // ve (clima-vista.js) y lo que se siente. main.js lo llama desde pocos lugares; ver README, "Clima por región".
 import * as T from "three";
-import { climaUniforms, Nevada, Volado } from "./clima-vista.js";
+import { climaUniforms, Neblina, neblina, Nevada, Volado } from "./clima-vista.js";
 import { calorDe, cargarClima, climaEn, hayTabla } from "./clima-regional.js";
 import { BANDA, mesActual } from "../terreno/geologia.js";
 import { nieveUniforms, ponerNieve } from "../terreno/roca.js";
+import { hojarasca } from "../vegetacion/especies.js";
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
   smooth = (a, b, x) => ((x = clamp((x - a) / (b - a), 0, 1)), x * x * (3 - 2 * x));
@@ -50,12 +51,15 @@ export function conNieve(s, k) {
 }
 
 const TIERRA = new T.Color(0x9c8a6c);
+// Dónde se levanta bruma del suelo a la madrugada, por bioma (biomes.js).
+const HUMEDOS = { delta: 1, ibera: 1, chacoHumedo: 0.85, campos: 0.85, selva: 0.8, pampa: 0.75, costa: 0.5, yungas: 0.6, bosque: 0.6, espinal: 0.4 };
 export class Clima {
   /** suelo(world, x, z): altura del piso. */
   constructor(scene, weather) {
     this.weather = weather;
     this.volado = new Volado(scene);
     this.nevada = new Nevada(scene);
+    this.baja = new Neblina(scene);
     this.cada = 0;
     this.aire = null;
     this.calor = 0;
@@ -71,7 +75,13 @@ export class Clima {
     this.alto = world.height(x, z);
     this.aire = climaEn(lat, lon, this.alto, mesActual(), hora);
     this.weather.region(this.aire, lat, lon);
-    this.bioma = world.tile(x, z)?.biome?.tierra ?? this.bioma;
+    const t = world.tile(x, z);
+    this.bioma = t?.biome?.tierra ?? this.bioma;
+    // En la estepa pelada no hay de dónde.
+    // Cada zona de ~10 km y cada mes tienen su azar: una mañana sí y otra no.
+    this.humedo = HUMEDOS[t?.biome?.id] || 0;
+    this.azar = (((Math.sin(Math.round(lat * 10) * 12.9 + Math.round(lon * 10) * 78.2 + mesActual() * 37.7) * 43758.5) % 1) + 1) % 1;
+    this.hojas = t?.treeCells?.length ? hojarasca(mesActual() + 0.5, lat) : 0;
   }
   /** Terminó un viaje: el tiempo que toque en ese lugar, sin transición (todavía está el cartel). */
   llegar(world, x, z, hora) {
@@ -139,7 +149,8 @@ export class Clima {
     c.setRGB(c.r * dia * 1.1 + luz.r * 0.25, c.g * dia * 1.1 + luz.g * 0.25, c.b * dia * 1.1 + luz.b * 0.25);
     // Con el piso mojado o nevado no se levanta tierra.
     const suelta = 1 - Math.min(1, 1.5 * Math.max(w.wet, w.manto));
-    this.volado.update(dt, camera, { soplo, viento: techo ? 0 : s.viento * suelta, polvo: techo ? 0 : s.polvo * suelta, suelo: (x, z) => world.height(x, z), color: c, detalle });
+    this.volado.update(dt, camera, { soplo, viento: techo ? 0 : s.viento * suelta, polvo: techo ? 0 : s.polvo * suelta, suelo: (x, z) => world.height(x, z), color: c, detalle, hojas: techo ? 0 : (this.hojas || 0) * suelta });
+    this.baja.update(dt, camera, techo ? 0 : neblina(hora, this.humedo || 0, s.viento, this.azar || 0) * (1 - s.fog) * (1 - Math.min(1, s.rain || 0)), { soplo, suelo: (x, z) => world.height(x, z), light, detalle });
     this.nevada.update(dt, camera, techo ? 0 : w.nevando || 0, soplo, vel, light, alto, detalle);
   }
   /** Antes de la física: el viento en p.push (rigid.js), si no lo está usando el agua o la grúa. */

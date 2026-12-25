@@ -7,6 +7,7 @@ import { nightUniforms } from "../cielo/daylight.js";
 import { rainUniforms } from "../cielo/rain.js";
 import { conCine } from "../graficos/cine.js";
 import { fachadaCine } from "./vidrios.js";
+import { AULAS, CORRIDA, MODERNA, PERSIANAS } from "./fachadas.js";
 import { wallClima, USO_VERTICE, USO_CABEZA, DESGASTE_GLSL } from "./desgaste.js";
 
 function texture(path) {
@@ -100,6 +101,26 @@ float wallVert = 1. - smoothstep(.35, .6, abs(wallN.y));
     claro *= 1. - step(.5, wallMark);
     #endif
     c = desgaste(c, uv, pl, big, streak, near, 1. - step(wallRaw.r * 1.12, wallRaw.b) * (1. - smoothstep(.12, .3, texelL)), claro);
+    #if defined(WALL_BRICK) && defined(USE_MAP) && !defined(MURO_HUECOS)
+    // De día cada departamento tiene su vidrio: cielo reflejado, cortina entera o de enrollar a distinta altura. El atlas repite las mismas
+    // ventanas negras en todos los pisos y de punta a punta (La Plata, Rosario). En Ultra esto lo hace vidrios.js con la habitación.
+    float vid = step(wallRaw.r * 1.12, wallRaw.b) * (1. - smoothstep(.12, .3, texelL)) * (1. - night);
+    if (vid > 0.) {
+      float pv = fract(vMapUv.y * WALL_PISOS), franja = floor((1. - vMapUv.y) * WALL_PISOS);
+      // Cuántas ventanas tiene el módulo según la franja (suburb.js y fachadas.js), para no cortar una por la mitad.
+      float n = franja == 6. ? 4. : franja == 12. || franja == ${AULAS}. ? 3. : franja == ${CORRIDA}. ? 10. : franja == ${MODERNA}. || franja == ${PERSIANAS}. ? 1.95 : 1.;
+      bool local = franja == 13. || franja == 10. || franja == 11. || (franja > 14. && franja < 19.) || (franja > 24. && franja < 28.); // muro cortina, vidriera o galpón: sin cortinas
+      vec2 depto = vec2(floor(vMapUv.x) * 11. + floor(fract(vMapUv.x) * n), floor((wallPos.y - pv * 3.) / 3. + .5)) + floor(wallUso.y * 97.);
+      float h1 = fract(sin(dot(depto, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(h1 * 57.31), h3 = fract(h1 * 911.7);
+      vec3 cielo = mix(vec3(.05, .065, .08), vec3(.2, .27, .34), smoothstep(.25, .85, pv + .2 * (h2 - .5)));
+      c = mix(c, cielo, vid * (.25 + .4 * h3));
+      // Tela con pliegues; la de enrollar deja abajo una franja de vidrio.
+      float pliegue = .93 + .06 * sin(uv.x * 38. + sin(uv.x * 9.) * 2.) * (1. - smoothstep(25., 60., dist));
+      vec3 tela = mix(vec3(.36, .34, .3), h2 < .5 ? vec3(.42, .4, .36) : vec3(.27, .22, .17), h3);
+      float baja = local ? 0. : h1 < .22 ? 1. : h1 < .5 ? smoothstep(-.012, .012, pv - (.36 + .34 * h2)) : 0.;
+      c = mix(c, tela * pliegue, vid * baja * .8);
+    }
+    #endif
     diffuseColor.rgb = mix(diffuseColor.rgb, c, wallVert);
   }
   // Vidrios (oscuros y azulados en las texturas de fachada): reflejan el cielo, más de costado.

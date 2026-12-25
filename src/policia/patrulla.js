@@ -5,6 +5,7 @@
 import { crash, flat, resolve, segments } from "../fisica/collide.js";
 import { MOVILES, pisoDe } from "./moviles.js";
 import { deckAt } from "../calles/rasante.js";
+import { busqueda } from "./reparto.js";
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const wrap = (x) => x - 2 * Math.PI * Math.round(x / (2 * Math.PI));
@@ -103,14 +104,15 @@ export const partida = (e) => !!e.oneway && (e.rank >= 4.5 || e.ramp);
 /**
  * Camino más corto por las calles (sin mirar las manos: van con la sirena). Puntos [x, z] o null.
  * h: para dónde mira el que sale. Con eso cuenta también lo que cuesta pegar la vuelta, y no toma una autopista de contramano.
+ * evita: tramos (Set) por los que conviene no ir (los tuyos, para el que va por la paralela).
  */
-export function route(graph, x, z, gx, gz, limit = 4000, lift = null, glift = null, h = null) {
+export function route(graph, x, z, gx, gz, limit = 4000, lift = null, glift = null, h = null, evita = null) {
   const from = nearestEdge(graph, x, z, 40, lift),
     to = nearestEdge(graph, gx, gz, 40, glift);
   if (!from || !to) return null;
-  const pesa = (e, dir) => (h === null || !e.oneway || e.oneway === dir ? 1 : partida(e) ? 9 : 1.3),
+  const pesa = (e, dir) => (h === null || !e.oneway || e.oneway === dir ? 1 : partida(e) ? 9 : 1.3) * (evita?.has(e) ? 2.6 : 1),
     avance = h === null ? 0 : Math.sin(h) * from.e.ux - Math.cos(h) * from.e.uz,
-    vuelta = (dir) => (h === null || avance * dir > -0.3 ? 0 : 45);
+    vuelta = (dir) => (h === null || avance * dir > -0.3 ? 0 : 80);
   if (from.e === to.e && (h === null || !partida(from.e) || (to.t - from.t) * from.e.oneway >= 0)) return [[x, z], [to.x, to.z]];
   // Montículo: la lista de abiertos se recorría entera en cada paso y en el centro son miles de esquinas.
   const best = new Map(),
@@ -187,6 +189,14 @@ function plan(pol, c, me) {
     if (p) return calles(p, graph, c);
     c.corta = null;
   }
+  if (near && c.flanco) {
+    const p = route(graph, c.x, c.z, c.flanco.x, c.flanco.z, 1500, c.lift || 0, null, c.h, c.flanco.evita);
+    // Si para ir por la paralela hay que pegar la vuelta, no conviene: en una calle de 7 m son dos maniobras y quedaba atravesado.
+    const n = p && p.length > 2 ? p.find((q) => Math.hypot(q[0] - c.x, q[1] - c.z) > 4) : null;
+    if (p && !(n && (n[0] - c.x) * Math.sin(c.h) - (n[1] - c.z) * Math.cos(c.h) < -2)) return calles(p, graph, c);
+    c.flanco = null;
+    c.sinFlanco = pol.city.clock + 5;
+  }
   if (pol.seen || pol.lost < 6) {
     let best = -1,
       bd = 13;
@@ -205,14 +215,17 @@ function plan(pol, c, me) {
   let to = near ? me : pol.last;
   if (!near) {
     // Buscan adentro de la zona, cada uno por su lado: primero donde te vieron, después las cuadras para donde ibas.
-    if (c.busca && (Math.hypot(c.busca.x - c.x, c.busca.z - c.z) < 22 || pol.time > c.busca.until)) c.busca = null;
+    const llego = c.busca && Math.hypot(c.busca.x - c.x, c.busca.z - c.z) < 22;
+    if (llego && !c.busca.visto) (c.busca.visto = true), pol.revisado.push([c.busca.x, c.busca.z]);
+    if (c.busca && ((llego && !c.busca.guarda) || pol.time > c.busca.until)) c.busca = null;
     if (!c.busca) {
       const Z = pol.zona || { ...pol.last, r: 80 },
-        lejos = Math.hypot(pol.last.x - c.x, pol.last.z - c.z) > 45 && !c.llego,
-        a = pol.random() * 6.283,
-        r = Z.r * Math.sqrt(pol.random()) * 0.9;
+        // Al lugar donde te vieron va el que está más cerca; los demás, derecho a las otras cuadras.
+        lejos = Math.hypot(pol.last.x - c.x, pol.last.z - c.z) > 45 && !c.llego && !(c.orden > 0),
+        q = lejos ? pol.last : busqueda(pol, c, Z);
       if (!lejos) c.llego = true;
-      c.busca = { x: lejos ? pol.last.x : Z.x + Math.sin(a) * r, z: lejos ? pol.last.z : Z.z - Math.cos(a) * r, until: pol.time + 12 };
+      c.busca = { x: q.x, z: q.z, guarda: !!q.guarda, until: pol.time + (q.guarda ? 20 : 12) };
+      if (q.guarda) pol.radio?.("guarda", c);
     }
     to = c.busca;
   } else c.busca = c.llego = null;
@@ -271,6 +284,7 @@ function elegir(pol, c, me, P, i0) {
   };
   for (const o of city.cars) if (o !== c && Math.abs(o.x - c.x) < 90 && Math.abs(o.z - c.z) < 90) mirarAuto(o, o.wid || 0.9);
   mirarAuto(me, 0.9);
+  if (pol.propio) mirarAuto(pol.propio, 0.9); // corre al rival de la picada (caza.js): vos sos uno más a esquivar
   const m = Math.max(0.3, Math.min((c.ancho || 8) / 2 - 1.15, 5.5)),
     // Cuánto está tu huella corrida del eje de la calle (a la derecha), para no esquivar por el pasto. El otro camino va por el eje.
     base = c.huella ? clamp(corrida(c.route[0].e, P, i0), -m, m) : 0;
@@ -453,7 +467,9 @@ export function manejar(pol, c, dt, me) {
       }
       c.at = i;
       // La velocidad que dejan las curvas que vienen.
-      const lat = F.lat * 0.78 * lluvia,
+      // El que va por la paralela dobla dos esquinas de más por cuadra ganada y no te está corriendo: entra más despacio.
+      const sereno = c.flanco && !c.huella,
+        lat = F.lat * (sereno ? 0.55 : 0.78) * lluvia,
         fr = F.freno * 0.78 * lluvia;
       let run = 0,
         curva = 99;
@@ -475,7 +491,7 @@ export function manejar(pol, c, dt, me) {
       // Llegando a una esquina a la que hay que frenar: a veces frena tarde y sigue de largo.
       if (c.v > 10.5 && curva < c.v + 1.5 && !(c.larga > 0) && !(c.esquina > clock) && esquina(P, i)) {
         c.esquina = clock + 4;
-        const p = 0.08 + 0.24 * (1 - c.maña) + (pol.fase === "aire" ? 0.1 : 0) + (asfalto ? 0 : 0.12);
+        const p = sereno ? 0 : 0.08 + 0.24 * (1 - c.maña) + (pol.fase === "aire" ? 0.1 : 0) + (asfalto ? 0 : 0.12);
         if (pol.random() < p && derecho(world, c, s, co)) {
           c.larga = 1 + 0.7 * pol.random();
           c.maniobra = null;
@@ -504,11 +520,14 @@ export function manejar(pol, c, dt, me) {
       if (c.corta && c.path && !c.huella && (pol.seen || pol.lost < 3)) {
         // Llega a la esquina donde te va a cruzar y espera ahí.
         vt = Math.min(vt, Math.sqrt(2 * 5 * Math.max(0, (P.length - 1 - i) * 4 - 5)));
+      } else if (c.flanco && !c.huella && (pol.seen || pol.lost < 3)) {
+        // Por la paralela, a la par: apura si viene atrás y no se te adelanta más de una cuadra.
+        vt = Math.min(vt, Math.max(9, c.creo + clamp((40 - f) * 0.12, -5, 9)));
       } else if (pol.seen || pol.lost < 3) {
         // De cerca, casi a tu ritmo y dejando aire: `pol.aire` metros (más cuando aflojan: ahí no te recuperan la ventaja que saques).
         const G = pol.aire + (c.orden || 0) * 9;
         vt = Math.min(vt, Math.max(dist > 30 ? 10 : 5, c.creo + clamp((dist - G) * 0.32, -7, pol.fase === "aire" ? 3 : 40)));
-      } else vt = Math.min(vt, pol.lost > 6 ? 14 : 26, 4 + Math.sqrt(2 * 5 * Math.max(0, (P.length - 1 - i) * 4)));
+      } else vt = c.busca?.guarda && c.busca.visto ? 0 : Math.min(vt, pol.lost > 6 ? 14 : 26, 4 + Math.sqrt(2 * 5 * Math.max(0, (P.length - 1 - i) * 4)));
     } else {
       suelto = true;
       tx = me.x;

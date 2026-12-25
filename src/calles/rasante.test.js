@@ -268,3 +268,33 @@ test("enrasar: dos manos que se pisan sobre tierra quedan a la misma altura aunq
   enrasar([a, b]);
   for (const t of [15, 30, 45]) assert.ok(Math.abs(rise(a, t) - rise(b, 60 - t)) < 0.2, `${t}: ${rise(a, t)} ${rise(b, 60 - t)}`);
 });
+
+test("enrasar: la colectora que baja pegada al puente se suelta de la avenida y llega a nivel a su esquina", () => {
+  const calle = (x, z, u, v, w, kind, start, end, mas) => Object.assign([x, z, u, v, w, kind], { start, end, lengthM: Math.hypot(u - x, v - z), oneway: 1, ...mas });
+  // La avenida sube de 3 a 6 m y sigue en puente; la colectora sale del mismo nudo, se abre 9 m en 34 y sigue al lado 45 m, medio encimada.
+  const armar = (alReves) => {
+    const av = [calle(0, 0, 45, 0, 14, "secondary", 3, 6), calle(45, 0, 200, 0, 14, "secondary", 6, 6, { bridge: 1 })],
+      col = alReves ? [calle(80, 10, 34, 8.6, 7, "minor", 0, 0.5), calle(34, 8.6, 0, 0, 7, "minor", 0.5, 3)] : [calle(0, 0, 34, 8.6, 7, "minor", 3, 0.5), calle(34, 8.6, 80, 10, 7, "minor", 0.5, 0)],
+      sigue = calle(80, 10, 80, 90, 7, "minor", 0, 0);
+    enrasar([...av, ...col, sigue]);
+    return { col: alReves ? [col[1], col[0]] : col, sigue, y: (r, f) => rise(r, r.lengthM * (alReves ? 1 - f : f)) };
+  };
+  for (const alReves of [false, true]) {
+    const { col, sigue, y } = armar(alReves);
+    assert.ok(Math.abs(y(col[0], 0.3) - (3 + (3 * 10.2) / 45)) < 0.4, "mientras comparten el asfalto van juntas " + y(col[0], 0.3));
+    assert.ok(y(col[1], 1) < 0.1, "llega a nivel " + y(col[1], 1));
+    assert.ok(rise(sigue, 20) < 0.1, "no deja una loma en la calle siguiente " + rise(sigue, 20));
+  }
+});
+
+test("enrasar: la otra mano de la misma avenida no se suelta aunque vaya medio encimada", () => {
+  const calle = (x, z, u, v, start, end, mas) => Object.assign([x, z, u, v, 7, "secondary"], { start, end, lengthM: Math.hypot(u - x, v - z), oneway: 1, ...mas });
+  const ida = [calle(0, 0, 45, 0, 3, 5), calle(45, 0, 120, 0, 5, 5)],
+    vuelta = [calle(80, 6.5, 20, 6, 1.5, 2.2), calle(20, 6, 0, 0, 2.2, 3)];
+  enrasar([...ida, ...vuelta, calle(-60, 0, 0, 0, 0, 3)]);
+  for (const x of [30, 45, 60]) {
+    const a = rise(x < 45 ? ida[0] : ida[1], x < 45 ? x : x - 45),
+      b = rise(vuelta[0], (80 - x) * (vuelta[0].lengthM / 60));
+    assert.ok(Math.abs(a - b) < 0.35, x + " m: " + a + " y " + b);
+  }
+});

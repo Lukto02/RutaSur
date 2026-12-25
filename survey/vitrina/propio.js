@@ -16,7 +16,7 @@ const scene = new T.Scene(),
   hemi = new T.HemisphereLight(0xcce2ff, 0xb5a99d, 0.7);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.normalBias = 0.02;
+sun.shadow.normalBias = 0.06; // como en el juego (main.js): con menos, los cromados salían con puntitos
 Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 40 });
 scene.add(sun, sun.target, hemi);
 const piso = new T.Mesh(new T.PlaneGeometry(300, 300).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x54565a, roughness: 0.92 }));
@@ -131,6 +131,8 @@ globalThis.__foto = async (t, w, h) => {
   cam.near = t.near || 0.05;
   cam.up.set(0, t.arribaZ ? 0 : 1, t.arribaZ ? -1 : 0);
   cam.lookAt(...v[1]);
+  // Lo que se abre: { capo, puertaI, puertaD }, 0 a 1 (aberturas.js).
+  for (const k of ["capo", "puertaI", "puertaD"]) car.userData.vestidor?.aberturas?.pone(k, t.abre?.[k] || 0);
   car.userData.vestidor?.anda(t.noche ? 1 : 0, car.userData.sombra);
   cam.updateProjectionMatrix();
   scene.updateMatrixWorld(true);

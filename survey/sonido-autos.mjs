@@ -1,11 +1,12 @@
 // Los motores sin navegador: maneja cada auto con sus fichas (vueltas, marchas, cambios y petardeos) y escribe un WAV
 // corto por auto: ralentí, acelerada a fondo con los cambios, soltar, otro acelerón, soltar y crucero.
-//   node survey/sonido-autos.mjs [salida=survey/cache/sonido/ahora] [--de carpeta-con-sound.js-de-antes] [--solo gol,r12] [--interior] [--mono motor]
+//   node survey/sonido-autos.mjs [salida=survey/cache/sonido/ahora] [--de carpeta-con-sound.js-de-antes] [--solo gol,r12] [--interior] [--calle abierta|calle|canon|tunel] [--piso ripio] [--mojado 1]
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { specFor } from "../src/fisica/physics.js";
 import { tuned, PRESETS } from "../src/taller/tune.js";
+import { PROPIOS } from "../src/vehiculos/garaje.js";
 
 const args = process.argv.slice(2),
   opcion = (n) => {
@@ -14,6 +15,11 @@ const args = process.argv.slice(2),
   };
 const de = resolve(opcion("--de") || "."),
   solo = opcion("--solo")?.split(","),
+  // Lo que hay alrededor (calle.js): campo abierto, calle de barrio, avenida entre edificios, bajo nivel.
+  CALLES = { abierta: { izq: [99, 0], der: [99, 0], cerrado: 0, tunel: 0 }, calle: { izq: [7, 0.6], der: [9, 0.6], cerrado: 0.35, tunel: 0 }, canon: { izq: [9, 1], der: [14, 1], cerrado: 1, tunel: 0 }, tunel: { izq: [4, 1], der: [7, 1], cerrado: 0.4, tunel: 1 } },
+  calle = CALLES[opcion("--calle")] || null,
+  piso = opcion("--piso") || "asfalto",
+  mojado = +(opcion("--mojado") || 0),
   dentro = args.includes("--interior"),
   salida = resolve(args.find((a) => !a.startsWith("--")) || "survey/cache/sonido/ahora");
 mkdirSync(salida, { recursive: true });
@@ -65,6 +71,10 @@ export function vuelta(C, nombre) {
     const f = readFileSync(de + "/public/sonido/motores.bin");
     s.cargar(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength), true);
   }
+  if (s.cargarPetardeos) {
+    const f = readFileSync(de + "/public/sonido/petardeos.bin");
+    s.cargarPetardeos(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength));
+  }
   let v = 0,
     marcha = 1,
     cambio = 0,
@@ -87,9 +97,14 @@ export function vuelta(C, nombre) {
       v = Math.max(0, v + ((Math.min(F, 0.55 * C.m * 9.8) - 0.6 * C.cda * v * v - C.crr * C.m * 9.8 * (v > 0.1 ? 1 : 0)) / C.m) * dt);
       if (!cambio && pie > 0.5 && rpm > C.up && marcha < C.gears.length) (marcha++, (cambio = 0.28));
       else if (!cambio && pie < 0.5 && rueda < C.downCoast && marcha > 1) (marcha--, (cambio = 0.2));
-      const eventos = x.update(dt, { open: C.escape || 0, throttle: pie, rpm, cut: C.cut, shift: cambio, gear: marcha, diesel: C.diesel });
-      for (const f of eventos) (s.evento({ t: "golpe", tipo: "estampido", f }), pops.push([t, f]));
-      s.set({ rpm, carga: pie, cambio: cambio > 0, marcha, v, auto: nombre, diesel: C.diesel, corte: C.cut, escape: C.escape || 0, turbo: !!C.turbo, interior: dentro ? 1 : 0, cerca: 1, piso: "asfalto", zona: { ciudad: 0, barrio: 0, ruta: 0 }, voces: [] });
+      const eventos = x.update(dt, { open: C.escape || 0, throttle: pie, rpm, cut: C.cut, shift: cambio, gear: marcha, diesel: C.diesel, turbo: C.turbo, name: C.name });
+      // Antes devolvía sólo la fuerza.
+      for (const o of eventos) {
+        const e = typeof o === "number" ? { f: o, en: 0, azul: 0 } : o;
+        s.evento({ t: "golpe", tipo: "estampido", f: e.f, en: e.en });
+        pops.push([t + e.en, e.f, e.azul]);
+      }
+      s.set({ rpm, carga: pie, cambio: cambio > 0, marcha, v, auto: nombre, diesel: C.diesel, corte: C.cut, escape: C.escape || 0, turbo: !!C.turbo, interior: dentro ? 1 : 0, cerca: 1, piso, mojado, calle, zona: { ciudad: 0, barrio: 0, ruta: 0 }, voces: [] });
       if (t >= 0) tel.push([t, rpm, marcha, pie]);
     }
     s.render(l, r);
@@ -98,7 +113,7 @@ export function vuelta(C, nombre) {
   return { L, R, tel, pops, sint: s };
 }
 
-const autos = ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"].filter((a) => !solo || solo.includes(a));
+const autos = PROPIOS.filter((a) => !solo || solo.includes(a));
 const lista = autos.map((a) => [a, specFor(a), a]);
 for (const [a, p] of [["gol", "Picadas"], ["r12", "Rally"], ["hilux", "Picadas"]]) if (autos.includes(a)) lista.push([a + "-potenciado", tuned(a, PRESETS[p]), a]);
 for (const [archivo, C, nombre] of lista) {

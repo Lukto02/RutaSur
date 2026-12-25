@@ -4,6 +4,8 @@
 // Las notas salen de la forma del camino y del relieve (`paceNotes`); nadie las escribió a mano. Todo lo de a lo
 // largo del tramo se mide en `s`, metros desde el primer punto del dato (la largada está unos 60 m después).
 
+import { MUESTRA, enTrazo, guardarTrazo, leerTrazo } from "./autodromo.js";
+
 const G = 9.81,
   STEP = 2, // m entre muestras de la curvatura
   clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
@@ -432,7 +434,7 @@ export class Rally {
     }
     if (!go || this.phase !== "cerca" || !this.ready) return;
     const { stage } = this;
-    Object.assign(this, { phase: "cuenta", left: COUNT, said: COUNT, s: this.project(stage, p.x, p.z, 0, stage.start + 25).s, time: 0, penalty: 0, returns: 0, outs: 0, cuts: 0, jumped: false, splits: [], split: null, result: null, next: 0, busy: 0, brakeAt: -9, offT: 0, wrongT: 0, warned: false, lost: null, at: null, off: 0 });
+    Object.assign(this, { phase: "cuenta", left: COUNT, said: COUNT, s: this.project(stage, p.x, p.z, 0, stage.start + 25).s, time: 0, trazo: null, penalty: 0, returns: 0, outs: 0, cuts: 0, jumped: false, splits: [], split: null, result: null, next: 0, busy: 0, brakeAt: -9, offT: 0, wrongT: 0, warned: false, lost: null, at: null, off: 0 });
     this.next = Math.max(0, stage.notes.findIndex((n) => n.end > stage.start));
     this.from = this.s;
     say?.(stage.name + " · camino cerrado", 2500);
@@ -498,6 +500,7 @@ export class Rally {
     const { p, say, voice } = ctx,
       { stage } = this,
       was = this.s;
+    this.graba(p, dt);
     this.time += dt;
     // Un salto que no es de manejar (viaje, otro reinicio): se terminó.
     if (this.at && Math.hypot(p.x - this.at[0], p.z - this.at[1]) > 30 + speed * dt * 2) return this.quit(say);
@@ -550,6 +553,37 @@ export class Rally {
     if (!out && this.wrongT < 1) this.copilot(speed, voice);
   }
 
+  /** Por dónde va, cada medio segundo, en metros del dato (el mundo cambia de origen según desde dónde se cargó). */
+  graba(p, dt) {
+    const T = (this.trazo ||= []),
+      [x0, z0] = this.at || [p.x, p.z];
+    while (T.length * MUESTRA <= this.time + dt && T.length < 4000) {
+      const f = clamp((T.length * MUESTRA - this.time) / dt, 0, 1),
+        o = this.stage.xz[0],
+        k = this.escala;
+      // El rumbo, sin saltos de una vuelta entera, que enTrazo lo recorrería girando.
+      const h = T.length ? T.at(-1)[2] + wrap(p.h - T.at(-1)[2]) : p.h || 0;
+      T.push([(x0 + (p.x - x0) * f - o[0]) * k, (z0 + (p.z - z0) * f - o[1]) * k, Number.isFinite(h) ? h : 0]);
+    }
+  }
+  // Metros del dato por metro del mundo de ahora.
+  get escala() {
+    const { path, xz } = this.stage,
+      largo = (q) => Math.hypot(q.at(-1)[0] - q[0][0], q.at(-1)[1] - q[0][1]);
+    return largo(path) / (largo(xz) || 1);
+  }
+  /** El auto de tu mejor pasada con este mismo auto, en el mundo: { x, z, h } mientras se corre, o null. */
+  get ghost() {
+    if (this.phase !== "tramo" || !this.stage?.xz) return null;
+    const m = this.bestOf(this.stage.id, this.car);
+    if (typeof m?.trazo !== "string") return null; // las marcas de antes no lo tienen
+    if (this.leido?.de !== m.trazo) this.leido = { de: m.trazo, puntos: leerTrazo(m.trazo) };
+    const g = enTrazo(this.leido.puntos, this.time),
+      o = this.stage.xz[0],
+      k = this.escala;
+    return g && [g.x, g.z, g.h].every(Number.isFinite) ? { x: o[0] + g.x / k, z: o[1] + g.z / k, h: g.h } : null;
+  }
+
   speak(voice, text, urgent = false) {
     voice?.(text, { urgent });
     this.busy = this.time + sayTime(text);
@@ -590,7 +624,7 @@ export class Rally {
       record = !best || total < best.t;
     this.result = { t: total, clean: t, penalty, outs, returns, cuts, delta: best ? total - best.t : null, record, first: !best };
     if (record) {
-      (this.best[stage.id] ||= {})[car] = { t: total, splits: this.splits.slice() };
+      (this.best[stage.id] ||= {})[car] = { t: total, splits: this.splits.slice(), trazo: guardarTrazo(this.trazo || []) };
       try {
         this.storage?.setItem("rally", JSON.stringify(this.best));
       } catch {}

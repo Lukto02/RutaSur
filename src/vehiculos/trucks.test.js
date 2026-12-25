@@ -38,7 +38,9 @@ test("medidas reales: ancho 2,6 m sin espejos, alto hasta 4,1 m, largo de cada t
           assert.ok(t.trailer.L > 12.4 && t.trailer.L < 14.6, `${name} semi ${t.trailer.L}`);
         }
         assert.ok(t.L > 15.5, `${name} total ${t.L}`);
-      } else assert.ok(t.L > 6 && t.L < 10.5, `${name} rígido ${t.L}`);
+      } else if (name.startsWith("micro")) assert.ok(t.L > 12 && t.L < 15, `${name} micro ${t.L}`);
+      else if (name.startsWith("urbano")) assert.ok(t.L > 9 && t.L < 12.2, `${name} urbano ${t.L}`);
+      else assert.ok(t.L > 6 && t.L < 10.5, `${name} rígido ${t.L}`);
     }
 });
 

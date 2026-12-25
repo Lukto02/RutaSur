@@ -15,6 +15,36 @@ const LEJOS = 90; // m: más lejos no hace falta la chapa de verdad
 export const chocados = new Set();
 const moving = new Set(),
   ringing = new Map();
+// Los que se tocaron, por el lugar donde estaban: barrio.js tira la celda al alejarse (o la rearma cuando llega una tesela vecina) y
+// hace autos nuevos, y el chocado volvía sano a su lugar.
+const tocados = new Map(),
+  TOPE = 300;
+const lugar = (car) => car.kind + car.P[0].toFixed(1) + "," + car.P[2].toFixed(1);
+/** Una celda recién armada, con sus mallas: a los que se habían chocado los deja donde y como quedaron. edges: las cápsulas de la celda. */
+export function vuelven(cars, edges) {
+  if (!tocados.size) return;
+  for (const car of cars) {
+    const antes = tocados.get(lugar(car)),
+      o = antes && edges.find((o) => o[5] === car);
+    if (!o || antes === car) continue;
+    const s = (car.mv = antes.mv);
+    antes.mv = { ...s }; // al viejo le queda su copia: su celda puede seguir a la vista un cuadro más
+    Object.assign(s, { o, vx: 0, vz: 0, yaw: 0, oculto: false });
+    place(s);
+    tocados.set(lugar(car), car);
+    const [mesh, n] = car.slot || [],
+      lod = mesh?.userData.lod;
+    if (!lod) continue;
+    for (const g of s.golpes) dentParked(mesh, n, g);
+    if (s.m1) {
+      s.m1.toArray(lod.matrices, 16 * n);
+      lod.xz[2 * n] = s.x;
+      lod.xz[2 * n + 1] = s.z;
+      lod.side[n] = -1;
+    }
+    s.lejos = true; // tick lo suma a los chocados si está cerca
+  }
+}
 
 /** Alarmas de los que se chocaron: dos bocinazos por segundo durante 9 s. `beep(volumen)` hace sonar uno. */
 export function alarms(dt, x, z, beep) {
@@ -64,9 +94,12 @@ function state(o) {
     W: 0.88,
     rr: 0.3,
     huecos: [],
+    golpes: [], // lo que se le pidió a dentParked, para repetirlo en una malla nueva
     m1: null, // dónde está el dibujo (Matrix4)
     oculto: false, // lo dibuja choques.js
   };
+  tocados.set(lugar(car), car);
+  if (tocados.size > TOPE) tocados.delete(tocados.keys().next().value);
   return car.mv;
 }
 
@@ -110,7 +143,9 @@ export function push(o) {
         [nx, nz] = local(-c.nx, -c.nz);
       // La abolladura del sombreador es una sola por auto: con otro golpe más flojo en la otra punta quedaba a la vista la vieja y la nueva no
       // aparecía. Es lo que se ve de lejos o si no hay copia con chapa (choques.js).
-      dentParked(mesh, n, [lx, lz, v, Math.atan2(nz, nx)]);
+      const golpe = [lx, lz, v, Math.atan2(nz, nx)];
+      dentParked(mesh, n, golpe);
+      if (s.golpes.length < 12) s.golpes.push(golpe);
       chocados.add(o[5]);
       // Se le dispara la alarma.
       if (v > 3) ringing.set(o[5], { left: 9, beep: 0 });
@@ -142,7 +177,17 @@ const NADA = new T.Matrix4().makeScale(0, 0, 0),
  * (x, z): el auto propio, para el nivel de detalle de models.js.
  */
 export function tick(dt, world, x, z) {
-  for (const car of chocados) if (!car.slot?.[0]?.parent || Math.hypot(car.mv.x - x, car.mv.z - z) > LEJOS) chocados.delete(car);
+  for (const car of chocados)
+    if (!car.slot?.[0]?.parent || Math.hypot(car.mv.x - x, car.mv.z - z) > LEJOS) {
+      chocados.delete(car);
+      car.mv.lejos = true;
+    }
+  // Al volver, otra vez con la chapa de verdad.
+  for (const car of tocados.values())
+    if (car.mv.lejos && car.mv.huecos.length && car.slot?.[0]?.parent && Math.hypot(car.mv.x - x, car.mv.z - z) < LEJOS - 15) {
+      car.mv.lejos = false;
+      chocados.add(car);
+    }
   for (const car of moving) {
     const s = car.mv,
       [mesh, n] = car.slot || [];

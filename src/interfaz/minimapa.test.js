@@ -1,7 +1,7 @@
 // Las calles del minimapa en su lienzo (minimapa.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Calles } from "./minimapa.js";
+import { Calles, PALETA, nivel } from "./minimapa.js";
 
 function fake() {
   const log = { strokes: 0, lines: 0 };
@@ -42,4 +42,22 @@ test("minimapa: en otro lugar no muestra lo viejo", () => {
   m.update(world(), 0, 0, () => 0);
   m.update({ ...world(30), x: 5 }, 0, 0, () => 0);
   assert.ok(!m.job && m.front.sign.startsWith("5/"));
+});
+test("minimapa: agua y verde abajo de las calles, y las calles de menor a mayor", () => {
+  const pasos = [],
+    ctx = new Proxy({}, { get: (o, k) => (k === "fill" ? (r) => pasos.push([o.fillStyle, r]) : k === "stroke" ? () => pasos.push([o.strokeStyle, o.lineWidth]) : k in o ? o[k] : () => {}), set: (o, k, v) => ((o[k] = v), true) }),
+    m = new Calles(() => ({ getContext: () => ctx })),
+    tipo = (c, o) => Object.assign(road(0, 0, 50, 0), { 5: c }, o),
+    lado = [[0, 0], [90, 0], [90, 90], [0, 0]];
+  const t = { roads: [tipo("motorway"), tipo("minor"), tipo("primary"), tipo("track", { dirt: true })], verdes: [{ ring: lado }], terrain: { agua: { polys: [{ rings: [lado, lado] }] } } };
+  m.update({ x: 1, z: 1, tiles: new Map([["a", t]]) }, 0, 0, () => 0);
+  const en = (c) => pasos.findIndex(([q]) => q === c);
+  assert.ok(en(PALETA.verde) >= 0 && en(PALETA.verde) < en(PALETA.agua) && en(PALETA.agua) < en(PALETA.borde), JSON.stringify(pasos));
+  assert.equal(pasos.find(([q]) => q === PALETA.agua)[1], "evenodd"); // las islas
+  assert.ok(en(PALETA.tierra) > 0);
+  assert.equal(pasos.at(-1)[1], Math.max(...pasos.filter(([q]) => q !== PALETA.borde && typeof q === "string").map(([, w]) => +w || 0)));
+  const n = ["service", "minor", "tertiary", "primary", "motorway"].map((c) => nivel(tipo(c)));
+  assert.deepEqual(n, [0, 1, 2, 3, 4]);
+  assert.equal(nivel(tipo("motorway", { ramp: true })), 2);
+  assert.equal(nivel(tipo("minor", { private: true })), 0);
 });

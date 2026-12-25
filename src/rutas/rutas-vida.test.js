@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Costado, placeCostados, TIPOS, venta, gather } from "./rutas-vida-lote.js";
-import { Animales, ESPECIES, especie, adelante } from "./animales.js";
+import { Animales, ESPECIES, especie, seguido, zona, adelante } from "./animales.js";
 import { City, Graph } from "../transito/city.js";
 import { caravana } from "../transito/caravana.js";
 import { closest } from "../fisica/physics.js";
@@ -152,6 +152,15 @@ test("animales: la especie es la de la región", () => {
   assert.ok(de("pampa").has("vaca") && de("pampa").has("caballo") && !de("pampa").has("llama"));
   assert.ok(de("estepa").has("oveja") && de("estepa").has("nandu") && !de("estepa").has("vaca"));
   assert.ok(de("puna").has("llama") && de("puna").has("cabra") && !de("puna").has("vaca"));
+  // Los silvestres, donde salen de verdad: guanacos en la Patagonia sur más que nada, vicuñas en la Puna, y ninguno de los dos en la pampa ni en el Chaco.
+  const parte = (z, e) => Array.from({ length: 400 }, (_, k) => especie(z, k / 400)).filter((x) => x === e).length / 400;
+  assert.equal(zona("estepa", -49, 100), "estepaSur");
+  assert.ok(parte(zona("estepa", -49), "guanaco") > 0.5 && parte(zona("estepa", -41), "guanaco") > 0.3);
+  assert.ok(parte(zona("monte", -36.3, 1400), "guanaco") > 0.1 && parte(zona("monte", -29, 500), "guanaco") === 0);
+  assert.ok(parte("puna", "vicuna") > 0.25 && parte(zona("altosAndes", -24, 4000), "vicuna") > 0.4 && parte(zona("altosAndes", -33, 3500), "vicuna") === 0);
+  for (const z of ["pampa", "chaco", "selva", "espinal"]) assert.ok(!de(z).has("guanaco") && !de(z).has("vicuna"), z);
+  assert.ok(parte("campos", "nandu") > parte("pampa", "nandu"));
+  assert.ok(seguido("estepaSur") < 0.5 && seguido("pampa") === 1);
   for (const l of ["selva", "cualquiera"]) for (const e of de(l)) assert.ok(ESPECIES[e]);
 });
 
@@ -171,6 +180,18 @@ test("animales: por la ruta que sigue, a medio kilómetro, y con aviso para fren
     // Un segundo y medio de reacción y 5 m/s² (una frenada sin susto; de fábrica el Gol frena a 9).
     assert.ok(aviso.d > 1.5 * v + (v * v) / 10 + 20, `a ${v} m/s avisa a ${aviso.d.toFixed(0)} m`);
   }
+});
+
+test("animales: nacen apoyados aunque estén a más de 420 m (quedaban a la altura cero)", () => {
+  let lejos = 0;
+  for (let seed = 1; seed < 40; seed++) {
+    const me = este(3000, 20),
+      A = conTropa(seed, me);
+    if (!A.tropa || Math.hypot(A.tropa.x - me.x, A.tropa.z - me.z) < 420) continue;
+    lejos++;
+    for (const a of A.lista) assert.ok(Math.abs(a.y - 10) < 0.5, "y " + a.y);
+  }
+  assert.ok(lejos > 3);
 });
 
 test("animales: ninguno se toca, a ninguna velocidad, ni buscándolos", () => {

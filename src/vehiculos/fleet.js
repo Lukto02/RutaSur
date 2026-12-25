@@ -15,14 +15,25 @@
 // `truckColor` (mucho blanco). Motos: los modelos de motos.js (agente "motos", `motoFor`) con
 // el motociclista; mientras no cargan, una caja provisoria del tamaño de una 110 con el conductor.
 import * as T from "three";
-import { MODELS, addDent, brakeGeometry, loadedLod, modelFor, modelMaterial, giroEnFreno, RUNNING } from "./models.js";
+import { DEL_ARRANQUE, MODELS, TAMBOR, addDent, brakeGeometry, loadModels, loadedLod, modelFor, modelMaterial, pide, giroEnFreno, RUNNING } from "./models.js";
 import { MOVILES } from "../policia/moviles.js";
 import { truckColor, truckModel } from "./trucks.js";
 import { motoFor } from "./motos.js";
 import { KINDS, shared, vehicleGeometry, vehicleMaterial } from "./vehicles.js";
+import { matiz } from "./mugre.js";
 
-// Los móviles de la policía que salen de un auto de calle: se cargan con los demás (main.js, loadModels).
-for (const m of Object.values(MOVILES)) if (m.de) MODELS[m.modelo] ??= { ...MODELS[m.de], file: m.de, roof: m.techo };
+// Los móviles de la policía que salen de un auto de calle: se cargan con los demás (main.js, loadModels). La lista del arranque ya está hecha
+// cuando se llega acá: hay que sumarlos a mano, o no se cargan nunca y todo patrullero es el Corolla.
+for (const m of Object.values(MOVILES))
+  if (m.de && !MODELS[m.modelo]) {
+    MODELS[m.modelo] = { ...MODELS[m.de], file: m.de, roof: m.techo };
+    DEL_ARRANQUE.push(m.modelo);
+  }
+// El taxi de un solo color y el remís con señas (transito/taxis.js): el mismo del porteño sin el techo amarillo. Se bajan la primera vez que uno
+// sale a la calle; hasta entonces va el Corolla liso, con su color.
+MODELS.taxi_liso = { ...MODELS.taxi, roof: undefined, rotulos: { cartel: MODELS.taxi.rotulos.cartel, puertas: ["TAXI", "#141414", "#f2f2ee", ...MODELS.taxi.rotulos.puertas.slice(3)] } };
+MODELS.remis = { ...MODELS.taxi_liso, rotulos: { cartel: ["REMIS", "#141414", "#f2f2ee"], puertas: ["REMIS", "#141414", "#f2f2ee", ...MODELS.taxi.rotulos.puertas.slice(3)] } };
+const alquiler = (n) => loadedLod.get(n) || (typeof document !== "undefined" && loadModels({ lod: true, names: [n] }), loadedLod.get("corolla"));
 
 // De cerca: a menos de CERCA metros (de la trompa o de la cola) un camión o una moto se dibuja con todos sus triángulos. La malla de siempre
 // sigue haciendo la sombra y es la que leen choques.js y las balizas; a esa instancia se la esconde con brake.w.
@@ -39,7 +50,7 @@ const piece = (model, size) => ({ key: "m:" + model.name, geometry: () => giraEj
 function giraRuedas({ full, geometry }) {
   const e = (full || geometry)?.attributes.eje;
   let a = -1e9, b = 1e9;
-  if (e) for (let i = 0; i < e.count; i++) if (e.getW(i) > 2.5) a = Math.max(a, e.getZ(i)); else if (e.getW(i) > 1.5) b = Math.min(b, e.getZ(i));
+  if (e) for (let i = 0; i < e.count; i++) if (e.getW(i) > 3.5) continue; /* el tambor */ else if (e.getW(i) > 2.5) a = Math.max(a, e.getZ(i)); else if (e.getW(i) > 1.5) b = Math.min(b, e.getZ(i));
   return { batalla: a > b ? a - b : 0 };
 }
 const fina = (m) => {
@@ -49,10 +60,10 @@ const fina = (m) => {
   return !parte ? t.geometry : (t.tractor.name === m.name ? t.tractor : t.trailer).geometry;
 };
 /** Geometría, material y medidas de un auto del tránsito (y del remolque, si articula). */
-function look({ kind, taxi, cop, movil, seed }, size) {
+function look({ kind, taxi, cop, movil, modelo, seed, ruta }, size) {
   // Motos (motos.js, agente "motos"): Wave, Titan, FZ y scooter con su motociclista (casco de color),
   // algunas de reparto o con acompañante; mientras no cargan, la caja de abajo.
-  const model = cop ? loadedLod.get(MOVILES[movil]?.modelo) || loadedLod.get("patrullero") : taxi ? loadedLod.get("taxi") : kind === "moto" ? motoFor(seed) : modelFor(kind, seed);
+  const model = cop ? loadedLod.get(MOVILES[movil]?.modelo) || loadedLod.get("patrullero") : taxi ? (modelo ? alquiler(modelo) : loadedLod.get("taxi")) : kind === "moto" ? motoFor(seed) : loadedLod.get(modelo) || (pide(modelo), modelFor(ruta ? "micro" : kind, seed)); // ruta: el colectivo de la ruta es un micro de larga distancia; modelo: el auto de un rival (picadas.js)
   if (model?.tractor) return { ...piece(model.tractor, size), trailer: piece(model.trailer, size), art: model, L: model.L, W: model.W, color: truckColor(model.name, seed) };
   if (model) return { ...piece(model, size), color: model.truck ? truckColor(model.name, seed) : null };
   if (!KINDS[kind])
@@ -72,6 +83,9 @@ function look({ kind, taxi, cop, movil, seed }, size) {
     W: KINDS[kind].W,
   };
 }
+
+// Dos motos negras no llevan al mismo tipo arriba: casco, ropa y mochila salen de este color (motos.js `suerte`), corrido menos de lo que se ve.
+const apenas = (c) => c.setRGB(c.r * (0.97 + 0.06 * Math.random()) + 0.0015 * Math.random(), c.g * (0.97 + 0.06 * Math.random()), c.b * (0.97 + 0.06 * Math.random()));
 
 // brakeGeometry gira la malla media vuelta, pero `eje` son datos: los centros de las ruedas se dan vuelta a mano.
 function giraEje(g) {
@@ -134,10 +148,15 @@ export class Fleet {
       dent.setXYZW(i, 0, 0, 0, 0);
       dent.needsUpdate = true;
     }
-    g.mesh.setColorAt(i, this.color.set(color));
+    g.mesh.setColorAt(i, l.model && !l.model.moto ? matiz(this.color.set(color), Math.random()) : l.model?.moto ? apenas(this.color.set(color)) : this.color.set(color));
     g.mesh.instanceColor.needsUpdate = true;
     g.mesh.count = Math.max(g.mesh.count, i + 1);
     return { g, i };
+  }
+  /** ¿Bajaron estos modelos de los que no vienen al arrancar? Si no, los pide. */
+  listo(...n) {
+    for (const q of n) if (!loadedLod.has(q)) alquiler(q);
+    return n.every((q) => loadedLod.has(q));
   }
   // Un auto nuevo: devuelve su lugar (con su largo L y ancho W, que City usa para los choques; en los
   // articulados, `art`: el modelo de trucks.js con el enganche, para que City arrastre el remolque).
@@ -310,7 +329,9 @@ export class Fleet {
       s.g = null;
     }
   }
-  flush() {
+  flush(clock = 0) {
+    // El tambor del hormigonero, a 4 vueltas por minuto, que es como viaja cargado.
+    TAMBOR.value = (clock * 0.42) % (2 * Math.PI);
     this.copiaCerca();
     // Las barras: apagadas patrullando; persiguiendo, tres destellos de cada lado, alternados.
     if (this.bars?.length || this.beaconUsed) {

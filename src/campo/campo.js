@@ -10,11 +10,17 @@ import * as T from "three";
 import { conCine } from "../graficos/cine.js";
 import { conViento } from "../cielo/viento.js";
 import { matasCine } from "../graficos/cine-arboles.js"; // Ultra
-import { yuyal } from "../vegetacion/yuyal.js";
+import { tonosDe, yuyal } from "../vegetacion/yuyal.js";
+import { enFlor, manchon } from "../vegetacion/flores.js";
+import { floresDibujo } from "../vegetacion/flores-dibujo.js";
+import { TACUARA, tacuara } from "../vegetacion/tacuara.js";
+import { mesDelJuego } from "./cultivos.js";
 import { FENCE } from "../rutas/roadside-plan.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { measuredTrees, plantParts, litFromAbove } from "../vegetacion/foliage.js";
 import { zonedInstances } from "../graficos/instancing.js";
+import { piezas } from "./piezas.js";
+import { HOJA } from "../vegetacion/especies.js";
 import { ARBOL, ARBUSTO, PASTO, CULTIVO, CONSTRUIDO, DESNUDO, HUMEDAL, wcClass, pick, hash, gridAngle, rasterRings, roadsideFirst, limpiarRuta } from "../vegetacion/biomes.js";
 
 // Topes por tesela (README, "Rendimiento": la tesela rural casi no tiene casas, pero el monte
@@ -23,7 +29,8 @@ const MAX_TREES = 9000,
   MAX_SHRUBS = 14000,
   MAX_TUFTS = 22000,
   MAX_PLANT = 6000,
-  MAX_ROCKS = 6000;
+  MAX_ROCKS = 6000,
+  MAX_FLORES = 9000;
 const MAIN_ROADS = new Set(["motorway", "trunk", "primary", "secondary"]);
 
 const _o = new T.Object3D(),
@@ -43,6 +50,7 @@ export function zoned(group, geometry, material, items, { shadow = false, cell =
       _o.rotation.set(it.tilt || 0, it.yaw || 0, it.roll || 0);
       _o.scale.set(it.sx, it.sy, it.sz ?? it.sx);
       _o.updateMatrix();
+      if (it.marca) _o.matrix.elements[11] = it.marca; // la clase de hoja (foliage.js)
       mesh.setMatrixAt(k, _o.matrix);
       if (it.color != null) mesh.setColorAt(k, _c.set(it.color).multiplyScalar(it.k || 1));
     });
@@ -249,6 +257,37 @@ function frondTexture() {
   tex.colorSpace = T.SRGBColorSpace;
   return tex;
 }
+/** La piel del cardón: costillas verticales con su surco en sombra y, en el lomo, manojos de espinas claras. Se multiplica por el color. */
+function costillas() {
+  const W = 256,
+    H = 256,
+    g = document.createElement("canvas").getContext("2d");
+  let s = 11;
+  const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  g.canvas.width = W;
+  g.canvas.height = H;
+  for (let x = 0; x < W; x++) {
+    const v = 62 + 38 * Math.abs(Math.sin((Math.PI * x * 20) / W)) ** 0.7;
+    g.fillStyle = `hsl(60,6%,${v * 0.8}%)`;
+    g.fillRect(x, 0, 1, H);
+  }
+  g.lineWidth = 0.8;
+  for (let c = 0; c < 20; c++)
+    for (let y = r() * 4; y < H; y += 5 + r() * 2)
+      for (let k = 0; k < 6; k++) {
+        const x = ((c + 0.5) * W) / 20, a = r() * Math.PI * 2;
+        g.strokeStyle = `hsla(48,30%,${78 + 20 * r()}%,.7)`;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 3.5);
+        g.stroke();
+      }
+  const tex = new T.CanvasTexture(g.canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(1, 3);
+  return tex;
+}
 function lambert(o) {
   const m = new T.MeshLambertMaterial(o);
   m.userData.local = false; // compartido entre teselas: destroy() no lo libera
@@ -285,10 +324,13 @@ export function build() {
       const v = [0, 0.5, 0.86, 0.96, 1][Math.round((p.getY(k) + 0.5) * 4)], // las filas, donde se redondea la punta
         a = Math.atan2(p.getZ(k), p.getX(k)),
         out = Math.round((a / Math.PI) * 8) & 1, // costilla (con espinas claras) o surco
-        m = (out ? 1.08 : 0.86) * (v > 0.85 ? Math.sqrt(Math.max(0, 1 - ((v - 0.85) / 0.15) ** 2)) * 0.98 + 0.02 : 0.9 + 0.1 * Math.sin(v * 3));
+        m = (out ? 1.03 : 0.95) * (v > 0.85 ? Math.sqrt(Math.max(0, 1 - ((v - 0.85) / 0.15) ** 2)) * 0.98 + 0.02 : 0.9 + 0.1 * Math.sin(v * 3));
       p.setXYZ(k, p.getX(k) * m + x, y0 + v * (y1 - y0), p.getZ(k) * m + z);
-      const old = 1 - Math.min(1, v * (y1 - y0) * 6 + y0 * 3); // el pie, leñoso y gris
-      c.set(out ? [0.15 + 0.04 * old, 0.16, 0.075 + 0.02 * old] : [0.055, 0.075, 0.03], 3 * k);
+      // Medido en la foto de Commons «Los Cardones National Park 08»: tapado de espinas, no es verde sino pajizo; el pie, leñoso y rojizo,
+      // y la punta casi blanca de pelusa.
+      const h = Math.min(1, (y0 + v * (y1 - y0)) * 1.25),
+        pelo = Math.max(0, (v - 0.8) / 0.2) * 0.55;
+      c.set([0, 1, 2].map((q) => { const u = [0.24, 0.155, 0.1][q] + ([0.36, 0.335, 0.19][q] - [0.24, 0.155, 0.1][q]) * h; return u + ([0.7, 0.66, 0.48][q] - u) * pelo; }), 3 * k);
     }
     g.computeVertexNormals();
     g.setAttribute("color", new T.BufferAttribute(c, 3));
@@ -299,7 +341,8 @@ export function build() {
     [rib(0.17, 0, 0, 0, 1), rib(0.14, 0.27, 0.05, 0.02, 0.55)],
     [rib(0.18, 0, 0, 0, 1), rib(0.13, 0.29, -0.08, 0.16, 0.52), rib(0.13, -0.3, 0.02, 0.13, 0.56), rib(0.12, 0.05, 0.3, 0.18, 0.47)],
   ].map((list) => mergeGeometries(list));
-  const cactus = lambert({ color: 0xffffff, vertexColors: true });
+  // Las costillas (unas veinte, angostas) y las filas de espinas, dibujadas: con ocho hechas en la malla parecía un poste de madera.
+  const cactus = lambert({ color: 0xffffff, vertexColors: true, map: costillas() });
   // De lejos: la columna de cinco lados y dos tramos (20 triángulos; con costillas, 128 a 512) y, en la segunda,
   // dos brazos. Va apenas adentro de la de cerca, así que donde están las dos no se ve. Una tesela de Purmamarca
   // tiene 3.800 cardones: eran 3,5 M de triángulos con las sombras.
@@ -307,7 +350,7 @@ export function build() {
     const g = new T.CylinderGeometry(r * 0.45, r * 0.88, y1 - y0, 5, 2, true).translate(x, (y0 + y1) / 2 - 0.01, z),
       n = g.attributes.position.count;
     for (let k = 0; k < n; k++) if (k >= 6 && k < 12) g.attributes.position.setX(k, x + (g.attributes.position.getX(k) - x) * 1.3), g.attributes.position.setZ(k, z + (g.attributes.position.getZ(k) - z) * 1.3);
-    g.setAttribute("color", new T.BufferAttribute(new Float32Array(n * 3).map((_, k) => [0.105, 0.12, 0.054][k % 3]), 3));
+    g.setAttribute("color", new T.BufferAttribute(new Float32Array(n * 3).map((_, k) => [0.34, 0.31, 0.18][k % 3]), 3));
     return g;
   };
   const cardonLejos = [[fuste(0.17, 0, 0, 0, 1)], [fuste(0.17, 0, 0, 0, 1), fuste(0.13, 0.28, 0, 0.1, 0.55), fuste(0.12, -0.28, 0.02, 0.13, 0.52)]].map((list) => mergeGeometries(list));
@@ -364,55 +407,15 @@ float rockN(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
       );
   };
   rockMat.customProgramCacheKey = () => "granito";
-  // Molino australiano: torre de cuatro patas de 9 m, rueda de 2,4 m de diámetro y cola.
-  const steel = [];
-  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const leg = new T.CylinderGeometry(0.04, 0.05, 9.2, 4, 1);
-    leg.rotateZ(-x * 0.095);
-    leg.rotateX(z * 0.095);
-    leg.translate(x * 0.42, 4.6, z * 0.42);
-    steel.push(leg);
-  }
-  for (const y of [2.5, 5, 7.2]) {
-    const w = 0.85 - y * 0.08;
-    steel.push(new T.BoxGeometry(2 * w, 0.05, 0.05).translate(0, y, w), new T.BoxGeometry(2 * w, 0.05, 0.05).translate(0, y, -w));
-    steel.push(new T.BoxGeometry(0.05, 0.05, 2 * w).translate(w, y, 0), new T.BoxGeometry(0.05, 0.05, 2 * w).translate(-w, y, 0));
-  }
-  for (let k = 0; k < 18; k++) {
-    const blade = new T.BoxGeometry(0.02, 0.95, 0.22).translate(0, 0.75, 0);
-    blade.rotateX((k / 18) * Math.PI * 2);
-    blade.translate(0.4, 9.4, 0);
-    steel.push(blade);
-  }
-  steel.push(new T.BoxGeometry(1.6, 0.08, 0.08).translate(-0.4, 9.4, 0), new T.BoxGeometry(0.02, 0.7, 1).translate(-1.3, 9.4, 0));
-  const windmill = mergeGeometries(steel.map((g) => g.toNonIndexed()));
-  const steelMat = lambert({ color: 0x9aa0a2 });
-  // Tanque australiano (chapa ondulada, ~8 m) con el agua adentro, y el bebedero.
-  const tank = mergeGeometries([
-    new T.CylinderGeometry(1, 1, 1, 28, 1, true).translate(0, 0.5, 0).toNonIndexed(),
-    new T.CircleGeometry(0.98, 28).rotateX(-Math.PI / 2).translate(0, 0.86, 0).toNonIndexed(),
-    new T.BoxGeometry(0.12, 0.5, 1.8).translate(1.25, 0.25, 0).toNonIndexed(),
-  ]);
-  const tankMat = lambert({ color: 0x8d9497, side: T.DoubleSide });
-  // Vaca (unidad: 1 m de largo de cuerpo): cuerpo, cabeza y patas.
-  const cow = mergeGeometries(
-    [
-      new T.BoxGeometry(1, 0.62, 0.5).translate(0, 0.95, 0),
-      new T.BoxGeometry(0.34, 0.3, 0.26).translate(0.62, 1.12, 0),
-      ...[[-0.38, -0.17], [-0.38, 0.17], [0.38, -0.17], [0.38, 0.17]].map(([x, z]) => new T.BoxGeometry(0.11, 0.66, 0.11).translate(x, 0.33, z)),
-    ].map((g) => g.toNonIndexed()),
-  );
-  const cowMat = lambert({ color: 0xffffff });
-  // Rollo de pasto (1,5 m × 1,2 m), acostado.
-  const roll = new T.CylinderGeometry(0.75, 0.75, 1.2, 12, 1).rotateZ(Math.PI / 2).translate(0, 0.72, 0);
-  const rollMat = lambert({ color: 0xb59a5e });
   // Pinocha: el suelo de agujas bajo las plantaciones (un cuadro por píxel, inclinado con el terreno).
   const litter = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const litterMat = lambert({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   // Espaldera: tres planos verticales a lo largo de la hilera (el medio y las dos caras), de 1 × 1, centrados.
   const vine = flatNormalsUp(mergeGeometries([-0.5, 0, 0.5].map((z) => new T.PlaneGeometry(1, 1).translate(0, 0, z))));
   const vineMat = litFromAbove(lambert({ map: vineTexture(), alphaTest: 0.45, side: T.DoubleSide }));
-  parts = { vine, vineMat, litter, litterMat, tuft, tuftMat, pasto, pastoMat, plumeMat, cardon, cardonLejos, cactus, crown, frondMat, palmTrunk, trunkMat, rock, rockMat, windmill, steelMat, tank, tankMat, cow, cowMat, roll, rollMat };
+  const cana = tacuara(),
+    canaMat = conViento(litFromAbove(lambert({ map: cana.textura, alphaTest: 0.4, side: T.DoubleSide })), "mata");
+  parts = { cana: cana.geometria, canaMat, vine, vineMat, litter, litterMat, tuft, tuftMat, pasto, pastoMat, plumeMat, cardon, cardonLejos, cactus, crown, frondMat, palmTrunk, trunkMat, rock, rockMat, ...piezas() };
   return parts;
 }
 
@@ -447,8 +450,9 @@ const TUFTS = {
   tola: [0x86825f, 0.45],
   pasto_duna: [0xa29d7a, 0.5],
 };
-// Tacuara (caña de la selva y las yungas): una mata alta de cañas finas.
-const TACUARA = [0x6f8a3c, 6];
+// En el pastizal los arbustos se juntan de a tramos de 70 m y quedan claros: uno cada tanto, todos a la misma distancia, desde arriba eran
+// puntitos (La Pampa). Promedia 1, así que no hay más plantas que antes.
+export const enManchon = (x, z) => 9.6 * Math.max(0, manchon(x, z, 70, 9) - 0.42) ** 1.2;
 const PALMS = new Set(["palmera", "pindo"]);
 const ROLL = (rand) => rand() * Math.PI * 2;
 
@@ -522,8 +526,12 @@ export function campo(tile, o) {
         t = Math.max(0, Math.min(1, ((x - r[0]) * dx + (z - r[1]) * dz) / L2));
       if (Math.hypot(x - r[0] - dx * t, z - r[1] - dz * t) < r[4] / 2 + pad) return false;
     }
-    return true;
+    // Ni adentro de una casa: en Comodoro una mata de jarilla asomaba por el techo de la librería.
+    if (o.techo && [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([u, v]) => o.techo(x + u, z + v))) return false;
+    return !o.piso?.sendero(x, z, Math.min(pad, 1)); // ni en un sendero (pisos.js)
   };
+  // Lo que crece solo (matas, arbustos, flores): tampoco en una plaza, que está cortada.
+  const silvestre = (x, z, pad) => !o.piso?.plaza(x, z) && clear(x, z, pad);
   const near = (p, pix) => road[p] <= pix;
   {
     const deCampo = o.roads.filter((r) => r.campo > 0.5 && FENCE[r[5]]);
@@ -615,8 +623,14 @@ export function campo(tile, o) {
   const spot = (gx, gy) => [X + (gx + rand()) * px, Z + (gy + rand()) * px];
   const tuftKind = TUFTS[b.matas] || TUFTS.pasto;
   // El verde del arbusto hacia el pardo grisáceo de la jarilla y la mata negra secas, distinto en cada uno.
+  // Una de cada tres, seca del todo: parejas en color y tamaño, de arriba eran puntitos oscuros (Uspallata; foto de Los Cardones).
   const secoC = new T.Color(0x857d63),
-    gris = (hex, u) => new T.Color(hex).lerp(secoC, 0.25 + 0.5 * u).getHex();
+    ramaC = new T.Color(0xa48f78),
+    gris = (hex, u) => (u > 0.68 ? new T.Color(hex).lerp(ramaC, 0.55 + 1.2 * (u - 0.68)) : new T.Color(hex).lerp(secoC, 0.25 + 0.7 * u)).getHex(),
+    // En un pueblo el lote se pisa y se desmaleza: quedan pocas, en los rincones.
+    poblado = (gx, gy) => [[-3, 0], [3, 0], [0, -3], [0, 3], [2, 2], [-2, -2], [2, -2], [-2, 2]].some(([u, v]) => cls[Math.min(G - 1, Math.max(0, gy + v)) * G + Math.min(G - 1, Math.max(0, gx + u))] === CONSTRUIDO);
+  // Se juntan: claros de tierra pelada y manchones cerrados de 20 a 40 m (promedio 1).
+  const manchonDe = (gx, gy) => Math.min(2.4, Math.max(0.12, (manchon(o.i * S + gx * px, o.j * S + gy * px, 26, 5) - 0.28) * 4.4)) * (poblado(gx, gy) ? 0.3 : 1);
   for (let gy = 0; gy < G; gy++)
     for (let gx = 0; gx < G; gx++) {
       const p = gy * G + gx,
@@ -632,32 +646,35 @@ export function campo(tile, o) {
       if (plant[p] && (c === ARBOL || c === ARBUSTO) && !o.ortho) {
         // Plantación: sólo cerca de la calle (~75 m); se planta después del recorrido (plantRows).
         if (road[p] < 8) plantPx.push(p);
-      } else if (c === ARBOL && !o.ortho) {
-        const k = b.denso * (road[p] < 12 ? nearK : farK * (road[p] < 30 ? 1 : 0.45));
+      } else if ((c === ARBOL || (c === ARBUSTO && b.renoval && road[p] < 14)) && !o.ortho) {
+        // Renoval: el satélite ve "arbustos" en el borde del camino, donde el bosque andino es una pared de coihues jóvenes y ñires (RP 65).
+        const joven = c === ARBUSTO;
+        const k = (joven ? b.renoval : 1) * b.denso * (road[p] < 12 ? nearK : farK * (road[p] < 30 ? 1 : 0.45));
         // Sotobosque del borde del monte: arbustos, helechos arborescentes y tacuaras.
         if (b.monte && road[p] < 8 && shrubs.length < MAX_SHRUBS * 1.4) {
-          for (let n = 0; n < 2; n++) {
+          // En la selva y las yungas el borde del camino es una pared verde hasta el piso (`sotobosque`); más adentro no se ve.
+          for (let n = road[p] < 4 ? b.sotobosque || 2 : 2; n > 0; n--) {
             const [x, z] = spot(gx, gy);
-            if (!clear(x, z, 1.5)) continue;
+            if (!silvestre(x, z, 1.5)) continue;
             const [col, w, h] = SHRUBS[pick(b.arbustos, rand())] || SHRUBS.selva_baja,
               s = 0.8 + 0.5 * rand();
             shrubs.push({ x, z, w: w * s, h: h * s, color: col });
           }
           const [x, z] = spot(gx, gy);
-          if (b.tacuaras && canes.length < 2500 && rand() < b.tacuaras && clear(x, z, 2)) canes.push({ x, z, s: 0.7 + 0.6 * rand() });
-          else if (b.helechos && palms.length < 2500 && rand() < b.helechos && clear(x, z, 2)) palms.push({ x, z, h: 2 + 2.5 * rand(), fern: true });
+          if (b.tacuaras && canes.length < 2500 && rand() < b.tacuaras && silvestre(x, z, 2)) canes.push({ x, z, s: 0.7 + 0.6 * rand() });
+          else if (b.helechos && palms.length < 2500 && rand() < b.helechos && silvestre(x, z, 2)) palms.push({ x, z, h: 2 + 2.5 * rand(), fern: true });
         }
         for (let n = Math.floor(k + rand()); n > 0; n--) {
           const [x, z] = spot(gx, gy);
           if (!clear(x, z, 3) || o.casa?.(x, z)) continue;
-          let sp = pick(b.arboles, rand());
+          let sp = joven ? (rand() < 0.62 ? "renuevo" : "nire") : pick(b.arboles, rand());
           if (b.palmares && rand() < b.palmares) sp = "palmera";
           if (PALMS.has(sp)) {
             if (o.foto) continue; // no se podrían sacar si llega la foto
             palms.push({ x, z, h: 5 + 6 * rand() });
             continue;
           }
-          const r = b.copa[0] + (b.copa[1] - b.copa[0]) * rand();
+          const r = (b.copa[0] + (b.copa[1] - b.copa[0]) * rand()) * (joven ? 0.72 : 1);
           const g = 0.75 + 0.3 * rand();
           trees.push({ x, z, radius: r, species: sp, forest: b.monte ? 0.7 : 0, color: [0.2 * g, 0.27 * g, 0.13 * g] });
         }
@@ -678,11 +695,11 @@ export function campo(tile, o) {
       const tupe = b.tupido && road[p] < 13,
         shrubN = tupe
           ? // Más cerrado contra la ruta (~50 m), que es lo que se ve entero desde el auto.
-            (main[p] < 13 ? rutaK : huellaK) * (road[p] < 5 ? 1.7 : 0.72) * (c === ARBUSTO ? 1 : c === PASTO ? 0.7 : c === DESNUDO ? 0.7 : 0) * (1 + 0.7 * Math.sin(gx * 0.37 + Math.sin(gy * 0.21) * 2) * Math.sin(gy * 0.43 + 1))
-          : (c === ARBUSTO ? 1.3 : c === PASTO ? (b.ralo || 0) * 10 : c === DESNUDO ? (b.ralo || 0) * 3 : 0) * shrubK * (b.tupido ? 0.5 : 1);
+            (main[p] < 13 ? rutaK : huellaK) * (road[p] < 5 ? 1.7 : 0.72) * (c === ARBUSTO ? 1 : c === PASTO ? 0.7 : c === DESNUDO ? 0.7 : 0) * (1 + 0.7 * Math.sin(gx * 0.37 + Math.sin(gy * 0.21) * 2) * Math.sin(gy * 0.43 + 1)) * manchonDe(gx, gy)
+          : (c === ARBUSTO ? 1.3 : c === PASTO ? (b.ralo || 0) * 10 : c === DESNUDO ? (b.ralo || 0) * 3 : 0) * shrubK * (b.tupido ? 0.5 : 1) * (c === PASTO ? enManchon(X + (gx + 0.5) * px, Z + (gy + 0.5) * px) : 1);
       for (let n = Math.floor(shrubN + rand()); n > 0; n--) {
         const [x, z] = spot(gx, gy);
-        if (!clear(x, z, tupe ? 5 + 5 * rand() : 1.5)) continue; // la banquina se desmaleza
+        if (!silvestre(x, z, tupe ? 5 + 5 * rand() : 1.5)) continue; // la banquina se desmaleza
         const sp = pick(b.arbustos, rand());
         if (b.prepuna && (sp === "cardon" || rand() < 0.12)) {
           // (Tanda 16) `prepuna` viene en el bioma; se leía de `o`, que nunca la trae: no había cardones en los cardonales y sí
@@ -691,9 +708,9 @@ export function campo(tile, o) {
           continue;
         }
         const [col, w, h] = SHRUBS[sp] || SHRUBS.jarilla,
-          s = (0.6 + 0.6 * rand()) * (tupe ? 0.45 + 0.45 * rand() : 1);
+          s = (0.6 + 0.6 * rand()) * (tupe ? 0.3 + 0.85 * rand() ** 2 : 1) * (b.menuda || 1);
         // Matorral de zona árida: matas anchas, bajas y grises. Con la copa alta y verde parecían arbolitos sueltos (RN 25, RN 40).
-        shrubs.push(b.tupido ? { x, z, w: w * s * (1.25 + 0.5 * rand()), h: h * s * 0.62, color: gris(col, rand()) } : { x, z, w: w * s, h: h * s, color: col });
+        shrubs.push(b.tupido || b.prepuna ? { x, z, w: w * s * (1.25 + 0.5 * rand()), h: h * s * 0.62, color: gris(col, rand()) } : { x, z, w: w * s, h: h * s, color: col });
       }
       // Roca granítica (sierras): en el pastizal y lo pelado.
       if (b.rocas && (c === PASTO || c === DESNUDO || c === ARBUSTO) && rand() < b.rocas * (c === DESNUDO ? 2 : 0.4) * (b.roca && road[p] < 42 ? 2.2 : 1)) {
@@ -720,7 +737,7 @@ export function campo(tile, o) {
             d = r + 0.4 + 1.6 * rand(),
             [col, w, h] = SHRUBS[pick(b.arbustos, rand())] || SHRUBS.romerillo,
             s = 0.35 + 0.3 * rand();
-          if (clear(x + Math.cos(a) * d, z + Math.sin(a) * d, 1.5)) shrubs.push({ x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, w: w * s, h: h * s, color: col });
+          if (silvestre(x + Math.cos(a) * d, z + Math.sin(a) * d, 1.5)) shrubs.push({ x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, w: w * s, h: h * s, color: col });
         }
       }
       // Matas al lado de la ruta (hasta ~60 m): pasto, coirón, paja, junco o tola según el bioma.
@@ -736,12 +753,33 @@ export function campo(tile, o) {
               d = 1.6 * Math.sqrt(rand()),
               x = cx + Math.cos(a) * d,
               z = cz + Math.sin(a) * d;
-            if (!clear(x, z, b.matasK ? 2.9 : 4)) continue;
+            if (!silvestre(x, z, b.matasK ? 2.9 : 4)) continue;
             // Cortaderas en la zanja y al pie de los cortes, de 2 m, con penacho.
             if (b.matasK && near(p, 3) && rand() < 0.02) plumes.push({ x, z, s: 0.8 + 0.5 * rand() });
             else tufts.push({ x, z, s: 0.5 + 1.2 * rand() ** 2, kind: c === HUMEDAL ? TUFTS.junco : tuftKind });
           }
         }
+      }
+    }
+  // Flores de la orilla (flores.js), de a manchones de 40 a 90 m: lupinos y retamas en los lagos, flor morada y nabo en la pampa.
+  const flores = [],
+    abiertas = o.urban ? [] : enFlor(b.id, mesDelJuego() + 1);
+  for (const f of abiertas)
+    for (let p = 0; p < G * G && flores.length < MAX_FLORES; p++) {
+      const c = cls[p];
+      if (road[p] > 3 || !(c === PASTO || c === ARBUSTO || c === ARBOL || c === DESNUDO)) continue;
+      const gx = p % G,
+        gy = (p - gx) / G,
+        // Coordenadas de la tesela entera: el manchón sigue en la de al lado.
+        m = manchon(o.i * S + gx * px, o.j * S + gy * px, 64, f.alto * 10);
+      if (m < 1 - f.parte - 0.12) continue;
+      const k = f.tupe * f.cuanto * Math.min(1, (m - 1 + f.parte + 0.12) / 0.2);
+      for (let n = Math.floor(k + rand()); n > 0; n--) {
+        const [x, z] = spot(gx, gy),
+          s = 0.7 + 0.55 * rand();
+        if (!silvestre(x, z, f.dibujo ? 2.6 : 4)) continue;
+        if (f.dibujo) flores.push({ x, z, w: f.ancho * s, h: f.alto * s, forma: f.dibujo[Math.floor(rand() * f.dibujo.length)] });
+        else shrubs.push({ x, z, w: f.ancho * s, h: f.alto * s, color: f.color, flor: 1 });
       }
     }
   // Plantaciones: primero los lotes a la vista de la ruta, después los de los caminos, más cerca primero. En el
@@ -756,7 +794,8 @@ export function campo(tile, o) {
   if (R) for (let k = trees.length - 1; k >= 0; k--) if (!R.arbol(trees[k].x, trees[k].z)) trees.splice(k, 1);
   if (o.cantero) for (let k = trees.length - 1; k >= 0; k--) if (o.cantero(trees[k].x, trees[k].z)) trees.splice(k, 1);
   if (!o.ortho) for (const [x, z, species, radius] of R?.arboles || []) if (!o.casa?.(x, z)) trees.push({ x, z, radius, species, forest: 0, plant: species === "eucalipto", color: [0.2, 0.27, 0.12] });
-  const y = (x, z) => height(x, z);
+  // La altura del suelo que se ve: la malla va 16 cm por debajo de `height`, y las vacas, los rollos y las matas flotaban.
+  const y = o.suelo || height;
   // En una ladera la mata se apoya en el punto más bajo de su ancho: con la altura del centro quedaba
   // colgando del lado de abajo.
   const low = (x, z, r) => Math.min(y(x, z), y(x + r, z), y(x - r, z), y(x, z + r), y(x, z - r));
@@ -777,7 +816,9 @@ export function campo(tile, o) {
       tile.treePosts.get(key).push([t.x, t.z, 0.16 * (0.6 + 0.18 * t.radius), t]);
     }
   }
-  const { leaves, leafDepth, clump } = plantParts;
+  const { leaves, leafDepth, clump, marca } = plantParts;
+  // Hoja chica: una mata de 1 a 3 m con la del plátano tenía hojas de 30 cm (Misiones) y parecía una planta de interior.
+  const hojita = marca(b.id === "delta" || b.id === "ibera" ? HOJA.larga : HOJA.menuda);
   const strawC = new T.Color(0x8f875c),
     straw = (hex) => (b.pajizo ? new T.Color(hex).lerp(strawC, b.pajizo).getHex() : hex);
   // Pinocha bajo las plantaciones, con la inclinación del terreno.
@@ -789,7 +830,7 @@ export function campo(tile, o) {
       const x = X + (gx + 0.5) * px,
         z = Z + (gy + 0.5) * px,
         h = px / 2;
-      return { x, z, y: y(x, z) + 0.04, sx: px * 1.04, sy: 1, sz: px * 1.04, tilt: Math.atan((y(x, z + h) - y(x, z - h)) / px), roll: -Math.atan((y(x + h, z) - y(x - h, z)) / px), color };
+      return { x, z, y: height(x, z) + 0.04, sx: px * 1.04, sy: 1, sz: px * 1.04, tilt: Math.atan((height(x, z + h) - height(x, z - h)) / px), roll: -Math.atan((height(x + h, z) - height(x - h, z)) / px), color };
     }),
     { cell: 256, far: 900 },
   );
@@ -800,23 +841,31 @@ export function campo(tile, o) {
     clump,
     leaves,
     // Más claros que el tono de una copa: con el de foliage.js el arbusto de la estepa salía negro.
-    shrubs.map((s) => ({ x: s.x, y: low(s.x, s.z, s.w / 2) + s.h * 0.35, z: s.z, sx: s.w, sy: s.h, yaw: ROLL(rand), color: straw(s.color), k: 1.4 })),
+    shrubs.map((s) => ({ x: s.x, y: low(s.x, s.z, s.w / 2) + s.h * 0.35, z: s.z, sx: s.w, sy: s.h, yaw: ROLL(rand), color: s.flor ? s.color : straw(s.color), k: 1.2, marca: hojita })),
     { shadow: true, far: 650 },
   );
   for (const m of group.children) if (m.isInstancedMesh && m.geometry === clump && !m.customDepthMaterial) m.customDepthMaterial = leafDepth;
   st.plantacion = plantN;
   st.plantacionRuta = plantRuta;
+  // El junco es una mata parada y cerrada: con la del coirón, que se abre, el humedal era un campo de agaves de cuatro metros.
+  const juncos = tufts.filter((t) => t.kind === TUFTS.junco);
+  zoned(group, P.pasto, P.pastoMat, juncos.map((t) => ({ x: t.x, y: y(t.x, t.z) - 0.08, z: t.z, sx: 0.7 + 0.9 * t.s, sy: t.kind[1] * (0.5 + 0.45 * t.s), yaw: ROLL(rand), color: t.kind[0], k: 0.8 + 0.3 * rand() })), { cell: 128, far: 200 });
   st.matas = zoned(
     group,
     P.tuft,
     P.tuftMat,
-    tufts.map((t) => ({ x: t.x, y: y(t.x, t.z) - 0.05, z: t.z, sx: t.kind[1] * t.s * (b.matasK ? 1.7 : 1.8), sy: t.kind[1] * t.s * (b.matasK ? 1.15 : 0.7), yaw: ROLL(rand), color: b.mata && t.kind === tuftKind ? b.mata : t.kind[0], k: b.matasK ? 0.8 + 0.4 * rand() : 1.2 })),
+    tufts.filter((t) => t.kind !== TUFTS.junco).map((t) => ({ x: t.x, y: y(t.x, t.z) - 0.05, z: t.z, sx: t.kind[1] * t.s * (b.matasK ? 1.7 : 1.8), sy: t.kind[1] * t.s * (b.matasK ? 1.15 : 0.7), yaw: ROLL(rand), color: b.mata && t.kind === tuftKind ? b.mata : t.kind[0], k: b.matasK ? 0.8 + 0.4 * rand() : 1.2 })),
     { cell: 128, far: 170 },
   );
   // El pasto de la zona de camino en la llanura (yuyal.js).
   if (b.yuyal && !o.urban) {
-    const largo = yuyal(o.roads, { libre: clear, dentro: (x, z) => x >= X && x < X + S && z >= Z && z < Z + S, alto: b.yuyal });
+    const largo = yuyal(o.roads, { libre: silvestre, dentro: (x, z) => x >= X && x < X + S && z >= Z && z < Z + S, alto: b.yuyal, tonos: tonosDe(b.id, mesDelJuego() + 1) });
     st.yuyal = zoned(group, P.pasto, P.pastoMat, largo.map((t) => ({ x: t.x, y: y(t.x, t.z) - 0.04, z: t.z, sx: t.w, sy: t.h, yaw: ROLL(rand), color: t.color, k: 0.86 })), { cell: 128, far: 150 });
+  }
+  st.flores = flores.length;
+  if (flores.length) {
+    const F = floresDibujo();
+    F.formas.forEach((g, k) => zoned(group, g, F.material, flores.filter((f) => f.forma === k).map((f) => ({ x: f.x, y: y(f.x, f.z) - 0.05, z: f.z, sx: f.w, sy: f.h, yaw: ROLL(rand), color: 0xffffff })), { cell: 128, far: 260 }));
   }
   st.cortaderas = zoned(
     group,
@@ -827,9 +876,9 @@ export function campo(tile, o) {
   );
   zoned(
     group,
-    P.tuft,
-    P.tuftMat,
-    canes.map((t) => ({ x: t.x, y: y(t.x, t.z) - 0.1, z: t.z, sx: 3.5 * t.s, sy: TACUARA[1] * t.s, yaw: ROLL(rand), color: TACUARA[0] })),
+    P.cana,
+    P.canaMat,
+    canes.map((t, n) => ({ x: t.x, y: y(t.x, t.z) - 0.1, z: t.z, sx: TACUARA.ancho * t.s, sy: TACUARA.alto * t.s, yaw: ROLL(rand), color: TACUARA.tonos[n % 3] })),
     { far: 500 },
   );
   const cactos = cardones.map((c, n) => ({ x: c.x, y: y(c.x, c.z), z: c.z, sx: 1 + c.h * 0.12, sy: c.h, yaw: ROLL(rand), color: 0xffffff, tipo: [0, 0, 0, 1, 2][n % 5] }));
@@ -877,7 +926,8 @@ export function campo(tile, o) {
         const [x, z] = spot(gx, gy),
           n = 6 + Math.floor(rand() * 18);
         for (let k = 0; k < n; k++) cows.push({ x: x + (rand() - 0.5) * 70, z: z + (rand() - 0.5) * 70 });
-      } else if ((c === PASTO || c === CULTIVO) && !b.oasis && u > 1 - km2(camp.rollos || 0)) {
+        // Justo debajo de la franja de los rodeos: con la misma, en pasto ganaban siempre ellos y no salía ni un rollo.
+      } else if ((c === PASTO || c === CULTIVO) && !b.oasis && u > 1 - km2(camp.rodeos || 0) * (c === PASTO ? 1 : crop) - km2(camp.rollos || 0)) {
         const [x, z] = spot(gx, gy),
           n = 8 + Math.floor(rand() * 20);
         for (let k = 0; k < n; k++) rolls.push({ x: x + (rand() - 0.5) * 120, z: z + (rand() - 0.5) * 120 });
@@ -888,23 +938,27 @@ export function campo(tile, o) {
   const fm = molinos.filter(ok),
     fc = cows.filter(ok);
   const fr = rolls.filter(ok);
-  zonedInstances(group, P.windmill, P.steelMat, fm.map((q) => new T.Matrix4().makeRotationY(ROLL(rand)).setPosition(q.x, y(q.x, q.z), q.z)), { far: 1500 });
-  zonedInstances(
-    group,
-    P.tank,
-    P.tankMat,
-    fm.map((q) => new T.Matrix4().makeScale(4, 1.1, 4).setPosition(q.x + 7, y(q.x + 7, q.z), q.z)),
-    { far: 1200 },
-  );
-  const COATS = [0x1d1b1a, 0x1d1b1a, 0x1d1b1a, 0x6b3a22, 0x7a4a2c, 0x8a8178];
-  zoned(
-    group,
-    P.cow,
-    P.cowMat,
-    fc.map((q) => ({ x: q.x, y: y(q.x, q.z), z: q.z, sx: 1.7, sy: 1.25, sz: 1.5, yaw: ROLL(rand), color: COATS[Math.floor(rand() * COATS.length)] })),
-    { far: 700 },
-  );
-  zonedInstances(group, P.roll, P.rollMat, fr.map((q) => new T.Matrix4().makeRotationY(ROLL(rand)).setPosition(q.x, y(q.x, q.z), q.z)), { far: 700 });
+  // Los molinos miran al mismo viento, cada uno con su poco de juego.
+  const viento = hash(o.i * 53 + o.j * 97) * 6.28,
+    pone = (q, rumbo = 0, k = 1) => new T.Matrix4().makeRotationY(rumbo).scale(new T.Vector3(k, k, k)).setPosition(q.x, y(q.x, q.z), q.z);
+  zonedInstances(group, P.molino, P.mat, fm.map((q) => pone(q, viento + (rand() - 0.5) * 0.35, 0.92 + 0.2 * rand())), { far: 1500 });
+  zonedInstances(group, P.tanque, P.mat, fm.map((q) => pone({ x: q.x + 8, z: q.z }, ROLL(rand) * 0.15, 0.85 + 0.3 * rand())), { far: 1200 });
+  // Qué hacienda hay: Angus y Hereford en la pampa, cebú y Braford en el norte, ovejas y guanacos en la estepa, llamas en la puna.
+  const norte = b.id === "chaco" || b.id === "chacoHumedo" || b.id === "yungas" || b.id === "ibera" || b.id === "campos" || b.id === "selva",
+    bicho = b.id === "estepa" ? (rand() < 0.7 ? "oveja" : "guanaco") : b.id === "puna" ? "guanaco" : "vaca",
+    pelos = bicho === "oveja" ? [0xcfc6b0, 0xc4b89e, 0xd6cebc] : b.id === "puna" ? [0xe5ddcf, 0x8a6a4c, 0x5b4636, 0xb9a288] : bicho === "guanaco" ? [0xa9764a, 0x9c6c44] : norte ? [0x74482f, 0x825238, 0xb8b0a4, 0xa8a096, 0x2a2422] : [0x3a322e, 0x332c29, 0x3e3430, 0x6e4531, 0x7a4d36, 0x8d8478],
+    // Un rodeo es casi todo de un pelo.
+    pelo = (q) => (hash(Math.floor(q.x / 90) * 71 + Math.floor(q.z / 90) * 13) < 0.7 && rand() < 0.85 ? pelos[Math.floor(hash(Math.floor(q.x / 90) * 31 + Math.floor(q.z / 90) * 17) * pelos.length)] : pelos[Math.floor(rand() * pelos.length)]),
+    poses = P[bicho];
+  // Dos de cada tres, pastando.
+  const junta = poses.map(() => []);
+  for (const q of fc) {
+    const e = 0.88 + 0.22 * rand(),
+      k = poses.length > 1 && rand() < 0.68 ? 1 : 0;
+    junta[k].push({ x: q.x, y: y(q.x, q.z), z: q.z, sx: e, sy: e, sz: e, yaw: ROLL(rand), color: pelo(q) });
+  }
+  junta.forEach((l, k) => zoned(group, poses[k], P.mat, l, { far: bicho === "vaca" ? 700 : 450, shadow: true }));
+  zonedInstances(group, P.rollo, P.mat, fr.map((q) => pone(q, ROLL(rand), 0.94 + 0.12 * rand())), { far: 700 });
   Object.assign(st, { molinos: fm.length, vacas: fc.length, rollos: fr.length });
   info.ready = true;
   return info;

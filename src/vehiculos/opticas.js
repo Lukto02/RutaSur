@@ -2,18 +2,19 @@
 // siguiendo la mirada hacia adentro, y lo ilumina el material de siempre. Una malla lisa parecía una calcomanía; así no suma ni un triángulo.
 // Todo en los ejes del auto (metros, trompa a -z), con x sin signo: los dos lados son iguales. Rectángulos: [x0, x1, y0, y1].
 import * as T from "three";
+import { suma } from "./garaje.js";
 
 const NADA = [9, 9, 9, 9];
 /**
- * tazas: [x, y, radio x, radio y], hasta tres. fondo: lo que se ve alrededor (0 negro, 1 espejado y con el vidrio estriado, 2 guía de luz diurna,
- * 3 el dibujo de la textura). guino, atras y marcha: dónde están el guiño de adelante, el de atrás y la marcha atrás. foco: la lámpara roja de atrás.
+ * tazas: [x, y, radio x, radio y], hasta tres. fondo: lo que se ve alrededor (0 negro, 1 espejado y con el vidrio estriado, 1.25 plateado y con el vidrio liso, 2 guía de luz diurna,
+ * 3 el dibujo de la textura, 4 faro rectangular de vidrio estriado: el reflector apenas se adivina y `tazas` es el rectángulo; 5 igual, con el
+ * guiño de adelante transparente). guino, atras y marcha: dónde están el guiño de adelante, el de atrás y la marcha atrás. foco: la lámpara roja de atrás.
  * suma: [x0, x1, y0, y1] de lo que el modelo trae suelto adentro de la óptica de atrás y va con ella. alto: desde qué altura una luz roja es la tercera de freno.
  */
 export const OPTICAS = {
   gol: { tazas: [[0.578, 0.708, 0.062, 0.062], [0.668, 0.732, 0.046, 0.046], [0.668, 0.419, 0.034, 0.03]], fondo: 0, guino: [0.715, 0.8, 0.6, 0.82], atras: [0.5, 0.8, 0.745, 0.79], marcha: [0.5, 0.605, 0.79, 0.835], foco: [0.67, 0.855, 0.1, 0.05], alto: 1.2 },
   p208: { tazas: [[0.545, 0.738, 0.05, 0.04]], fondo: 2, guino: [0.6, 0.71, 0.69, 0.82], atras: [0.645, 0.7, 0.9, 1], marcha: [0.5, 0.57, 0.9, 0.932], foco: [0.61, 0.95, 0.1, 0.05] },
   r12: { tazas: [[0.567, 0.688, 0.122, 0.07]], fondo: 1, guino: [0.572, 0.67, 0.5, 0.59], atras: [0.64, 0.71, 0.56, 0.69], marcha: [0.55, 0.68, 0.47, 0.545], foco: [0.6, 0.625, 0.08, 0.04], suma: [0.53, 0.58, 0.61, 0.655] },
-  uno: { tazas: [[0.45, 0.62, 0.105, 0.078]], fondo: 1, guino: [0.592, 0.68, 0.52, 0.72], atras: [0.44, 0.7, 0.735, 0.8], marcha: [0.44, 0.7, 0.655, 0.735], foco: [0.57, 0.585, 0.09, 0.05] },
   corolla: { tazas: [[0.585, 0.616, 0.07, 0.047], [0.44, 0.612, 0.05, 0.038]], fondo: 3, guino: [0.56, 0.76, 0.42, 0.486], atras: [0.6, 0.75, 0.64, 0.732], marcha: [0.505, 0.6, 0.7, 0.75], foco: [0.58, 0.775, 0.13, 0.04] },
   hilux: { tazas: [[0.547, 0.903, 0.09, 0.066]], fondo: 1, guino: [0.66, 0.75, 0.81, 0.99], atras: [0.64, 0.78, 0.983, 1.08], marcha: [0.64, 0.78, 0.903, 0.982], foco: [0.71, 0.85, 0.05, 0.05] },
   p504: { tazas: [[0.565, 0.742, 0.14, 0.076]], fondo: 1, guino: [0.4, 0.567, 0.59, 0.64], atras: [0.56, 0.74, 0.816, 0.924], marcha: [0.56, 0.74, 0.924, 0.99], foco: [0.65, 0.755, 0.06, 0.05] },
@@ -22,6 +23,7 @@ export const OPTICAS = {
   ka: { tazas: [[0.525, 0.66, 0.072, 0.06], [0.625, 0.735, 0.05, 0.05], [0.635, 0.44, 0.045, 0.042]], fondo: 1, guino: [0.665, 0.8, 0.74, 0.84], atras: [0.45, 0.73, 0.95, 1.0], marcha: [0.45, 0.73, 0.9, 0.95], foco: [0.58, 0.86, 0.1, 0.05], alto: 1.2 },
   o405: { tazas: [[0.795, 0.715, 0.088, 0.088], [0.965, 0.715, 0.07, 0.07]], fondo: 1, guino: [1.04, 1.08, 0.6, 0.83], atras: [0.92, 1.08, 1.07, 1.24], marcha: [0.92, 1.08, 0.96, 1.07], foco: [1, 0.84, 0.07, 0.08] },
 };
+suma(OPTICAS, "opticas");
 
 /** Una sola cuenta para todo: el auto propio es uno. luces: guiño izquierdo, derecho, marcha atrás y luz diurna (0 a 1). */
 export const OPTICA = {
@@ -33,7 +35,11 @@ export const OPTICA = {
   marchaT: { value: new T.Vector4() },
   focoT: { value: new T.Vector4() },
   luces: { value: new T.Vector4() },
+  // Con la cámara de adentro: medio ancho, cintura, y desde y hasta qué z va la cabina (car.js). En cero, apagado.
+  cabinaO: { value: new T.Vector4() },
 };
+/** La chapa que rodea la cabina `c` (cabinaDe, con la trompa a +z), en los ejes del auto propio; sin `c`, nada. Los espejos quedan afuera. */
+export const rodeaCabina = (c) => (c ? [c.ancho + 0.12, c.cintura, -c.zf - 0.06, -c.zr] : [0, 0, 0, 0]);
 export function opticasDe(nombre, U = OPTICA) {
   const o = OPTICAS[nombre];
   U.tazas.value.forEach((v, i) => v.fromArray(o?.tazas[i] || [0, 0, 0, 0]));
@@ -57,7 +63,8 @@ export class Luces {
   constructor() {
     Object.assign(this, { lado: 0, cuenta: 0, t: 0 });
   }
-  anda(dt, { giro = 0, v = 0, patina = false, atras = false, noche = 0, guino = null }) {
+  /** balizas: las dos a la vez, puestas a mano o solas (frenada de emergencia, choque). */
+  anda(dt, { giro = 0, v = 0, patina = false, atras = false, noche = 0, guino = null, balizas = false }) {
     const lado = Math.abs(giro) > 0.55 && !patina && v > 1 && v < 13 ? Math.sign(giro) : 0;
     // Derrapando o con el freno de mano, el volante va y viene: ahí no es una maniobra y se corta en el acto.
     if (patina) this.lado = this.cuenta = 0;
@@ -66,7 +73,8 @@ export class Luces {
     if (this.cuenta > (this.lado ? 0.6 : 0.35)) (this.lado = this.lado ? 0 : lado), (this.cuenta = this.t = 0);
     this.t += dt;
     // guino: puesto a mano (la vitrina de survey/).
-    const k = guino ?? (this.t % 0.72 < 0.4 ? this.lado : 0);
+    const k = guino ?? (this.t % 0.72 < 0.4 ? (balizas ? 2 : this.lado) : 0);
+    this.k = k; // las flechas del tablero (interior.js)
     OPTICA.luces.value.set(k === 2 || k < 0 ? 1 : 0, k > 0 ? 1 : 0, atras ? 1 : 0, noche > 0.5 ? 0.45 : 1);
   }
 }
@@ -112,7 +120,21 @@ export const OPTICA_CHAPA = `
       }
       capaO = 1.0;
       vec3 nO = vec3(0.0, 0.0, -1.0);
-      if (cual < 1.0) {
+      if (fondoO > 3.5) {
+        // Las estrías paradas del vidrio reparten lo de atrás: claro y parejo, con el reflector y la lámpara apenas marcados.
+        vec2 u = (pO - tazas[0].xy) / tazas[0].zw, w = u + par * vec2(0.25, 0.4);
+        float estria = fino * sin(pO.x * 800.0), d = dot(w, w), r = length(w * vec2(1.0, 0.8)), foco = smoothstep(0.2, 0.15, length(w * tazas[0].zw) / tazas[0].w);
+        cual = 2.0;
+        // El reflector plateado, hondo, detrás del vidrio: brilla en el medio y se apaga contra la caja. Su canto se ve como un filete oscuro
+        // corrido por la mirada: sin él, el faro era una mancha sin borde.
+        vec2 bO = abs(u + par * vec2(0.1, 0.16));
+        float canto = smoothstep(0.8, 0.86, max(bO.x * 1.04, bO.y)) * (1.0 - 0.45 * smoothstep(0.9, 0.95, max(bO.x * 1.04, bO.y)));
+        nO.xy = vec2(0.3 * estria - 0.5 * w.x, -0.55 * w.y);
+        diffuseColor.rgb = vec3(0.74, 0.765, 0.78) * (0.95 + 0.09 * estria) * (1.0 - 0.72 * foco) * (1.0 - 0.3 * smoothstep(0.7, 1.15, r)) * (1.0 - 0.72 * canto);
+        metalnessFactor = 0.72 * (1.0 - foco);
+        roughnessFactor = 0.17;
+        lampO = (0.1 + 0.55 * exp(-d * 1.8) + 2.6 * exp(-d * 13.0)) * (1.0 + 0.25 * estria);
+      } else if (cual < 1.0) {
         float r = length(v), foco = smoothstep(0.27, 0.23, r), aro = smoothstep(0.86, 0.93, cual);
         nO = vec3(-v * 1.1, -1.0);
         if (fondoO == 1.0) nO.x += 0.28 * fino * sin(pO.x * 420.0);
@@ -133,6 +155,16 @@ export const OPTICA_CHAPA = `
         roughnessFactor = 0.16;
         nO = vec3(0.28 * fino * sin(pO.x * 420.0) + 0.12, 0.3 * (fract(pO.y * 26.0) - 0.5), -1.0);
         lampO = 0.05;
+        // Con el vidrio liso: la caja plateada, sin rayas y sin copiar el cielo.
+        if (fondoO > 1.1) {
+          // Más oscura en el hueco de cada taza.
+          float hueco = 9.0;
+          for (int i = 0; i < 2; i++) hueco = min(hueco, length((pO - tazas[i].xy) / tazas[i].zw));
+          diffuseColor.rgb = vec3(0.47, 0.475, 0.48) * mix(0.3, 1.0, smoothstep(1.0, 1.55, hueco));
+          metalnessFactor = 0.6;
+          roughnessFactor = 0.3;
+          nO = vec3(0.12 - 0.5 * par.x, 0.1 - 0.5 * par.y, -1.0);
+        }
       } else if (fondoO < 2.5) {
         diffuseColor.rgb = vec3(0.6);
         metalnessFactor = 0.0;
@@ -141,14 +173,14 @@ export const OPTICA_CHAPA = `
       } else lampO = 0.05;
       if (fondoO != 2.0 && cual > 1.0 && enO(pO, gO)) {
         vec2 cO = fract((pO + par * 0.02) / 0.015) - 0.5;
-        diffuseColor.rgb = vec3(0.58, 0.17, 0.015) * mix(0.85, 0.42 + 0.95 * smoothstep(0.32, 0.0, dot(cO, cO)), fino);
+        diffuseColor.rgb = (fondoO > 4.5 ? vec3(0.56, 0.55, 0.52) : vec3(0.58, 0.17, 0.015)) * mix(0.85, 0.42 + 0.95 * smoothstep(0.32, 0.0, dot(cO, cO)), fino * (fondoO > 4.5 ? 0.35 : 1.0));
         nO.x += 0.2 * fino * sin(pO.x * 700.0);
         metalnessFactor = 0.0;
         roughnessFactor = 0.2;
         lampO = 0.0;
         capaO = 2.0;
       }
-      if (fondoO < 2.5 || cual < 1.0) normal = normalize(normalMatrix * normalize(vec3(nO.x * sO, nO.yz)));
+      if (fondoO != 3.0 || cual < 1.0) normal = normalize(normalMatrix * normalize(vec3(nO.x * sO, nO.yz)));
     }
     // Los sectores de atrás que son parte de la chapa (marcha atrás y ámbar): celdas y estrías, con el reflector más atrás.
     if (puntaO && !delanteO && (enO(pO, marchaT) || enO(pO, gO)) && diffuseColor.r > 0.2) {
@@ -208,7 +240,15 @@ export const OPTICA_LEJOS = `
       }
       vec3 nO = vec3(0.0, 0.0, 1.0);
       capaO = 1.0;
-      if (cual < 1.0) {
+      if (fondoO > 3.5 && !enO(pO, guinoD)) {
+        vec2 w = (pO - tazas[0].xy) / tazas[0].zw + par * vec2(0.25, 0.4);
+        float estria = fino * sin(pO.x * 800.0), d = dot(w, w);
+        nO.x = 0.34 * estria;
+        diffuseColor.rgb = vec3(0.56, 0.585, 0.6) * (0.92 - 0.2 * w.y + 0.1 * estria) * (1.0 - 0.3 * exp(-d * 26.0));
+        metalnessFactor = 0.35;
+        roughnessFactor = 0.24;
+        lampO = 0.16 + 0.6 * exp(-d * 1.8) + 2.6 * exp(-d * 11.0);
+      } else if (cual < 1.0 && fondoO < 3.5) {
         float r = length(v), foco = smoothstep(0.27, 0.23, r), aro = smoothstep(0.84, 0.93, cual);
         nO.xy = -v * 1.1;
         diffuseColor.rgb = mix(vec3(0.82, 0.84, 0.86), vec3(0.09), max(foco * step(0.12, r), aro));
@@ -216,7 +256,7 @@ export const OPTICA_LEJOS = `
         roughnessFactor = mix(0.12, 0.35, aro);
         lampO = 0.12 + 0.5 * exp(-r * r * 2.5) + 3.4 * exp(-r * r * 18.0);
       } else if (enO(pO, guinoD) && fondoO != 2.0) {
-        diffuseColor.rgb = vec3(0.5, 0.15, 0.013);
+        diffuseColor.rgb = fondoO > 4.5 ? vec3(0.48, 0.47, 0.45) : vec3(0.5, 0.15, 0.013);
         metalnessFactor = lampO = 0.0;
         roughnessFactor = 0.2;
       } else if (fondoO < 0.5) {
@@ -230,6 +270,15 @@ export const OPTICA_LEJOS = `
         roughnessFactor = 0.2;
         nO = vec3(0.25 * fino * sin(pO.x * 300.0) + 0.12, 0.3 * (fract(pO.y * 26.0) - 0.5), 1.0);
         lampO = 0.1;
+        if (fondoO > 1.1) {
+          // Más oscura en el hueco de cada taza.
+          float hueco = 9.0;
+          for (int i = 0; i < 2; i++) hueco = min(hueco, length((pO - tazas[i].xy) / tazas[i].zw));
+          diffuseColor.rgb = vec3(0.45, 0.455, 0.46) * mix(0.3, 1.0, smoothstep(1.0, 1.55, hueco));
+          metalnessFactor = 0.6;
+          roughnessFactor = 0.3;
+          nO = vec3(0.1, 0.05, 1.0);
+        }
       } else if (fondoO < 2.5) {
         // La luz diurna, prendida andando.
         diffuseColor.rgb = vec3(0.6);
@@ -237,7 +286,7 @@ export const OPTICA_LEJOS = `
         lampO = 0.4;
         totalEmissiveRadiance += vec3(1.5, 1.55, 1.65) * vAdO.w * (1.0 - 0.6 * smoothstep(0.0, 1.0, vHead));
       } else lampO = 0.05;
-      if (fondoO < 2.5 || cual < 1.0) {
+      if (fondoO != 3.0 || cual < 1.0) {
         vec3 fO = normalize(vAdO.xyz), aO = viewMatrix[1].xyz, xO = cross(aO, fO) * (vPo.z < 0.0 ? -1.0 : 1.0);
         normal = normalize(xO * nO.x * sO + aO * nO.y + fO);
       }

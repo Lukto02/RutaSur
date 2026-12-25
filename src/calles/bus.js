@@ -375,13 +375,18 @@ export class BusTesela {
     for (let k = 0; k < c.n; k++) {
       const p = this.en(c, k * c.paso),
         w = p.r[4] / 2;
+      // La altura es lo caro (cada una mira el relieve en cuatro puntos): al final, sólo de lo que ya se sabe que está al lado, y una vez
+      // por calle. Preguntándola primero eran 7 de los 41 s de procesador de llegar al Obelisco.
+      const altos = new Map(),
+        alto = (r) => altos.get(r) ?? (altos.set(r, this.nivel(r, p)), altos.get(r)),
+        otroPiso = (r) => abs(alto(r) - alto(p.r)) > 2.5;
       let cruza = false;
       for (const o of [0, w * 0.8, -w * 0.8])
         for (const r of this.segments.get(floor((p.x - p.dz * o) / 32) + "," + floor((p.z + p.dx * o) / 32)) || []) {
-          if (propias.has(r) || r.foso?.tapa || abs(this.nivel(r, p) - this.nivel(p.r, p)) > 2.5) continue;
+          if (propias.has(r) || r.foso?.tapa) continue;
           const igual = abs(paralelos(r, p.dx, p.dz)) > 0.85;
           // Encima de otra calzada (una bocacalle, el empalme con la avenida): ahí no va nada.
-          if (closest(p.x - p.dz * o, p.z + p.dx * o, r).d < r[4] / 2 + (igual ? -0.4 : 0.9)) cruza = true;
+          if (closest(p.x - p.dz * o, p.z + p.dx * o, r).d < r[4] / 2 + (igual ? -0.4 : 0.9) && !otroPiso(r)) cruza = true;
         }
       const lado = {};
       for (const s of [-1, 1]) {
@@ -390,7 +395,7 @@ export class BusTesela {
         for (let q = -1.2; q <= 6.5; q += 0.1) {
           const o = s * (w + q);
           r = this.calzada(p.x - p.dz * o, p.z + p.dx * o, 0, propias);
-          if (r && abs(this.nivel(r, p) - this.nivel(p.r, p)) > 2.5) r = null;
+          if (r && otroPiso(r)) r = null;
           if (r) {
             d = q;
             break;

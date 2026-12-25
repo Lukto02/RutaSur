@@ -4,9 +4,9 @@
 import "./turno-gpu.mjs";
 import { chromium } from "playwright";
 import fs from "node:fs";
+import { PROPIOS } from "../src/vehiculos/garaje.js";
 const [dir, cuales = "todos"] = process.argv.slice(2),
   E = process.env,
-  PROPIOS = ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"],
   LIVIANOS = [...PROPIOS, "ka", "taxi", "patrullero", "o405"].map((n) => n + "-t");
 const lista = cuales === "todos" ? [...PROPIOS, ...LIVIANOS] : cuales === "propios" ? PROPIOS : cuales === "transito" ? LIVIANOS : cuales.split(",");
 // tope 1: la rueda arriba del todo con el auto a -70 mm; tope 0 y +50: colgando.

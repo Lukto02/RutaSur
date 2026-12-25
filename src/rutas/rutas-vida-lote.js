@@ -73,6 +73,16 @@ export const SOLIDOS = {
 // Lo que ocupa un camión estacionado: medio largo del eje de la cápsula (sin las puntas redondas) y radio.
 const CAMION = { z: -1.4, half: 7.4, r: 1.32 };
 
+/**
+ * Altura (m) a la que se apoya lo que se construye en el lote. La losa de la garita, a la del punto más alto que tapa: si no, con la banquina en subida
+ * el ripio la cubre y los que esperan quedan sin pies.
+ */
+export function alturaLote(s, height) {
+  let y = height(s.x, s.z);
+  if (s.costado === "parada") for (const u of [-2.3, 0, 2.3]) for (const v of [-1.4, 1.2]) y = Math.max(y, height(...s.point(u, v)) + 0.02);
+  return y;
+}
+
 export class Costado extends Forecourt {
   /** tipo: de TIPOS. (x, z): centro del lote; angle: con el eje z del lote hacia la ruta (como el taller). */
   constructor(tipo, x, z, angle, extra = {}) {

@@ -2,6 +2,9 @@ import * as T from "three";
 import { chapaVieja } from "../barrios/oxido.js";
 import { closest } from "../fisica/physics.js";
 import { zonedInstances } from "../graficos/instancing.js";
+import { cabezalLejos, posteLejos } from "./lejos.js";
+import { figura } from "./pintura-calle.js";
+import { cabezal, CAJA, PASO, pescante, poste } from "./semaforo.js";
 
 // Semáforos, PARE, CEDA EL PASO y sendas peatonales donde OpenStreetMap los tiene marcados
 // (osm-details.js). Se maneja por la derecha: cada cartel o semáforo va en la vereda derecha de
@@ -36,8 +39,6 @@ function materials() {
   };
   // Frente del semáforo: tres luces apagadas; la prendida va encima (lit).
   const lights = canvas(64, 192, (g) => {
-    g.fillStyle = "#16181a";
-    g.fillRect(0, 0, 64, 192);
     [
       ["#3a1310", 32],
       ["#3a3010", 96],
@@ -114,8 +115,8 @@ function materials() {
   shared = {
     lit: [lamp(0x5dffa0), lamp(0xffc23a), lamp(0xff3b2b)],
     metal: new T.MeshLambertMaterial({ color: 0x676c70, map: chapaVieja() }),
-    dark: new T.MeshLambertMaterial({ color: 0x1b1d1f }),
-    lights: new T.MeshBasicMaterial({ map: lights }),
+    caja: new T.MeshLambertMaterial({ vertexColors: true }),
+    lights: new T.MeshLambertMaterial({ map: lights, alphaTest: 0.5 }), // sólo las lentes: la caja es amarilla (semaforo.js)
     stop: sign(stop),
     yield: sign(yieldSign),
     // Dorso gris de chapa con la misma silueta.
@@ -163,7 +164,7 @@ export function poleSpot(x, z, nx, nz, blocked, owns = () => true) {
 }
 
 /**
- * details: { signals, stops, yields, crossings } en metros del mundo. roads: tramos del juego.
+ * details: { signals, stops, yields, crossings, detenciones?, flechas? } en metros del mundo. roads: tramos del juego.
  * lines: el lote de pintura de la tesela (las sendas van ahí). Devuelve cuántos puso de cada uno.
  */
 export function streetFurniture(details, roads, height, group, lines, surface, blocked = () => false, owns = () => true) {
@@ -181,6 +182,8 @@ export function streetFurniture(details, roads, height, group, lines, surface, b
   const degree = (x, z) => ends.get(key(x, z)) || 0;
 
   const poles = [],
+    columnas = [],
+    brazos = [],
     heads = [],
     fronts = [],
     signs = { stop: [], yield: [] },
@@ -238,17 +241,25 @@ export function streetFurniture(details, roads, height, group, lines, surface, b
       const [x, z] = spot;
       if (!free(x, z, 3.5)) continue;
       placed.push([x, z]);
-      pole(x, z, 3.1);
-      const y = height(x, z) + 2.55,
-        face = Math.atan2(-a.dx, -a.dz);
-      heads.push(at(x, y, z, face, 0.34, 0.95, 0.26));
-      // Las luces, apenas por delante de la caja; las prendidas, un poco más adelante.
-      fronts.push(at(x - a.dx * 0.135, y, z - a.dz * 0.135, face, 0.26, 0.82, 1));
-      const lit = [0, 1, 2].map((k) =>
-        at(x - a.dx * 0.142, y + (1 - k) * 0.273, z - a.dz * 0.142, face, 0.23, 0.23, 1),
-      );
-      // Orden de lit: verde abajo, amarillo, rojo arriba.
-      lamps.push({ node, group: a.group, lit: [lit[2], lit[1], lit[0]], state: -1 });
+      const piso = height(x, z),
+        face = Math.atan2(-a.dx, -a.dz),
+        cabeza = (hx, y, hz) => {
+          heads.push(at(hx, y, hz, face, ...CAJA));
+          // Las luces, apenas por delante de la caja; las prendidas, un poco más adelante.
+          fronts.push(at(hx - a.dx * 0.135, y, hz - a.dz * 0.135, face, 0.26, 0.82, 1));
+          const lit = [0, 1, 2].map((k) => at(hx - a.dx * 0.142, y + (1 - k) * PASO, hz - a.dz * 0.142, face, 0.23, 0.23, 1));
+          // Orden de lit: verde abajo, amarillo, rojo arriba.
+          lamps.push({ node, group: a.group, lit: [lit[2], lit[1], lit[0]], state: -1 });
+        };
+      cabeza(x, piso + 2.55, z);
+      // En la avenida, además, otro colgado del pescante sobre la calzada (semaforo.js).
+      const brazo = pescante(a.w, !!a.road.oneway),
+        alto = brazo ? 5.75 : 2.3;
+      columnas.push(at(x, piso + alto / 2 - 0.1, z, 0, 1, alto + 0.2, 1));
+      if (brazo) {
+        brazos.push(at(x + (a.dz * brazo) / 2, piso + 5.68, z - (a.dx * brazo) / 2, face, brazo, 0.08, 0.08));
+        cabeza(x + a.dz * (brazo - 0.2), piso + 5.15, z - a.dx * (brazo - 0.2));
+      }
       lights++;
     }
   }
@@ -354,10 +365,26 @@ export function streetFurniture(details, roads, height, group, lines, surface, b
       lines.quad(p(-1.5, o), p(1.5, o), p(1.5, o + 0.5), p(-1.5, o + 0.5), 0xe9e7dd);
     zebras++;
   }
+  // Líneas de detención y flechas de los carriles (pintura-calle.js), sobre la calzada como las sendas.
+  const PINTURA = 0xe9e7dd,
+    sobre = (q, a, b) => {
+      const x = q.x + q.ux * a - q.uz * b,
+        z = q.z + q.uz * a + q.ux * b;
+      return [x, (surface ? surface(q.seg, x, z) : height(x, z)) + 0.042, z];
+    };
+  for (const q of details.detenciones || [])
+    for (let k = 0, n = Math.max(1, Math.ceil((q.o1 - q.o0) / 4)); k < n; k++) {
+      const a = q.o0 + ((q.o1 - q.o0) * k) / n,
+        b = q.o0 + ((q.o1 - q.o0) * (k + 1)) / n;
+      lines.quad(sobre(q, -0.2, a), sobre(q, 0.2, a), sobre(q, 0.2, b), sobre(q, -0.2, b), PINTURA);
+    }
+  for (const q of details.flechas || []) for (const [a, b, c] of figura(q.tipos)) lines.tri(sobre(q, a[0] - 5, a[1]), sobre(q, b[0] - 5, b[1]), sobre(q, c[0] - 5, c[1]), PINTURA);
 
   const m = materials();
   instances(group, new T.CylinderGeometry(0.055, 0.065, 1, 6), m.metal, poles);
-  instances(group, new T.BoxGeometry(1, 1, 1), m.dark, heads);
+  zonedInstances(group, poste(), m.caja, columnas, { lejos: posteLejos() });
+  instances(group, new T.BoxGeometry(1, 1, 1), m.metal, brazos);
+  zonedInstances(group, cabezal(), m.caja, heads, { lejos: cabezalLejos() });
   instances(group, new T.PlaneGeometry(1, 1), m.lights, fronts, false);
   instances(group, new T.PlaneGeometry(1, 1), m.stop, signs.stop);
   instances(group, new T.PlaneGeometry(1, 1), m.yield, signs.yield);

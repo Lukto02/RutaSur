@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aguaEn, aspecto, CampoAgua, chapuzon, encauzado, mallaPasos, meseta, TOPE } from "./agua.js";
+import { aguaEn, aspecto, CampoAgua, chapuzon, corrientes, encauzado, mallaPasos, meseta, parteOrilla, TOPE } from "./agua.js";
 import { SEDAN } from "../fisica/physics.js";
 import { drive } from "../fisica/rigid.js";
 import { Relief } from "./relieve.js";
@@ -204,4 +204,98 @@ test("canal de ciudad: hondo, a pique, con un hilo de agua, y sólo si el mapa l
   assert.ok(r.agua.murallon.length > 300);
   for (const z of [898.9, 913.1]) assert.ok(r.at(1000, z) > 49.9, "la vereda llega a la pared: " + r.at(1000, z));
   assert.equal(r.cintas().length, 0);
+});
+
+test("orilla sin dientes: lo opaco termina justo a la distancia del corte y la orla tapa la junta hasta la arena mojada", () => {
+  // Una costa en diagonal, para que la grilla no caiga justo sobre ella.
+  const mar = [[-32, 400], [S + 32, 1300], [S + 32, S + 32], [-32, S + 32], [-32, 400]],
+    c = campo(0, () => 0, [{ rings: [mar], cls: "ocean" }]),
+    m = corre(mallaPasos(c, () => ({ color: [0, 0, 0], oleaje: 1, espuma: 1, claridad: 0.3 }))),
+    { hondo, orla } = corre(parteOrilla({ index: m.index, position: [m.position, 3], agua: [m.agua, 4] }, (v) => m.agua[4 * v], () => 1));
+  // Los lados sueltos de lo opaco son el borde de la tesela o la recta a 1 m de la orilla.
+  const lados = new Map();
+  for (let k = 0; k < hondo.index.length; k += 3)
+    for (let q = 0; q < 3; q++) {
+      const e = [hondo.index[k + q], hondo.index[k + ((q + 1) % 3)]].sort((a, b) => a - b).join();
+      lados.set(e, (lados.get(e) || 0) + 1);
+    }
+  let costa = 0;
+  for (const [e, n] of lados) {
+    if (n > 1) continue;
+    const [a, b] = e.split(",").map((p) => [hondo.position[3 * p], hondo.position[3 * p + 2], hondo.agua[4 * p]]);
+    if ((a[0] === b[0] && (a[0] === 0 || a[0] === S)) || (a[1] === b[1] && a[1] === S)) continue;
+    assert.ok(Math.abs(a[2] - 1) < 1e-6 && Math.abs(b[2] - 1) < 1e-6, "diente en " + a + " / " + b);
+    costa += Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+  // Tan larga como la costa: en escalera medía un tercio más.
+  const recta = Math.hypot(S, (S * 900) / (S + 64));
+  assert.ok(costa > recta * 0.99 && costa < recta * 1.03, costa + " / " + recta);
+  const d = orla.agua.filter((_, k) => k % 4 === 0);
+  assert.ok(d.reduce((a, b) => Math.min(a, b)) < -13 && Math.max(...d) > 4);
+  assert.equal(orla.position.length / 3, orla.agua.length / 4);
+});
+
+test("la playa sube tendida y la orilla de un río no; la arena mojada la pone la orla", () => {
+  const mar = (cls) => {
+    const r = new Relief(() => 0, { X: 0, Z: 0, S });
+    r.setLakes([{ rings: [rio(0)], cls }]);
+    return r;
+  };
+  const a = mar("ocean"),
+    b = mar("river"),
+    L = a.agua.nivel(1000, 1000);
+  for (const m of [1, 2, 4, 6, 9]) assert.ok(a.at(1000, 900 - m) > L && a.at(1000, 900 - m) <= Math.max(L + 0.08 * m, 0) + 0.01, m + " m: " + (a.at(1000, 900 - m) - L));
+  assert.ok(b.at(1000, 898) > L + 0.4);
+  assert.ok(a.agua.pinta(1000, 899)[1] < 0.2 && b.agua.pinta(1000, 899)[1] > 0.9);
+});
+
+test("la corriente va aguas abajo, afloja contra la orilla y no existe lejos del río", () => {
+  const c = campo(0, baja, [{ rings: [rio(0)], cls: "river" }]),
+    v = corrientes([{ pts: Array.from({ length: 200 }, (_, k) => [k * 10, 1000]) }], c);
+  const medio = v(1000, 1000);
+  assert.ok(medio[0] > 0.7 && Math.abs(medio[1]) < 0.01, String(medio));
+  assert.ok(v(1000, 902)[0] < 0.4);
+  assert.ok(Math.hypot(...v(1000, 4000)) < 1e-6);
+  assert.deepEqual(corrientes([], c)(0, 0), [0, 0]);
+});
+
+test("escolleras: una tira angosta en el mar es de piedra; la costa, una isla ancha y una tira en un lago, no", () => {
+  const mar = [[-32, 400], [S + 32, 400], [S + 32, S + 32], [-32, S + 32], [-32, 400]],
+    tira = (x, w) => [[x, 700], [x, 900], [x + w, 900], [x + w, 700], [x, 700]],
+    de = (cls, ...huecos) => campo(0, () => 0, [{ rings: [mar, ...huecos], cls }]);
+  const m = de("ocean", tira(600, 10), tira(1200, 80));
+  assert.ok(m.escolleras.length > 0);
+  for (const [ax, az, bx, bz, , , , ancho] of m.escolleras) {
+    // Las puntas de la isla ancha también son angostas a lo largo de una esquina: lo que no puede es haber piedra en la costa larga.
+    assert.ok(Math.abs((az + bz) / 2 - 400) > 100, "piedra en la playa");
+    assert.ok(ancho > 0 && ancho <= 18);
+  }
+  assert.ok(m.escolleras.some((o) => o[0] > 595 && o[0] < 615) && !m.escolleras.some((o) => o[0] > 1230 && o[0] < 1250));
+  assert.ok(m.en1(m.piedra, 605, 800) && !m.en1(m.piedra, 1240, 800));
+  assert.equal(de("lake", tira(600, 10)).escolleras.length, 0);
+});
+
+test("balneario de un lago: es arena hasta el agua aunque el dibujo del mapa termine antes; al lado, no", () => {
+  const c = campo(0, () => 3, [{ rings: [rio(0)], cls: "lake" }], { arena: [[[800, 850], [1200, 850], [1200, 898], [800, 898], [800, 850]]] });
+  for (const z of [880, 899, 901]) assert.ok(c.arena(1000, z) > 0.95, z + ": " + c.arena(1000, z));
+  assert.equal(c.arena(600, 899), 0);
+  assert.equal(c.arena(1000, 1099), 0);
+});
+
+test("color: los pedazos de lago pegados a un río grande se ven como el río; una laguna aparte y un lago grande, no", () => {
+  const caja = (x, z, w, h) => [[x, z], [x + w, z], [x + w, z + h], [x, z + h], [x, z]],
+    c = campo(0, () => 3, [
+      { rings: [rio(0)], cls: "river" },
+      { rings: [caja(400, 1100, 120, 120)], cls: "lake" },
+      { rings: [caja(1500, 300, 120, 120)], cls: "lake" },
+    ]);
+  assert.deepEqual(c.polys.map((p) => p.como), ["river", "river", "lake"]);
+  // Un lago en dos mitades mide lo que las dos; el río que sale de él no lo vuelve río.
+  const d = campo(0, () => 3, [
+    { rings: [caja(300, 300, 700, 700)], cls: "lake" },
+    { rings: [caja(1000, 300, 700, 700)], cls: "lake" },
+    { rings: [caja(1700, 600, 300, 40)], cls: "river" },
+  ]);
+  assert.deepEqual(d.polys.map((p) => p.como), ["lake", "lake", "river"]);
+  assert.ok(d.polys[0].vista === d.polys[1].vista && Math.abs(d.polys[0].vista - 98e4) < 10);
 });

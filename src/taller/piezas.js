@@ -81,20 +81,38 @@ export function difusor(M, m) {
   m.cano([-0.045, 0.045].map((x) => [[x, y + 0.012, zc + 0.002], [x, y + 0.012, zc + 0.014], [x, y - 0.016, zc + 0.014], [x, y - 0.016, zc + 0.002]]), { c: [0.2, 0.006, 0.008], r: 0.14, m: 0 });
 }
 
-/** tipo: 1 discreto, 2 deportivo, 3 de competición. */
+/** El alerón alto y derecho de los autos de pista de acá: una tabla parada en el filo, con placas a los costados y tirantes atrás. */
+function tabla(M, m, B, baul) {
+  let W = 0.74;
+  const y = (x) => M.arriba(x, B.z - 0.1);
+  while (W > 0.42 && !(Math.min(y(W), y(-W)) > B.y - 0.09)) W -= 0.02;
+  const L = M.filo(B, W - 0.01), H = baul ? 0.17 : 0.11, cae = 0.1,
+    // Pegada al filo por abajo, y derecha por arriba.
+    alto = Math.max(...L.map((q) => q.y)) + H, zt = L[L.length >> 1].z + cae;
+  m.cano(L.map((q) => [[q.x, q.y - 0.012, q.z - 0.035], [q.x, alto, zt - 0.007], [q.x, alto + 0.004, zt], [q.x, alto - 0.004, zt + 0.004], [q.x, q.y - 0.014, q.z - 0.018]]), TERM.chapa, { pliegue: 0.4 });
+  m.cano(L.map((q) => [[q.x, alto - 0.003, zt - 0.01], [q.x, alto + 0.012, zt + 0.004], [q.x, alto + 0.009, zt + 0.012], [q.x, alto - 0.006, zt + 0.004]]), FILO, { pliegue: 0.4 });
+  for (const q of [L[0], L.at(-1)]) {
+    const s = Math.sign(q.x), S = (x) => [[x, q.y - 0.016, q.z - 0.13], [x, q.y - 0.02, q.z - 0.01], [x, alto - 0.02, zt + 0.035], [x, alto + 0.02, zt + 0.03], [x, alto + 0.014, zt - 0.06]];
+    m.cano([S(q.x), S(q.x + s * 0.006)], TERM.negro, { pliegue: 0.3 });
+  }
+  for (const f of [0.22, 0.5, 0.78]) { const q = L[Math.round((L.length - 1) * f)]; m.barra([q.x, q.y - 0.022, q.z - 0.004], [q.x, alto - 0.03, zt - 0.006], 0.007, 0.012, TERM.acero); }
+}
+
+/** tipo: 1 discreto, 2 deportivo, 3 de competición, 4 cola de pato, 5 la tabla de pista. */
 export function ala(M, m, tipo) {
   const D = M.bordes(), b = D.baul, enCaja = !!b?.caja,
     // La camioneta lleva los chicos en el techo de la cabina; el grande, en el portón.
-    B = b && !(enCaja && tipo < 3) ? b : D.techo,
+    B = b && !(enCaja && tipo !== 3) ? b : D.techo,
     baul = B === b;
-  if (tipo < 3) {
+  if (tipo === 5) return tabla(M, m, B, baul);
+  if (tipo !== 3) {
     let ancho = 0.75;
     const y = (x) => M.arriba(x, B.z - 0.1);
     while (ancho > 0.4 && !(Math.min(y(ancho), y(-ancho)) > B.y - 0.09)) ancho -= 0.02;
     const L = M.filo(B, ancho - 0.015),
-      largo = baul ? [0, 0.028, 0.055][tipo] : [0, 0.07, 0.15][tipo],
-      alto = baul ? [0, 0.034, 0.085][tipo] : [0, 0.004, 0.012][tipo],
-      atras = 0.13;
+      largo = baul ? [0, 0.028, 0.055, 0, 0.085][tipo] : [0, 0.07, 0.15, 0, 0.19][tipo],
+      alto = baul ? [0, 0.034, 0.085, 0, 0.12][tipo] : [0, 0.004, 0.012, 0, 0.05][tipo],
+      atras = tipo === 4 ? 0.2 : 0.13;
     const filas = L.map((q) => {
       const s = Math.abs(2 * q.t - 1), k = Math.sqrt(Math.max(0.06, 1 - s ** 7)),
         // Apoya en la chapa de adelante y sigue su caída.
@@ -150,8 +168,21 @@ export function ala(M, m, tipo) {
 /** cuello: la base del parabrisas (z). */
 export function toma(M, m, tipo, cuello) {
   const a0 = M.z0 + 0.34, b0 = cuello - 0.1, medio = a0 + (b0 - a0) * 0.56, y = (x, z) => { const v = M.arriba(x, z, 0.015); return Number.isNaN(v) ? M.arriba(0, z, 0.03) : v; };
-  if (tipo === 1) {
-    const l = Math.min(0.46, (b0 - a0) * 0.72), za = medio - l / 2, zb = medio + l / 2, w = Math.min(0.2, l * 0.5), h = 0.062, n = 12,
+  if (tipo === 4) {
+    // Cuatro trompetas que asoman por un corte del capó, sobre una chapa negra, con su malla.
+    const z = (i) => medio - 0.02 + (i - 0.5) * 0.15, w = 0.17, l = 0.17,
+      F = (k, sube) => Array.from({ length: 20 }, (_, i) => { const a = (i / 20) * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), q = (Math.abs(c) ** 6 + Math.abs(s) ** 6) ** (-1 / 6), x = w * k * c * q, zz = medio - 0.02 + l * k * s * q; return [x, y(x, zz) + sube, zz]; });
+    m.cano([F(1.05, -0.006), F(1.04, 0.006), F(0.97, 0.009), F(0.93, 0.003)], TERM.negro, { pliegue: 0.4 });
+    for (const x of [-0.075, 0.075]) for (const i of [0, 1]) {
+      const p = [x, y(x, z(i)) - 0.004, z(i)];
+      m.torno(p, [0, 1, 0], [[0.031, 0], [0.032, 0.035], [0.037, 0.055], [0.05, 0.066], [0.053, 0.0655], [0.052, 0.063]], TERM.cromo, { seg: 26, pliegue: 1 });
+      m.torno(p, [0, 1, 0], [[0.052, 0.0655], [0.044, 0.063], [0.035, 0.05], [0.029, 0.03], [0.028, 0.012]], TERM.acero, { seg: 26, pliegue: 1, ve: -1 });
+      m.torno(p, [0, 1, 0], [[0, 0.02], [0.03, 0.02]], TERM.hondo, { seg: 18 });
+    }
+    return;
+  }
+  if (tipo === 1 || tipo === 3) {
+    const grande = tipo === 3, l = Math.min(grande ? 0.62 : 0.46, (b0 - a0) * (grande ? 0.9 : 0.72)), za = medio - l / 2, zb = medio + l / 2, w = Math.min(grande ? 0.27 : 0.2, l * 0.5), h = grande ? 0.1 : 0.062, n = 12,
       fila = (z, k, e = 0, sube = 0) => { const ww = w * (0.82 + 0.18 * k) - e; return Array.from({ length: n + 1 }, (_, i) => { const u = (2 * i) / n - 1, x = u * ww; return [x, y(x, z) - 0.006 + sube + Math.max(0, (h * k - e) * (1 - Math.abs(u) ** 5)), z]; }); },
       cierra = (f, z) => [...f, [f.at(-1)[0], y(f.at(-1)[0], z) - 0.03, z], [f[0][0], y(f[0][0], z) - 0.03, z]],
       en = (f, z) => f.map(([x, v]) => [x, v, z]),
@@ -200,21 +231,125 @@ export function escape(M, m, tipo, conFaldon = false) {
     return bocas;
   }
   const B = deCola(M.borde(1)), F = M.v("cola"), y0 = M.piso(1);
+  const alMedio = tipo === 5, dobles = tipo === 2 || alMedio;
   for (const s of tipo === 2 ? [-1, 1] : [1]) {
-    // Al costado de la patente y de la rampa del difusor.
-    const x = s * (M.eje0.r > 0.35 ? 0.5 : 0.56), q = cerca(B, x);
+    // Al costado de la patente y de la rampa del difusor, o las dos juntas en el medio.
+    const x = alMedio ? 0 : s * (M.eje0.r > 0.35 ? 0.5 : 0.56), q = cerca(B, x);
     let z = q.z;
     for (let y = y0 - 0.02; y < y0 + 0.16; y += 0.01) { const v = F.en(x, y); if (v > z) z = v; }
-    const R = tipo === 2 ? 0.036 : 0.044, y = Math.min(q.y, y0 + 0.02) - R * 0.72, d = [0, 0.02, 1];
-    for (const o of tipo === 2 ? [-0.043, 0.043] : [0]) {
+    // Tan ancho como deje el piso con el auto bajado del todo.
+    const R = Math.min(tipo === 4 ? 0.058 : dobles ? 0.036 : 0.044, (Math.min(q.y, y0 + 0.02) - 0.095) / 1.8), y = Math.min(q.y, y0 + 0.02) - R * 0.72, d = [0, 0.02, 1];
+    for (const o of alMedio ? [-0.052, 0.052] : dobles ? [-0.043, 0.043] : [0]) {
       boca([x + o, y, z + 0.014], d, R, 0.17, R * 1.06);
       m.torno([x + o, y - 0.004, z - 0.12], d, [[R * 0.7, -Math.min(0.4, z - 0.17 - M.eje1.z - M.eje1.r)], [R * 0.72, 0]], TERM.acero, { seg: 14, ve: 1 });
-      bocas.push({ x: x + o, y, z: z + 0.04, lado: 0 });
+      bocas.push({ x: x + o, y, z: z + 0.04, lado: 0, r: R });
     }
     // El silenciador.
-    m.torno([s * Math.min(Math.abs(x) - 0.15, M.eje1.x - 0.31), y + 0.045, z - 0.32], X, [[0, -0.19], [0.07, -0.18], [0.078, -0.16], [0.078, 0.16], [0.07, 0.18], [0, 0.19]], TERM.acero, { seg: 18, ve: 1 });
+    m.torno([alMedio ? 0 : s * Math.min(Math.abs(x) - 0.15, M.eje1.x - 0.31), y + 0.045, z - 0.32], X, [[0, -0.19], [0.07, -0.18], [0.078, -0.16], [0.078, 0.16], [0.07, 0.18], [0, 0.19]], TERM.acero, { seg: 18, ve: 1 });
   }
   return bocas;
+}
+
+/** Los faros auxiliares, parados en el paragolpes: 1 dos redondos, 2 cuatro, 3 una barra larga. */
+export function auxiliares(M, m, tipo) {
+  const F = M.v("frente");
+  // Hasta dónde sube el paragolpes: lo que más sale de la trompa, en el medio.
+  let yb = M.piso(-1) + 0.1;
+  for (let y = 0.3; y < 0.85; y += 0.01) { const z = Math.min(...[-0.3, 0, 0.3].map((x) => F.en(x, y)).filter((q) => !Number.isNaN(q))); if (z < M.z0 + 0.06) yb = y; }
+  const R = tipo === 1 ? 0.082 : 0.074, alto = tipo === 3 ? 0.034 : R,
+    capo = M.arriba(0, M.z0 + 0.32) || 0.8;
+  yb = Math.min(yb, capo - 2 * alto - 0.06);
+  const y = yb + alto + 0.016, atras = (x) => { const l = []; for (let a = -alto; a <= alto; a += alto / 2) for (const b of [-0.05, 0, 0.05]) { const z = F.en(x + b, y + a); if (!Number.isNaN(z)) l.push(z); } return Math.min(...l); },
+    xs = tipo === 1 ? [-0.31, 0.31] : tipo === 2 ? [-0.4, -0.2, 0.2, 0.4] : [-0.4, 0, 0.4],
+    z = Math.max(M.z0 - 0.02, Math.min(...xs.map(atras)) - 0.012),
+    ancho = tipo === 3 ? 0.5 : Math.max(...xs) + 0.05;
+  // El caño que los lleva, y sus patas a la chapa.
+  m.barra([-ancho, yb + 0.004, z - 0.012], [ancho, yb + 0.004, z - 0.012], 0.022, 0.016, TERM.negro);
+  for (const x of [-ancho * 0.72, ancho * 0.72]) { const q = F.en(x, yb - 0.02); m.barra([x, yb, z - 0.012], [x, yb - 0.02, Number.isNaN(q) ? z + 0.05 : Math.max(z, q) + 0.02], 0.026, 0.008, TERM.negro); }
+  if (tipo === 3) {
+    const S = (x, k) => [[x, y - alto * k, z + 0.004], [x, y - alto * k, z - 0.05], [x, y + alto * k, z - 0.05], [x, y + alto * k, z + 0.004]];
+    m.cano([S(-0.5, 0.9), S(-0.49, 1), S(0.49, 1), S(0.5, 0.9)], TERM.negro, { pliegue: 0.3 });
+    for (let i = 0; i < 12; i++) { const x = -0.44 + i * 0.08; m.torno([x, y, z - 0.0505], [0, 0, -1], [[0.029, 0], [0.026, 0.0035], [0, 0.005]], TERM.auxiliar, { seg: 14, pliegue: 0.8 }); }
+    return;
+  }
+  for (const x of xs) {
+    m.torno([x, y, z], [0, 0, -1], [[0, -0.004], [R * 0.45, 0], [R * 0.86, 0.022], [R, 0.05], [R, 0.066], [R * 0.93, 0.069]], TERM.negro, { seg: 28, pliegue: 0.6 });
+    m.torno([x, y, z], [0, 0, -1], [[R * 0.99, 0.0655], [R * 0.985, 0.071], [R * 0.9, 0.0715]], TERM.cromo, { seg: 28, pliegue: 0.6 });
+    m.torno([x, y, z], [0, 0, -1], [[R * 0.91, 0.069], [R * 0.6, 0.0755], [0, 0.0785]], TERM.auxiliar, { seg: 28, pliegue: 1.2 });
+  }
+}
+/** Los barreros: una goma detrás de cada rueda. */
+export function barrero(M, m, tipo) {
+  const term = [null, { ...TERM.negro, r: 0.7 }, { c: [0.42, 0.012, 0.014], r: 0.55, m: 0 }, { c: [0.68, 0.68, 0.66], r: 0.55, m: 0 }][tipo];
+  for (const w of [M.eje0, M.eje1]) {
+    const z = w.z + w.r + 0.045;
+    // Adentro del guardabarros: el ancho, de la chapa que tiene al lado.
+    let lado = 0;
+    for (let y = w.y; y < w.y + 0.12; y += 0.02) lado = Math.max(lado, M.lado(z + 0.03, y) || 0);
+    const x1 = Math.min(lado || w.x + 0.08, w.x + 0.16) - 0.012, x0 = w.x - 0.09,
+      // Hasta la panza, que en la camioneta está bien arriba.
+      panza = [0.02, 0.05, 0.08].map((d) => M.panza((x0 + x1) / 2, z + d)).filter((q) => q > 0),
+      y1 = Math.min(w.y + 0.9 * w.r, (panza.length ? Math.min(...panza) : 0.3) + 0.05), y0 = Math.max(0.1, 0.36 * w.r),
+      S = (y, k) => [[x0, y, z + k], [x1, y, z + k], [x1 - 0.002, y, z + k + 0.007], [x0, y, z + k + 0.007]];
+    m.par([S(y1, 0), S(y0 + 0.4 * (y1 - y0), 0.008), S(y0 + 0.01, 0.024), S(y0, 0.026)], term, { pliegue: 0.5 });
+    // La planchuela de abajo, que lo tiene derecho.
+    m.par([S(y0 + 0.03, 0.0195), S(y0 + 0.018, 0.0215)].map((f, i) => f.map(([x, y, q], k) => [x + (k === 0 || k === 3 ? 0.008 : -0.008), y, q + (k > 1 ? 0.003 : -0.003)])), TERM.acero);
+  }
+}
+/** El portaequipaje: 1 dos barras, 2 la parrilla, 3 cargada para las vacaciones. */
+export function portaequipaje(M, m, tipo) {
+  const D = M.bordes().techo, y = (x, z) => { const v = M.arriba(x, z); return Number.isNaN(v) ? D.y : v; };
+  // El techo: de donde ya no sube el parabrisas a un palmo del borde de atrás.
+  // Se busca desde lo más alto, para los dos lados: en los que caen hacia el portón, desde atrás no se llegaba y quedaba parado en la luneta.
+  let cima = 0;
+  for (let z = -0.2; z < 0.7; z += 0.02) if (y(0, z) > y(0, cima)) cima = z;
+  let z0 = cima, z1 = cima;
+  while (z0 > -1.5 && y(0, z0 - 0.02) > D.alto - 0.045) z0 -= 0.02;
+  while (z1 < Math.min(D.z - 0.22, z0 + 1.3) && y(0, z1 + 0.02) > D.alto - 0.07) z1 += 0.02;
+  z0 += 0.08;
+  let W = 0.72;
+  while (W > 0.42 && !(Math.min(y(W, z0), y(-W, z0), y(W, z1), y(-W, z1)) > D.alto - 0.085)) W -= 0.02;
+  const zs = tipo === 1 ? [z0 + 0.1, Math.max(z0 + 0.5, z1 - 0.12)] : [z0 + 0.05, (z0 + z1) / 2, z1 - 0.05], piso = D.alto + 0.036, C = tipo === 1 ? TERM.negro : TERM.acero;
+  for (const z of zs) {
+    m.barra([-W + 0.01, piso, z], [W - 0.01, piso, z], 0.026, 0.018, C);
+    // Las patas, abrazadas a la canaleta.
+    for (const s of [-1, 1]) m.cano([[z - 0.03, 1], [z + 0.03, 1]].map(([q]) => [[s * (W - 0.035), piso + 0.01, q], [s * (W + 0.008), piso + 0.004, q], [s * (W + 0.02), y(s * W, z) - 0.004, q], [s * (W - 0.02), y(s * (W - 0.02), z) - 0.004, q]]), TERM.negro, { pliegue: 0.4 });
+  }
+  if (tipo === 1) return;
+  const tubo = (P, r, term) => m.cano(P.map(([x, h, z], i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, u = [(b[2] - a[2]) / l, -(b[0] - a[0]) / l]; return Array.from({ length: 8 }, (_, k) => { const g = (k / 8) * 2 * Math.PI; return [x + Math.cos(g) * r * u[0], h + Math.sin(g) * r, z + Math.cos(g) * r * u[1]]; }); }), term, { pliegue: 1 }),
+    w = W - 0.03, e = 0.07,
+    aro = (h) => { const P = []; for (const [cx, cz, a0] of [[w - e, z1 - e, 0], [-w + e, z1 - e, 1], [-w + e, z0 + e, 2], [w - e, z0 + e, 3]]) for (let k = 0; k <= 4; k++) { const g = ((a0 + k / 4) * Math.PI) / 2; P.push([cx + Math.cos(g) * e, h, cz + Math.sin(g) * e]); } P.push(P[0]); return P; };
+  tubo(aro(piso + 0.016), 0.009, C);
+  tubo(aro(piso + 0.1), 0.01, C);
+  for (let x = -w + 0.1; x < w - 0.05; x += (2 * w - 0.2) / 6) tubo([[x, piso + 0.014, z0 + 0.005], [x, piso + 0.014, z1 - 0.005]], 0.006, C);
+  for (let t = 0; t < 12; t++) { const s = t % 2 ? 1 : -1, z = z0 + e + ((z1 - z0 - 2 * e) * (t >> 1)) / 5; m.barra([s * w, piso + 0.016, z], [s * w, piso + 0.1, z], 0.009, 0.009, C); }
+  if (tipo < 3) return;
+  // Las valijas, la heladerita y la sombrilla, atadas.
+  const bulto = (x, z, a, l, h, c, giro = 0, brillo = 0.6) => {
+    const S = (k, q) => [[-a, -l], [a, -l], [a, l], [-a, l]].flatMap(([u, v]) => { const r = 0.025, su = Math.sign(u), sv = Math.sign(v), d = su * sv > 0; return (d ? [[u, v - sv * r], [u - su * r, v]] : [[u - su * r, v], [u, v - sv * r]]).map(([p, n]) => { const c1 = Math.cos(giro), s1 = Math.sin(giro); return [x + (p * c1 - n * s1) * k, q, z + (p * s1 + n * c1) * k]; }); }),
+      b = piso + 0.022;
+    m.cano([S(0.97, b), S(1, b + 0.015), S(1, b + h - 0.015), S(0.96, b + h)], { c, r: brillo, m: 0 }, { pliegue: 0.6 });
+    return b + h;
+  };
+  const zm = (z0 + z1) / 2, L = (z1 - z0) / 2 - 0.06, a = w / 2 - 0.04;
+  bulto(-w / 2 + 0.01, zm - L * 0.42, a, L * 0.5, 0.13, [0.16, 0.055, 0.02], 0.03);
+  bulto(w / 2 - 0.02, zm - L * 0.36, a * 0.92, L * 0.52, 0.12, [0.02, 0.045, 0.11], -0.04);
+  bulto(-w / 2, zm + L * 0.52, a * 0.8, L * 0.34, 0.14, [0.55, 0.56, 0.55], 0, 0.4);
+  bulto(w / 2 - 0.02, zm + L * 0.55, a * 0.9, L * 0.32, 0.1, [0.12, 0.13, 0.05], 0.08);
+  const ys = piso + 0.155;
+  m.torno([0.02, ys - 0.02, z0 + 0.09], [0.02, 0, 1], [[0, 0], [0.022, 0.01], [0.034, 0.06], [0.036, (z1 - z0) * 0.72], [0.012, (z1 - z0) * 0.76], [0.011, (z1 - z0) * 0.82], [0, (z1 - z0) * 0.82]], { c: [0.5, 0.06, 0.03], r: 0.7, m: 0 }, { seg: 12, pliegue: 0.7 });
+  // Los pulpos elásticos.
+  for (const z of [zm - L * 0.42, zm + L * 0.5]) tubo([[-w, piso + 0.05, z], [-w * 0.8, ys + 0.002, z + 0.004], [-0.05, ys + 0.022, z], [0.08, ys + 0.022, z], [w * 0.8, ys - 0.01, z - 0.004], [w, piso + 0.05, z]].map(([x, h, q]) => [x, h, q]), 0.0045, { c: [0.55, 0.4, 0.01], r: 0.6, m: 0 });
+}
+/** La bocha para el tráiler, con su enchufe. */
+export function enganche(M, m) {
+  const y = Math.max(M.piso(1) + 0.03, 0.27), q = cerca(deCola(M.borde(1)), 0), z = q.z;
+  const P = [[z - 0.16, y - 0.02], [z + 0.02, y - 0.02], [z + 0.055, y - 0.01], [z + 0.065, y + 0.02]], S = ([a, b], i) => Array.from({ length: 10 }, (_, k) => { const g = (k / 10) * 2 * Math.PI, u = i > 1 ? [0.7, -0.7] : [1, 0]; return i === 3 ? [Math.cos(g) * 0.015, b, a + Math.sin(g) * 0.015] : [Math.cos(g) * 0.018, b + Math.sin(g) * 0.018 * u[0], a + Math.sin(g) * 0.018 * u[1]]; });
+  m.cano(P.map(S), TERM.negro, { pliegue: 1 });
+  m.torno([0, y + 0.012, z + 0.065], [0, 1, 0], [[0.024, 0], [0.024, 0.006], [0.014, 0.01], [0.014, 0.016], ...Array.from({ length: 9 }, (_, i) => { const g = -1.05 + (i / 8) * 2.62; return [0.025 * Math.cos(g), 0.038 + 0.025 * Math.sin(g)]; })], TERM.cromo, { seg: 20, pliegue: 0.8 });
+  // La planchuela con el enchufe del tráiler.
+  m.barra([0, y - 0.028, z - 0.03], [0.1, y - 0.028, z - 0.03], 0.05, 0.005, TERM.negro);
+  m.torno([0.085, y - 0.01, z - 0.02], [0, 0, 1], [[0, -0.02], [0.02, -0.02], [0.02, 0.02], [0.024, 0.021], [0.024, 0.027], [0, 0.028]], TERM.mate, { seg: 14 });
 }
 
 /** El marco y la chapa de una patente propia, encima de la del modelo. ancho: 0,4 (Mercosur) o 0,294 m. */
@@ -227,7 +362,7 @@ export function placas(M, m, ancho) {
 }
 
 /** Todo lo elegido. Devuelve { malla, bocas, de }. cual: el alerón, 0 a 3 (alaDe). */
-export function arma(M, e, { uv, cuello, cual = 0, conCapo = true }) {
+export function arma(M, e, { uv, cuello, cual = 0, conCapo = true, tambien = null }) {
   const malla = new Malla(uv),
     de = {},
     // Qué vértices se van con el paragolpes o el capó cuando se sueltan (chapa.js).
@@ -243,6 +378,11 @@ export function arma(M, e, { uv, cuello, cual = 0, conCapo = true }) {
   if (cual) ala(M, malla, cual);
   if (e.toma && conCapo) pieza("capo", () => toma(M, malla, e.toma, cuello));
   if (e.cano) bocas = escape(M, malla, e.cano, !!e.faldon);
+  if (tambien) pieza("paragolpesT", () => tambien(malla));
+  if (e.auxiliares) pieza("paragolpesD", () => auxiliares(M, malla, e.auxiliares));
+  if (e.barrero) barrero(M, malla, e.barrero);
+  if (e.portaequipaje) portaequipaje(M, malla, e.portaequipaje);
+  if (e.enganche) enganche(M, malla);
   if (e.patente) placas(M, malla, e.patente.length === 9 ? 0.4 : 0.294);
   return { malla, bocas, de };
 }

@@ -13,41 +13,72 @@ import { biome, biomeOf } from "../vegetacion/biomes.js";
 
 /**
  * L, W: largo y ancho (m); paso y corrida (m/s); tropa: de a cuántos; cruza: probabilidad de que crucen; arisco: a cuántos
- * metros de un auto ya se alejan aunque no les pase cerca; pelos: colores (sRGB) que elige cada uno.
+ * metros de un auto ya se alejan aunque no les pase cerca; pelos: colores (sRGB) que elige cada uno; H: alto de la cadera; mantos: parte de careta
+ * (1: cara y panza blancas) y de manchados (2); echa: cuántos descansan echados.
  */
 export const ESPECIES = {
-  vaca: { L: 2.2, W: 0.72, paso: 1.1, corre: 7.5, tropa: [3, 7], cruza: 0.4, arisco: 0, pelos: [0x1d1b1a, 0x1d1b1a, 0x7a3a22, 0x7a3a22, 0x8a5a38, 0xcfc4b0] },
-  caballo: { L: 2.1, W: 0.55, paso: 1.4, corre: 11, tropa: [2, 5], cruza: 0.35, arisco: 14, pelos: [0x6b3a20, 0x4a2a1a, 0x8c5a34, 0x2a211d, 0xb9ab98] },
-  oveja: { L: 1.2, W: 0.5, paso: 1.1, corre: 7, tropa: [6, 12], cruza: 0.5, arisco: 16, pelos: [0xd9d0bd, 0xcfc5b0, 0xe2dccb] },
-  llama: { L: 1.45, W: 0.46, paso: 1.2, corre: 8.5, tropa: [4, 8], cruza: 0.45, arisco: 10, pelos: [0xe6ddcb, 0x8a5c3a, 0x5a3d2b, 0xb9925f, 0xd8cbb5] },
-  cabra: { L: 1.1, W: 0.36, paso: 1.2, corre: 7.5, tropa: [5, 10], cruza: 0.45, arisco: 12, pelos: [0xe8e4da, 0x4a3527, 0x8a6844, 0x24201d] },
-  nandu: { L: 1.05, W: 0.44, paso: 1.3, corre: 13, tropa: [2, 6], cruza: 0.3, arisco: 45, pelos: [0x8d8578, 0x7d766b, 0x9a9184] },
-  perro: { L: 0.9, W: 0.26, paso: 1.3, corre: 9, tropa: [1, 2], cruza: 0.4, arisco: 0, pelos: [0x9a6a3c, 0x2a2522, 0xd9c8a8, 0x6b4a30] },
+  vaca: { L: 2.2, W: 0.72, paso: 1.1, corre: 7.5, H: 0.92, mantos: [0.35, 0.15], echa: 0.25, tropa: [3, 7], cruza: 0.4, arisco: 0, pelos: [0x1d1b1a, 0x1d1b1a, 0x6a3a28, 0x6a3a28, 0x80583c, 0xcfc4b0] },
+  caballo: { L: 2.1, W: 0.55, paso: 1.4, corre: 11, H: 1.05, mantos: [0, 0.15], echa: 0, tropa: [2, 5], cruza: 0.35, arisco: 14, pelos: [0x6b3a20, 0x4a2a1a, 0x8c5a34, 0x2a211d, 0xb9ab98] },
+  oveja: { L: 1.2, W: 0.5, paso: 1.1, corre: 7, H: 0.52, mantos: [0, 0], echa: 0.25, tropa: [6, 12], cruza: 0.5, arisco: 16, pelos: [0xd9d0bd, 0xcfc5b0, 0xe2dccb] },
+  llama: { L: 1.45, W: 0.46, paso: 1.2, corre: 8.5, H: 0.82, mantos: [0, 0.2], echa: 0.25, tropa: [4, 8], cruza: 0.45, arisco: 10, pelos: [0xe6ddcb, 0x8a5c3a, 0x5a3d2b, 0xb9925f, 0xd8cbb5] },
+  guanaco: { L: 1.5, W: 0.42, H: 0.87, mantos: [0, 0], echa: 0.1, paso: 1.3, corre: 13, tropa: [4, 9], cruza: 0.35, arisco: 35, pelos: [0x9a7455, 0x8f6a4c, 0xa88662] },
+  // La vicuña: el mismo cuerpo, más chica, más fina y canela.
+  vicuna: { L: 1.2, W: 0.33, H: 0.87, cuerpo: "guanaco", escala: 0.79, mantos: [0, 0], echa: 0.1, paso: 1.3, corre: 12.5, tropa: [4, 10], cruza: 0.35, arisco: 40, pelos: [0xae8a62, 0xa57f58, 0xb99a74] },
+  cabra: { L: 1.1, W: 0.36, paso: 1.2, corre: 7.5, H: 0.55, mantos: [0.2, 0.3], echa: 0.15, tropa: [5, 10], cruza: 0.45, arisco: 12, pelos: [0xe8e4da, 0x4a3527, 0x8a6844, 0x24201d] },
+  nandu: { L: 1.05, W: 0.44, paso: 1.3, corre: 13, H: 0.9, mantos: [0, 0], echa: 0, tropa: [2, 6], cruza: 0.3, arisco: 45, pelos: [0x8d8578, 0x7d766b, 0x9a9184] },
+  perro: { L: 0.9, W: 0.26, paso: 1.3, corre: 9, H: 0.45, baja: -0.33, mantos: [0.3, 0.12], echa: 0, tropa: [1, 2], cruza: 0.4, arisco: 0, pelos: [0x9a6a3c, 0x2a2522, 0xd9c8a8, 0x6b4a30] },
 };
-const NOMBRES = { vaca: "Vacas sueltas", caballo: "Caballos sueltos", oveja: "Ovejas sueltas", llama: "Llamas sueltas", cabra: "Cabras sueltas", nandu: "Ñandúes sueltos", perro: "Perros sueltos" };
+// Las patas: cuánto se abren (rad) a la velocidad v, y cuánta fase por segundo para que la pezuña apoyada no patine: en el medio ciclo de apoyo el pie
+// retrocede 2·H·sen(A), y eso es lo que tiene que avanzar el cuerpo.
+export const abre = (v, corre) => (v > 0.05 ? Math.min(0.78, 0.26 + 0.55 * Math.min(1, v / corre)) * Math.min(1, v / 0.4) : 0);
+export const cadencia = (especie, v, talla = 1) => {
+  const E = ESPECIES[especie],
+    A = abre(v, E.corre);
+  return A > 0.01 ? (Math.PI * v) / (2 * E.H * talla * Math.sin(A)) : 0;
+};
+const NOMBRES = { vaca: "Vacas sueltas", caballo: "Caballos sueltos", oveja: "Ovejas sueltas", llama: "Llamas sueltas", guanaco: "Guanacos sueltos", vicuna: "Vicuñas sueltas", cabra: "Cabras sueltas", nandu: "Ñandúes sueltos", perro: "Perros sueltos" };
 /** El texto del aviso en pantalla. */
 export const aviso = (e) => NOMBRES[e] + " adelante · Bajá la velocidad";
 
-// Qué anda suelto en cada bioma (biomes.js), con su peso.
+// Qué anda suelto en cada bioma (biomes.js), con su peso. Los silvestres salen de contar avistajes por zona en GBIF: el guanaco y el choique son de la
+// Patagonia (de cada cien fichas de mamíferos de Santa Cruz, once son guanacos), en Cuyo y La Pampa quedan pocos, la vicuña es de la Puna y el ñandú
+// común se ve más en la Mesopotamia y en la costa bonaerense que en el oeste.
 const MEZCLA = {
-  pampa: [["vaca", 45], ["caballo", 25], ["nandu", 15], ["perro", 15]],
+  pampa: [["vaca", 45], ["caballo", 28], ["nandu", 8], ["perro", 15]],
   espinal: [["vaca", 40], ["caballo", 25], ["nandu", 20], ["cabra", 5], ["perro", 10]],
-  monte: [["cabra", 45], ["caballo", 30], ["vaca", 10], ["perro", 15]],
-  estepa: [["oveja", 60], ["nandu", 20], ["caballo", 20]],
+  monte: [["cabra", 44], ["caballo", 28], ["vaca", 10], ["nandu", 6], ["perro", 12]],
+  // Payunia, el oeste pampeano y el este neuquino.
+  monteSur: [["cabra", 30], ["caballo", 25], ["vaca", 12], ["guanaco", 20], ["nandu", 13]],
+  // De Uspallata para arriba.
+  monteAlto: [["cabra", 35], ["caballo", 35], ["vaca", 8], ["guanaco", 22]],
+  estepa: [["guanaco", 38], ["oveja", 32], ["nandu", 20], ["caballo", 10]],
+  // Del golfo San Jorge al sur: la ruta 3 de los guanacos.
+  estepaSur: [["guanaco", 58], ["oveja", 17], ["nandu", 21], ["caballo", 4]],
   bosque: [["vaca", 40], ["oveja", 25], ["caballo", 30], ["perro", 5]],
   chaco: [["vaca", 35], ["cabra", 35], ["caballo", 20], ["perro", 10]],
-  chacoHumedo: [["vaca", 55], ["caballo", 25], ["nandu", 10], ["perro", 10]],
+  chacoHumedo: [["vaca", 55], ["caballo", 22], ["nandu", 13], ["perro", 10]],
   yungas: [["vaca", 45], ["caballo", 35], ["perro", 20]],
   selva: [["vaca", 50], ["caballo", 20], ["perro", 30]],
   delta: [["vaca", 50], ["caballo", 30], ["perro", 20]],
   ibera: [["vaca", 50], ["caballo", 30], ["nandu", 20]],
-  puna: [["llama", 60], ["cabra", 25], ["oveja", 15]],
-  altosAndes: [["llama", 65], ["cabra", 35]],
-  campos: [["vaca", 55], ["caballo", 25], ["nandu", 20]],
+  puna: [["llama", 38], ["vicuna", 34], ["cabra", 12], ["oveja", 10], ["nandu", 6]],
+  altosAndes: [["guanaco", 50], ["caballo", 25], ["cabra", 25]],
+  altosAndesNorte: [["vicuna", 48], ["llama", 30], ["guanaco", 8], ["cabra", 14]],
+  campos: [["vaca", 50], ["caballo", 25], ["nandu", 25]],
   serrano: [["cabra", 35], ["vaca", 25], ["caballo", 30], ["perro", 10]],
   pastizal: [["vaca", 35], ["caballo", 35], ["oveja", 30]],
   costa: [["vaca", 40], ["caballo", 35], ["perro", 25]],
 };
+/** La zona de MEZCLA: el bioma, partido donde el mismo paisaje tiene otra fauna. */
+export function zona(bioma, lat = null, alto = 0) {
+  if (lat === null) return bioma;
+  if (bioma === "estepa") return lat < -44.5 ? "estepaSur" : bioma;
+  if (bioma === "monte") return lat < -34.8 ? "monteSur" : alto > 1600 ? "monteAlto" : bioma;
+  if (bioma === "altosAndes") return lat > -29.5 ? "altosAndesNorte" : bioma;
+  return bioma;
+}
+/** Cuánto se achica la distancia entre tropas: en la estepa y en la Puna los silvestres están siempre al costado de la ruta. */
+export const seguido = (z) => ({ estepaSur: 0.4, estepa: 0.6, puna: 0.6, altosAndesNorte: 0.6 })[z] || 1;
 export function especie(bioma, u) {
   const list = MEZCLA[bioma] || MEZCLA.pampa;
   let x = u * list.reduce((s, [, w]) => s + w, 0);
@@ -173,7 +204,7 @@ export class Animales {
       g.paso = this.reloj + 0.1;
       g.ultimo = this.reloj;
       this.mover(h, world, me, from, cars, bocina, forma, d);
-      this.view?.set(this.lista);
+      this.view?.set(this.lista, me);
     }
     this.avisar(me, d);
   }
@@ -193,7 +224,7 @@ export class Animales {
       hacia = (g.x - me.x) * me.vx + (g.z - me.z) * me.vz;
     if (d > 900 || (d > 330 && hacia < 0 && g.cerca)) {
       this.clear();
-      this.falta = Math.max(this.falta, this.proxima());
+      this.falta = Math.max(this.falta, this.proxima() * seguido(this.region));
     }
   }
   /** Arma una tropa a medio kilómetro por la ruta. Si ahí no va (casas, puente, tesela sin cargar), prueba más adelante. */
@@ -202,7 +233,9 @@ export class Animales {
     if (!at || Math.hypot(at.x - me.x, at.z - me.z) < 380 || !world.tile(at.x, at.z)) return;
     const tile = world.tile(at.x, at.z),
       bioma = tile.biome?.id || (world.ll ? biomeOf(biome(...world.ll(at.x, at.z), world.height(at.x, at.z))).id : "pampa"),
-      tipo = especie(bioma, this.rnd()),
+      ll = world.ll?.(at.x, at.z),
+      region = zona(bioma, ll ? ll[0] : null, world.height?.(at.x, at.z) || 0),
+      tipo = especie(region, this.rnd()),
       E = ESPECIES[tipo],
       n = Math.round(E.tropa[0] + (E.tropa[1] - E.tropa[0]) * this.rnd()),
       cruza = this.rnd() < E.cruza,
@@ -226,17 +259,23 @@ export class Animales {
         lista.push({
           especie: tipo, x, z, y: 0, h: this.rnd() * 2 * Math.PI, vx: 0, vz: 0, v: 0,
           half: E.L / 2 - E.W / 2, wid: E.W / 2, len: E.L, state: "animal", stuck: 0, lift: 0, id: -1 - k,
-          talla: 0.9 + 0.2 * this.rnd(), pelo: E.pelos[Math.floor(this.rnd() * E.pelos.length)],
+          talla: (0.9 + 0.2 * this.rnd()) * (E.escala || 1), pelo: E.pelos[Math.floor(this.rnd() * E.pelos.length)], manto: this.manto(E), echa: !cruza && this.rnd() < E.echa,
           fase: this.rnd() * 6, gusto: this.rnd(), trote: 0, cabeza: 1, salto: 0, susto: 0, lado: 0,
           demora: 0.3 + 3.2 * this.rnd(), hace: 0, piso: 1, off: o,
         });
+        lista.at(-1).echado = lista.at(-1).echa ? 1 : 0;
         break;
       }
     if (!lista.length) return;
     this.lista = lista;
     this.tropa = { especie: tipo, x: at.x, z: at.z, ux: at.ux, uz: at.uz, hw, hasta, mano, cruza: cruza && !at.e.oneway, empezo: 0, cerca: false, avisado: false, solidos, solidosT: this.reloj + 1.5 };
     this.cuenta.tropas++;
-    this.falta = this.proxima();
+    this.falta = this.proxima() * seguido(region);
+    this.region = region;
+  }
+  manto(E) {
+    const u = this.rnd();
+    return u < E.mantos[0] ? 1 : u < E.mantos[0] + E.mantos[1] ? 2 : 0;
   }
   /** El aviso, con lugar para frenar tranquilo: 3,5 s de reacción más una frenada a medio pedal. */
   avisar(me, d) {
@@ -304,7 +343,8 @@ export class Animales {
       a.v = Math.hypot(a.vx, a.vz);
       // Sobre el asfalto van a la altura de la calle; afuera, a la del suelo que se ve (tile.drawn: la malla del relieve, que
       // en la cuneta se aparta hasta 30 cm de height) o, si no está, 16 cm debajo de height.
-      if (d < 420) {
+      if (d < 420 || !a.apoyado) {
+        a.apoyado = true; // la primera vez, a cualquier distancia: quedaban enterrados (o en el aire) hasta los 420 m
         const fuera = clamp((Math.abs(a.off) - g.hw) / 1.2, 0, 1),
           y = world.height?.(a.x, a.z) || 0,
           suelo = world.tile?.(a.x, a.z)?.drawn?.(a.x, a.z);
@@ -369,6 +409,12 @@ export class Animales {
       wx = Math.sin(a.rumbo) * E.paso * 0.5 * s;
       wz = -Math.cos(a.rumbo) * E.paso * 0.5 * s;
     }
+    // Los echados se levantan en medio segundo cuando algo viene, y recién ahí corren.
+    if (a.echa || a.echado) {
+      if (alerta) a.echa = false;
+      a.echado = clamp((a.echado || 0) + (a.echa ? dt / 1.5 : -dt / (huida ? 0.45 : 0.9)), 0, 1);
+      if (a.echado > 0.4) wx = wz = 0;
+    }
     const dx = wx - a.vx,
       dz = wz - a.vz,
       l = Math.hypot(dx, dz),
@@ -413,8 +459,9 @@ export class Animales {
     // Lo último y pase lo que pase: ningún auto lo toca.
     this.salvar(a, autos);
     // Para dibujarlo: el paso, cuánto trota y la cabeza (1: pastando; 0: mirando).
-    a.fase += (0.8 + v * (2.2 / E.L)) * dt * (v > 0.1 ? 1 : 0);
-    a.trote += (clamp(v / E.corre, 0, 1) - a.trote) * Math.min(1, dt * 8);
+    a.fase += cadencia(a.especie, v, a.talla) * dt;
+    a.trote += (abre(v, E.corre) - a.trote) * Math.min(1, dt * 10);
+    a.reloj = this.reloj;
     const baja = alerta || v > 0.8 || autos.some((q) => Math.abs(q.px - a.x) + Math.abs(q.pz - a.z) < 70 && q.v > 4) ? 0 : 1;
     a.cabeza += (baja - a.cabeza) * Math.min(1, dt * 3);
   }
@@ -539,6 +586,8 @@ export const VOCES = {
   caballo: [620, 1.1, 0.5, 950, 2300, 11, 1],
   oveja: [330, 0.75, 0.9, 800, 1900, 9, 1],
   llama: [260, 0.8, 1.15, 600, 1400, 0, 1],
+  guanaco: [480, 0.5, 1.3, 1100, 2400, 14, 2], // el relincho del que avisa
+  vicuna: [560, 0.45, 1.3, 1300, 2700, 15, 2],
   cabra: [410, 0.7, 0.92, 950, 2300, 12, 1],
   nandu: [85, 0.7, 0.9, 260, 600, 0, 1],
   perro: [340, 0.16, 0.6, 850, 1700, 0, 3],

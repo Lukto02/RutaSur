@@ -116,7 +116,9 @@ test("llega uno de atrás, se pone al lado, y te busca acelerando", () => {
   const c = j.pic.rival;
   assert.ok(c.v < 0.4 && Math.abs(c.z - j.p.z) < 5, "no está a la par");
   near(Math.abs(c.x - j.p.x), 3.5, 0.6, "no está en el carril de al lado");
-  assert.match(j.pic.hud.texto, /preparado te busca/);
+  assert.match(j.pic.hud.texto, /te busca/);
+  assert.match(j.pic.hud.linea, /^(Gol|208|Uno|Ka|Corolla|Renault 12) preparado · se juegan \d+ de respeto/);
+  assert.match(j.pic.hud.pie, /^«.+»$/);
   assert.deepEqual(j.pic.hud.luces.slice(0, 1), [1]);
   let max = 0;
   j.hasta(() => (max = Math.max(max, c.rpm)) > c.picada.spec.cut * 0.6, 5);
@@ -211,7 +213,7 @@ test("derrota: el más lento pierde y el tiempo del que ganó es menor", () => {
   j.hasta(() => j.pic.fase === "fin", 40);
   const h = j.pic.hud;
   assert.equal(h.resultado, "perdio");
-  assert.match(h.texto, /Ganó el/);
+  assert.match(h.texto, /^Ganó /);
   assert.ok(h.tiempos.el < (h.tiempos.yo ?? Infinity));
 });
 
@@ -341,6 +343,38 @@ test("la policía: si los ve corriendo cae, el rival se borra y a vos te persigu
   k.city.spawnCop({ e: f, dir: 1, lane: 0, t0: 0, t1: f.len }, 60);
   k.esperar(14);
   assert.ok(!k.fases.includes("reto"), k.fases.join());
+});
+
+test("la policía también corre al rival: uno se le va atrás, y si queda parado lo agarran", () => {
+  for (const choca of [false, true]) {
+    const j = armar({ policia: true, semilla: 26 });
+    j.aceptar();
+    j.largar(0.3);
+    j.hasta(() => j.pic.fase === "carrera", 1);
+    const e = [...j.city.graph.near(0, -150, 5)].find((e) => e.kind === "primary" && e.az === -100);
+    for (const t of [40, 60]) j.city.spawnCop({ e, dir: 1, lane: 0, t0: 0, t1: e.len }, t);
+    j.hasta(() => j.police.level > 0, 20);
+    const r = j.pic.rival;
+    j.keys = { KeyS: true };
+    j.hasta(() => j.city.cars.some((c) => c.presa === r), 12);
+    const suyo = j.city.cars.filter((c) => c.presa === r);
+    assert.equal(suyo.length, 1, "uno, y sólo uno, tras él");
+    assert.ok(suyo[0].hunt && !j.police.active.includes(suyo[0]), "con la sirena, y no cuenta entre los que te siguen a vos");
+    const dichos = [];
+    let cayo = false;
+    for (let i = 0; i < 80 * 30 && j.police.caza; i++) {
+      // Se la puso contra algo: queda parado.
+      if (choca && !cayo) Object.assign(r, { state: "stunned", timer: 9, v: 0, vx: 0, vz: 0 });
+      j.cuadro();
+      dichos.push(...j.police.events.splice(0).filter((e) => e.type === "cayo"));
+      cayo ||= !!j.police.caza?.cayo;
+    }
+    assert.equal(cayo, choca);
+    assert.equal(dichos.length, choca ? 1 : 0);
+    if (choca) assert.equal(dichos[0].nombre, r.picada?.nombre ?? dichos[0].nombre);
+    assert.equal(j.police.caza, null, "no lo corren para siempre");
+    assert.ok(!j.city.cars.some((c) => c.presa), "el móvil queda libre");
+  }
 });
 
 test("en pausa (dt = 0) no cambia nada ni da NaN", () => {
@@ -496,4 +530,64 @@ test("en la ruta: un preparado suelto que anda lejos no ocupa el lugar del que v
   j.hasta(() => (crucero(), j.pic.rival && j.pic.rival !== c), 12);
   assert.ok(j.pic.rival.picada.vino);
   assert.equal(c.picada, null); // el otro vuelve a ser uno más
+});
+
+test("lo que se juega: al ganar suma respeto, queda en el historial con la calle, y en la próxima el mismo pide revancha", () => {
+  const j = armar({ puesta: PRESETS.Picadas });
+  for (const e of j.city.graph?.edges.values() || []) e.seg.name = "Avenida de Prueba";
+  j.aceptar();
+  const id = j.pic.rival.picada.id,
+    vale = j.pic.rival.picada.vale;
+  assert.ok(vale > 0);
+  Object.assign(j.pic.rival.picada, { spec: tuned("gol", ARMADOS[0]), apura: 0 });
+  j.largar(0.3);
+  j.hasta(() => j.pic.fase === "fin", 40);
+  const A = j.pic.ambiente;
+  assert.equal(A.respeto, vale);
+  assert.equal(A.historial.length, 1);
+  assert.deepEqual([A.historial[0].r, A.historial[0].res, A.historial[0].pts], [id, "gano", vale]);
+  assert.match(j.pic.hud.linea, new RegExp(`^\\+${vale} de respeto · `));
+  assert.match(j.pic.hud.pie, /^«.+»$/);
+  assert.ok(JSON.parse(j.guardado.get("picadas:ambiente")).respeto === vale, "guardado");
+  // Otra vez el mismo, al lado.
+  j.keys = {};
+  assert.match(j.pic.presenta(j.pic.rival).texto, /quiere revancha$/);
+  assert.equal(j.pic.rival.picada.vale, Math.round(1.5 * vale));
+});
+
+test("el ansioso larga antes del verde: sale de verdad, y la picada es tuya", () => {
+  const j = armar();
+  j.aceptar();
+  j.pic.rival.picada.apura = 0.8;
+  const z = j.pic.rival.z;
+  j.hasta(() => j.pic.fase === "fin", 40);
+  assert.equal(j.pic.hud.resultado, "gano");
+  assert.match(j.pic.hud.texto, /largó antes$/);
+  assert.ok(!j.verde() && z - j.pic.rival.z > 0.7, "se movió en rojo");
+  assert.ok(j.pic.ambiente.respeto > 0);
+});
+
+test("la policía corta la picada: nadie gana ni pierde respeto", () => {
+  const j = armar();
+  j.aceptar();
+  j.pic.ambiente.respeto = 50;
+  j.pic.huir({ p: j.p, city: j.city });
+  assert.equal(j.pic.ambiente.respeto, 50);
+  assert.equal(j.pic.ambiente.historial.at(-1).res, "nula");
+});
+
+test("cada rival viene con su auto, y queda parejo con el tuyo", () => {
+  for (const puesta of [{}, { motor: 2, gomas: 1, escape: 2 }, PRESETS.Picadas]) {
+    const j = armar({ puesta });
+    j.pic.ambiente.tope = 1000;
+    const mio = corrida(j.p.spec, 0, 1, 400).t400,
+      vistos = new Map();
+    for (let i = 0; i < 60; i++) {
+      const R = j.pic.quien({ p: j.p }),
+        mejor = Math.min(...j.pic.fichas(R.auto, R).map((s) => Math.abs(corrida(s, 0, 1, 400).t400 / mio - 0.975)));
+      vistos.set(R.id, mejor);
+    }
+    assert.ok(vistos.size >= 3, `sólo ${[...vistos.keys()]}`);
+    assert.ok([...vistos.values()].filter((d) => d < 0.08).length / vistos.size > 0.6, JSON.stringify([...vistos]));
+  }
 });

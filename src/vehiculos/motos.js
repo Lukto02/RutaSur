@@ -7,12 +7,13 @@
 //   <tipo>-reparto  con el piloto y la caja térmica atrás (armada por código);
 //   <tipo>-dos      con piloto y acompañante;
 //   <tipo>-sola     sin nadie (estacionadas).
-// El material es el de models.js más dos códigos de `tint`: 2 = casco y 3 = caja de reparto. Su color
+// El material es el de models.js más unos códigos de `tint`: 2 = casco, 3 = caja de reparto, la ropa y lo de cada uno (`propias`). Su color
 // sale de una paleta elegida con el color de la instancia (el de la pintura de la moto), así un solo
 // `setColorAt` da moto, casco y caja distintos. Las variantes traen `full` y `material` puestos, así
 // `fullGeometry`, `brakeGeometry` y `modelMaterial` de models.js las tratan como a un auto más.
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { ATLAS_LOD, NIGHT, RODAR, prepare, sombraDe } from "./models.js";
 import { listo, reducir } from "./motos-lejos.js";
 import { PIE, PIE_GLSL, bajarPie } from "./moto-pie.js";
@@ -142,7 +143,67 @@ function visor(box, whiteUV) {
   const g = new T.SphereGeometry(1, 12, 4, Math.PI / 2 - 1.01, 2.02, Math.PI / 2 - 0.42, 0.7);
   // SphereGeometry: (x, z) = (-cos φ, sin φ) · sen θ: centrado en φ = 90° el gajo mira a +z.
   g.scale(r.x, r.y, r.z).translate(c.x, c.y, c.z);
-  return coded(g, whiteUV, [0.02, 0.025, 0.03], 0, [0.06, 0.4]);
+  return coded(g, whiteUV, [0.02, 0.025, 0.03], VISERA, [0.06, 0.4]);
+}
+
+/**
+ * Lo que cambia de un motociclista a otro, todo en la misma malla: cada pieza lleva su código de `tint` y el sombreador esconde la que a ése no le toca
+ * (`falta`, abajo). Con el casco abierto se le ve la cara; alguno va sin casco; a veces, una franja; mochila común o, el de reparto, la cuadrada.
+ * casco, campera: sus cajas; p: los vértices de la campera, para apoyar la mochila en la espalda.
+ */
+const CARA = 9, VISERA = 10, CABEZA = 11, PELO = 12, FRANJA = 13, PANTALON = 14, CUADRADA = 15, MOCHILA = 7, BRAZO = 8;
+function propias(casco, campera, espalda, wh, reparto) {
+  const c = casco.getCenter(new T.Vector3()),
+    r = casco.getSize(new T.Vector3()).multiplyScalar(0.5),
+    gajo = (k, medio, ancho, t0, t1, n = 8, m = 4) => new T.SphereGeometry(1, n, m, medio - ancho, 2 * ancho, t0, t1 - t0).scale(r.x * k, r.y * k, r.z * k).translate(c.x, c.y, c.z),
+    F = Math.PI / 2,
+    piel = [0.74, 0.44, 0.28],
+    negro = [0.02, 0.022, 0.026],
+    out = [
+      // Casco abierto: la cara, y los anteojos.
+      coded(gajo(1.02, F, 0.85, F - 0.3, F + 0.8), wh, piel, CARA, [0.7, 0]),
+      coded(gajo(1.035, F, 0.72, F - 0.22, F + 0.03, 8, 1), wh, negro, CARA, [0.1, 0.2]),
+      // Sin casco: cuello, cabeza y pelo, con ojos, cejas, nariz y boca (con anteojos parecía la barra negra de una foto censurada).
+      coded(new T.CylinderGeometry(0.052, 0.06, r.y * 1.3, 8, 1, true).translate(c.x, c.y - r.y * 0.75, c.z - 0.01), wh, piel, CABEZA, [0.7, 0]),
+      coded(new T.SphereGeometry(1, 12, 9).scale(0.078, 0.115, 0.098).translate(c.x, c.y - 0.012, c.z), wh, piel, CABEZA, [0.65, 0]),
+      coded(new T.SphereGeometry(1, 12, 6, 0, 2 * Math.PI, 0, 1.75).rotateX(-0.55).scale(0.086, 0.118, 0.107).translate(c.x, c.y + 0.002, c.z - 0.008), wh, [1, 1, 1], PELO, [0.8, 0]),
+      ...[-1, 1].flatMap((s) => [
+        coded(new T.SphereGeometry(1, 6, 4).scale(0.012, 0.0075, 0.008).translate(c.x + s * 0.031, c.y + 0.002, c.z + 0.086), wh, negro, CABEZA, [0.3, 0]),
+        coded(new T.BoxGeometry(0.034, 0.007, 0.012).rotateY(s * 0.35).translate(c.x + s * 0.032, c.y + 0.02, c.z + 0.084), wh, [0.8, 0.8, 0.8], PELO, [0.9, 0]),
+      ]),
+      coded(new T.SphereGeometry(1, 6, 5).scale(0.012, 0.022, 0.02).translate(c.x, c.y - 0.02, c.z + 0.095), wh, piel, CABEZA, [0.65, 0]),
+      coded(new T.SphereGeometry(1, 6, 4).scale(0.022, 0.005, 0.008).translate(c.x, c.y - 0.057, c.z + 0.086), wh, [0.42, 0.16, 0.13], CABEZA, [0.6, 0]),
+      // La franja del casco, de adelante para atrás.
+      coded(gajo(1.02, F, 0.34, 0.05, F - 0.45, 2, 5), wh, [1, 1, 1], FRANJA, [0.2, 0.1]),
+      coded(gajo(1.02, 3 * F, 0.34, 0.05, F + 0.35, 2, 6), wh, [1, 1, 1], FRANJA, [0.2, 0.1]),
+    ];
+  if (!espalda) return out;
+  const { y, z, a } = espalda,
+    pone = (g, col, tint) => coded(g.rotateX(a).translate(0, y, z), wh, col, tint, [0.85, 0]),
+    alto = campera.max.y - campera.min.y;
+  // La mochila apoya en la espalda (su cara de adelante en z = 0) y sigue la inclinación.
+  if (!reparto) {
+    const h = Math.min(0.44, 0.78 * alto);
+    out.push(pone(new RoundedBoxGeometry(0.29, h, 0.15, 2, 0.05).translate(0, 0, -0.065), [1, 1, 1], MOCHILA), pone(new RoundedBoxGeometry(0.21, h * 0.45, 0.07, 1, 0.03).translate(0, -h * 0.2, -0.155), [0.72, 0.72, 0.72], MOCHILA));
+  } else {
+    out.push(pone(new RoundedBoxGeometry(0.42, 0.42, 0.36, 1, 0.025).translate(0, 0.02, -0.185), [1, 1, 1], CUADRADA));
+    // Un paño claro atrás, sin letras.
+    out.push(pone(new T.PlaneGeometry(0.26, 0.12).rotateY(Math.PI).translate(0, 0.05, -0.368), [3, 3, 3], CUADRADA));
+  }
+  return out;
+}
+/** La espalda de la campera: un punto a media altura y cuánto se inclina. p: posiciones; son: qué triángulos son campera. */
+function espaldaDe(p, son, caja) {
+  const alto = caja.max.y - caja.min.y,
+    en = (u) => {
+      let z = Infinity;
+      for (let i = 0; i < p.length / 3; i++) if (son(Math.floor(i / 3)) && Math.abs(p[3 * i]) < 0.12 && Math.abs(p[3 * i + 1] - caja.min.y - u * alto) < 0.09 * alto) z = Math.min(z, p[3 * i + 2]);
+      return z;
+    },
+    [z0, z1] = [en(0.38), en(0.78)];
+  if (!Number.isFinite(z0 + z1)) return null;
+  // Apoya en lo que más sale para atrás.
+  return { y: caja.min.y + 0.6 * alto, z: (z0 + z1) / 2, a: Math.max(-0.2, Math.min(0.9, Math.atan2(z1 - z0, 0.4 * alto))) };
 }
 
 // Ropa (celda de la campera del atlas del piloto; prepare arma las celdas en el orden de las mallas del
@@ -187,7 +248,8 @@ function seated(model, at, cell, vest = false, meta = 0, maneja = true) {
     const c = cellOf(t);
     if (c === helmetCell || c === JACKET_CELL) for (let v = 0; v < 3; v++) (c === helmetCell ? helmet : jacket).expandByPoint(q.fromArray(p, 9 * t + 3 * v));
   }
-  const boost = Math.min(12, 0.55 / cellLuminance(model, grid, JACKET_CELL));
+  const boost = Math.min(12, 0.55 / cellLuminance(model, grid, JACKET_CELL)),
+    jean = Math.min(12, 0.5 / cellLuminance(model, grid, 2));
   for (let t = 0; t < p.length / 9; t++) {
     for (let v = 3 * t; v < 3 * t + 3; v++) g.attributes.lamp.array[v] = g.attributes.head.array[v] = 0;
     const c = cellOf(t);
@@ -199,10 +261,15 @@ function seated(model, at, cell, vest = false, meta = 0, maneja = true) {
       const fore = arm && z > (jacket.min.z + jacket.max.z) / 2;
       for (let v = 3 * t; v < 3 * t + 3; v++) {
         col.set([boost, boost, boost], 3 * v);
-        tint[v] = fore ? 5 : vest && !arm ? 6 : 4;
+        tint[v] = fore ? 5 : arm ? BRAZO : vest ? 6 : 4;
         rm.set([0.75, 0], 2 * v);
       }
     }
+    if (c === 2)
+      for (let v = 3 * t; v < 3 * t + 3; v++) {
+        col.set([jean, jean, jean], 3 * v);
+        tint[v] = PANTALON;
+      }
     if (c !== helmetCell) continue;
     for (let v = 3 * t; v < 3 * t + 3; v++) {
       uv[2 * v] = wu;
@@ -212,7 +279,7 @@ function seated(model, at, cell, vest = false, meta = 0, maneja = true) {
       rm.set([0.16, 0.15], 2 * v);
     }
   }
-  const out = merge([g, visor(helmet, model.whiteUV)]);
+  const out = merge([g, visor(helmet, model.whiteUV), ...propias(helmet, jacket, maneja && espaldaDe(p, (t) => cellOf(t) === JACKET_CELL, jacket), model.whiteUV, vest)]);
   // Cadera del modelo sentado: a 0,2 m de la espalda y a 0,42 de alto en la pose (pies en el piso): se
   // lleva ese punto al asiento.
   const hip = [0, 0.42, model.geometry.boundingBox.min.z + 0.2];
@@ -220,6 +287,7 @@ function seated(model, at, cell, vest = false, meta = 0, maneja = true) {
   // El que maneja apoya el pie izquierdo al parar.
   const baja = maneja && bajarPie(out.attributes.position.array, (i) => partes[Math.floor(i / 3)], at);
   if (baja) for (let i = 0, e = out.attributes.eje.array; i < baja.length / 3; i++) if (baja[3 * i] || baja[3 * i + 1] || baja[3 * i + 2]) e.set([baja[3 * i], baja[3 * i + 1], baja[3 * i + 2], PIE], 4 * i);
+  if (!maneja) for (let i = 0, t = out.attributes.tint.array; i < t.length; i++) if (t[i] > 1.5) t[i] += 20;
   return toCell(out, cell);
 }
 
@@ -460,12 +528,16 @@ function build(type, moto, piloto, acomp) {
 }
 
 // Paletas (sRGB) del casco y de la caja de reparto, elegidas por el color de la instancia.
-const HELMETS = ["#15171a", "#ecedee", "#15171a", "#b3191d", "#1d3f8a", "#8b9096", "#e9c21a", "#ecedee"];
+const HELMETS = ["#15171a", "#ecedee", "#15171a", "#b3191d", "#1d3f8a", "#8b9096", "#e9c21a", "#ecedee", "#2b2d31", "#15171a", "#c9581c", "#5d1f6e"];
 const BOXES = ["#e8341c", "#e8341c", "#f06a12", "#d3123f", "#f2b705", "#1f8a3c", "#15171a", "#2a6fd6"];
 // Ropa: campera de cuero, camperas y buzos de color, remeras (SHORT = manga corta: antebrazo de piel).
 // El chaleco de reparto es del color de la caja.
-const CLOTH = ["#1b1c1f", "#2b3a55", "#7a1f24", "#6a6e74", "#4a5a30", "#c43c2c", "#e2e2dc", "#2f6fb0"];
-const SHORT = [0, 0, 0, 0, 1, 0, 1, 1];
+const CLOTH = ["#1b1c1f", "#2b3a55", "#7a1f24", "#6a6e74", "#4a5a30", "#c43c2c", "#e2e2dc", "#2f6fb0", "#1b1c1f", "#26282c", "#8a7a5c", "#d9d4c4", "#74b2d8", "#2e5e46", "#d8a21c", "#3d3f46"];
+const SHORT = [0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0];
+// Pantalón (jean, negro, gris, beige), mochila y pelo.
+const PANTS = ["#2f3f5c", "#24262b", "#3d5272", "#1c1d20", "#55585e", "#8c7d62", "#2a3650", "#6d7f9a"];
+const BAGS = ["#15171a", "#1f2a44", "#15171a", "#7a1f24", "#4d5157", "#2e5e46", "#b8411f", "#3b2f52"];
+const HAIR = ["#15110f", "#2b1d14", "#15110f", "#4a3524"];
 const SKIN = "#e2b08c";
 const glslList = (list) =>
   list
@@ -493,10 +565,15 @@ varying float vTint;
 varying float vBrake;
 varying float vHead;
 varying float vGiro;
-const vec3 HELMET[8] = vec3[8](${glslList(HELMETS)});
+const vec3 HELMET[12] = vec3[12](${glslList(HELMETS)});
+const vec3 PANTS[8] = vec3[8](${glslList(PANTS)});
+const vec3 BAG[8] = vec3[8](${glslList(BAGS)});
+const vec3 HAIR[4] = vec3[4](${glslList(HAIR)});
+// El azar de cada uno: el color de su moto, que fleet.js corre apenas en cada instancia.
+float suerte(vec3 c, float s){ return fract(sin(dot(c, vec3(12.9898, 78.233, 37.719)) * 13.0 + s * 7.31) * 43758.5453); }
 const vec3 BOX[8] = vec3[8](${glslList(BOXES)});
-const vec3 CLOTH[8] = vec3[8](${glslList(CLOTH)});
-const float SHORT[8] = float[8](${SHORT.map((s) => s.toFixed(1)).join(", ")});
+const vec3 CLOTH[16] = vec3[16](${glslList(CLOTH)});
+const float SHORT[16] = float[16](${SHORT.map((s) => s.toFixed(1)).join(", ")});
 const vec3 SKIN = ${glslList([SKIN])};`,
       )
       .replace(
@@ -505,14 +582,21 @@ const vec3 SKIN = ${glslList([SKIN])};`,
 #ifdef USE_COLOR
   vColor.rgb *= color.rgb;
 #endif
+  bool falta = false;
 #ifdef USE_INSTANCING_COLOR
-  vec3 ic = instanceColor.xyz;
-  int k = int(mod(floor(ic.r * 97.0 + ic.g * 57.0 + ic.b * 31.0), 8.0));
-  int kb = int(mod(floor(ic.r * 41.0 + ic.g * 89.0 + ic.b * 13.0), 8.0));
-  // Los colores oscuros (lineales chicos) caían todos en 0 con una suma como las de arriba: acá un hash.
-  int kc = int(fract(sin(dot(ic, vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 8.0);
-  vColor.rgb *= tint < 0.5 ? vec3(1.0) : tint < 1.5 ? ic : tint < 2.5 ? HELMET[k] : tint < 3.5 ? BOX[kb]
-    : tint < 4.5 ? CLOTH[kc] : tint < 5.5 ? (SHORT[kc] > 0.5 ? SKIN : CLOTH[kc]) : BOX[kb];
+  // El acompañante (códigos + 20) tiene su propia suerte.
+  float otro = step(19.5, tint), cod = tint - 20.0 * otro;
+  vec3 ic = instanceColor.xyz + 0.173 * otro;
+  float casco = suerte(ic, 8.0); // menos de 0,13: sin casco; hasta 0,34: abierto
+  bool sin = casco < 0.13, abierto = !sin && casco < 0.34, cubo = suerte(ic, 11.0) < 0.6;
+  falta = cod > 1.5 && cod < 2.5 ? sin : cod > 2.5 && cod < 3.5 ? cubo : cod > 6.5 && cod < 7.5 ? suerte(ic, 10.0) > 0.3 : cod < 8.5 ? false : cod < 9.5 ? !abierto
+    : cod < 10.5 ? sin || abierto : cod < 12.5 ? !sin : cod < 13.5 ? sin || suerte(ic, 9.0) > 0.3 : cod > 14.5 ? !cubo : false;
+  int k = int(suerte(ic, 1.0) * 12.0), kb = int(suerte(ic, 2.0) * 8.0), kc = int(suerte(ic, 3.0) * 16.0), kp = int(suerte(ic, 4.0) * 8.0), kf = int(suerte(ic, 5.0) * 12.0);
+  // Uno de cada cuatro lleva las mangas de otro color (campera combinada, remera con mangas).
+  int km = suerte(ic, 6.0) < 0.25 ? int(suerte(ic, 7.0) * 16.0) : kc;
+  vColor.rgb *= cod < 0.5 ? vec3(1.0) : cod < 1.5 ? instanceColor.xyz : cod < 2.5 ? HELMET[k] : cod < 3.5 ? BOX[kb]
+    : cod < 4.5 ? CLOTH[kc] : cod < 5.5 ? (SHORT[kc] > 0.5 ? SKIN : CLOTH[km]) : cod < 6.5 ? BOX[kb] : cod < 7.5 ? BAG[kp] : cod < 8.5 ? CLOTH[km]
+    : cod < 11.5 ? vec3(1.0) : cod < 12.5 ? HAIR[kp / 2] : cod < 13.5 ? HELMET[(k + 1 + kf % 11) % 12] : cod < 14.5 ? PANTS[kp] : BOX[kb];
 #endif
   vRm = rm;
   vTint = min(tint, 1.0);
@@ -523,7 +607,7 @@ const vec3 SKIN = ${glslList([SKIN])};`,
       );
     shader.vertexShader = shader.vertexShader
       .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n  objectNormal = rodar(objectNormal);")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\n  if (eje.w > 1.5) transformed = rodar(position - eje.xyz) + eje.xyz;\n  " + PIE_GLSL + "\n  if (escondida()) transformed = vec3(0.0, -1e4, 0.0);");
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n  if (eje.w > 1.5) transformed = rodar(position - eje.xyz) + eje.xyz;\n  " + PIE_GLSL + "\n  if (escondida() || falta) transformed = vec3(0.0, -1e4, 0.0);");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vRm;\nvarying float vTint;\nvarying float vBrake;\nvarying float vHead;\nvarying float vGiro;")
       .replace(

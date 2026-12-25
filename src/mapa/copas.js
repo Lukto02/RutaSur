@@ -8,6 +8,11 @@ const contiene = (v, x, z) => {
 const superficie = (v) => Math.abs(v.reduce((s, [x, z], k) => s + x * v[(k + 1) % v.length][1] - z * v[(k + 1) % v.length][0], 0)) / 2;
 const caja = (v) => v.reduce((b, [x, z]) => [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], z), Math.max(b[3], z)], [Infinity, -Infinity, Infinity, -Infinity]);
 
+/** Planta redonda u octogonal de 8 a 300 m² (en una plaza, la glorieta de la banda; de menos de 20, un quiosco): área sobre la del círculo del mismo perímetro. */
+export function redonda(v) {
+  const area = superficie(v), P = v.reduce((s, [x, z], k) => s + Math.hypot(v[(k + 1) % v.length][0] - x, v[(k + 1) % v.length][1] - z), 0);
+  return v.length >= 6 && area >= 8 && area <= 300 && (4 * Math.PI * area) / P ** 2 > 0.88;
+}
 /**
  * Saca de `casas` las bajas (menos de 10 m) que están casi enteras adentro de una plaza de `plazas` y que OSM no tiene como edificio.
  * `osm`: [{ vertices }]. Los de 20 a 150 ha (el Sarmiento de Córdoba, 32) cuentan si casi no hay nada
@@ -29,7 +34,9 @@ export function sinCopas(casas, plazas, osm) {
     const area = superficie(h.vertices);
     // Lo de OSM queda, pero un kiosco o un monumento sin alto en el mapa no mide 17 m: es la copa que tiene arriba (Resistencia).
     if (h.osm) {
-      if (!h.tagged && area < 60 && h.h > 3.6) h.h = 3.4;
+      // La redonda es la glorieta: columnas y cupolín (suburb.js). En la 9 de Julio de Salta era un edificio de tres pisos con ventanas.
+      if (redonda(h.vertices)) h.glorieta = true;
+      else if (!h.tagged && area < 60 && h.h > 3.6) h.h = 3.4;
       return true;
     }
     // Una copa llega a 22 m y va en manchas chicas; más alto o más grande es un edificio.

@@ -130,6 +130,7 @@ vec3 desgaste(vec3 c, vec2 uv, float pl, float big, float raya, float near, floa
   // Sol de años: la pintura pierde color. Vale a toda distancia, así de lejos no cambia el tono.
   float gris = dot(c, vec3(.3, .55, .15)), d = a * cuerpo;
   c = mix(c, vec3(gris), .3 * d) * (1. - .1 * d);
+
   float k = near * cuerpo;
   if (k > .02) {
     float g = (big - 1.) * 5.5, f = (pl - 1.) * 4., m = g + .5 * f;
@@ -156,6 +157,8 @@ vec3 desgaste(vec3 c, vec2 uv, float pl, float big, float raya, float near, floa
     // Portones, persianas y rejas (lo que no es paño ni vidrio): picados de óxido, sobre todo abajo.
     if (claro < .9 && a > .1)
       c = mix(c, vec3(.17, .08, .04) * (.7 + .3 * pl), (1. - claro) * k * a * wallClima.w * step(.35, h) * clamp((.7 * g + .6 * f + .9 - h * .7) * .6, 0., .8));
+    // Lo muy oscuro no es pintura sobre revoque: el tanque negro de la terraza y el alero de Comodoro salian picados de puntos blancos.
+    claro *= smoothstep(.05, .14, gris) * (1. - step(.5, -wallN.y));
     if (wallUso.w > 1.5 && a > .2 && claro > .01) {
       float px = distance(wallPos, cameraPosition) * .0012 + .001;
       // Remiendo: un paño de revoque sin pintar, o tapado con otra pintura.
@@ -166,8 +169,9 @@ vec3 desgaste(vec3 c, vec2 uv, float pl, float big, float raya, float near, floa
         vec2 e = abs((fract(mp) - .3 - .4 * vec2(rm2, fract(rm2 * 13.7))) * vec2(6.3, 3.7) + .05 * f) - vec2(.35 + 1.1 * fract(rm2 * 5.1), .25 + .6 * fract(rm2 * 9.7));
         c = mix(c, rm2 < .6 ? vec3(.33, .315, .29) * (.6 + .4 * pl) : c * 1.17, clamp(.5 - max(e.x, e.y) / px, 0., 1.) * claro * k * .8);
       }
+      // El grano fino, sólo de cerca: a 25 m cada grano era un puntito blanco de un píxel en el pretil (Chilecito).
       // Pintura descascarada: más cerca del piso; abajo aparece el revoque y, en lo más hondo, el ladrillo.
-      float pel = g + .55 * f + max(0., 1.5 - h * .58) - mix(4.3, 1.75, a);
+      float pel = g + .55 * f * clamp(1.25 - px * 28., 0., 1.) + max(0., 1.5 - h * .58) - mix(4.3, 1.75, a);
       if (pel > -.35) {
         float w = max(.1, px * 6.), adentro = clamp((pel - .75) / w, 0., 1.) * step(.42, fract(s * 3.3)), hy = h / .075;
         float junta = max(step(fract(hy), .2), step(fract(uv.x * 4. + .5 * floor(hy)), .06)) * clamp(1.4 - px * 40., 0., 1.);

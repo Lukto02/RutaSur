@@ -4,8 +4,8 @@
 //
 // No hay que elegir circuito: cada trazado del autódromo cuenta su propia vuelta a la vez y se muestra el que se viene
 // siguiendo. La marca es por auto y circuito, y guarda con qué puesta a punto se hizo.
+export const MUESTRA = 0.5; // s entre puntos del fantasma
 const TIERRA = 40075017,
-  MUESTRA = 0.5, // s entre puntos del fantasma
   AFUERA = 0.9, // m que el centro pasa el borde: con eso las cuatro ruedas están afuera
   GANADO = 6, // m ganados afuera de la pista que anulan la vuelta
   PERDIDO = 45; // m del asfalto a los que se deja de seguir la vuelta

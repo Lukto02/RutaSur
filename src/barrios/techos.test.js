@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseTechos, setTechos, techoAt } from "../mapa/censo.js";
 import { regional, houseStyle, houseLook, ESTILOS } from "./regional.js";
-import { techoPara, faldones, mediaAgua, chapaMedida, TECHOS } from "./techos.js";
+import { techoPara, faldones, mediaAgua, chapaMedida, cubiertaDe, TECHOS } from "./techos.js";
 
 const grilla = parseTechos(readFileSync("public/regiones/techos.bin"));
 const con = (f) => (setTechos(grilla), f());
@@ -85,4 +85,13 @@ test("chapa medida: la galvanizada queda gris, la pintada guarda el tono", () =>
     r = chapaMedida(0.55, 0.2, 0.15);
   assert.ok(Math.max(...g) - Math.min(...g) < 0.03);
   assert.ok(r[0] > r[2] * 2);
+});
+
+test("un techo inclinado es de teja o de chapa, nunca un plano liso", () => {
+  const c = (o) => cubiertaDe({ tc: null, pitch: 1, teja: false, industrial: false, metal: false, ...o });
+  assert.equal(c({}), "chapa"); // el local de techo rojo de Esquel, que techoPara no decide
+  assert.equal(c({ teja: true }), "teja");
+  assert.equal(c({ teja: true, industrial: true }), "chapa");
+  assert.equal(c({ pitch: 0, tc: { chapa: true } }), "chapa"); // detrás de un pretil
+  assert.equal(c({ pitch: 0, teja: true }), "losa");
 });

@@ -131,3 +131,42 @@ test("ni en la ruta, ni en subida, ni con la calidad en cero", () => {
   }
   assert.ok(BICI.aire >= 1);
 });
+test("la figura en la bici: los pies llegan a los pedales y las manos a los puños, sin estirarse", async () => {
+  const { APOYADO, HUESOS: H, INCLINADO, PISO, PUNO, SENTADO, llegar, tobillo } = await import("./en-bici.js"),
+    pierna = H.muslo + H.canilla;
+  for (let a = 0; a < 6.3; a += 0.1) {
+    const [y, z] = tobillo(a),
+      d = [y - SENTADO[0], z - SENTADO[1]],
+      [cadera, dobla] = llegar(d, H.muslo, H.canilla);
+    assert.ok(Math.hypot(...d) < pierna * 0.99 && dobla > 0.1 && dobla < 2.4, "biela " + a.toFixed(1));
+    // Con esos dos ángulos el tobillo cae en el pedal (los mismos signos que el sombreador: la rodilla se dobla para atrás).
+    const k = cadera - dobla,
+      py = -H.muslo * Math.cos(cadera) - H.canilla * Math.cos(k),
+      pz = -H.muslo * Math.sin(cadera) - H.canilla * Math.sin(k);
+    assert.ok(Math.hypot(py - d[0], pz - d[1]) < 1e-6);
+  }
+  assert.ok(Math.hypot(PISO[0] - APOYADO[0], PISO[1] - APOYADO[1]) < pierna, "el pie llega al piso");
+  for (const [i, h] of [SENTADO, APOYADO].entries()) {
+    const t = INCLINADO[i] + 0.02,
+      alto = H.hombro[0] - 0.92,
+      hombro = [h[0] - H.cadera + 0.92 + alto * Math.cos(t), h[1] - alto * Math.sin(t)];
+    assert.ok(Math.hypot(PUNO[1] - hombro[0], PUNO[2] - hombro[1]) < H.brazo + H.antebrazo, "manos " + i);
+  }
+});
+test("de cerca el que va arriba es una figura de gente-dibujo; de lejos o sin ellas, el muñeco", async () => {
+  const { CiclistasDibujo } = await import("./ciclistas-dibujo.js"),
+    T = await import("three"),
+    D = new CiclistasDibujo(new T.Scene()),
+    b = (id, x, o = {}) => ({ id, x, y: 1, z: 0, h: 0.4, fase: 9, giro: 0, pie: 0, dobla: 0.5, mira: 0.3, queja: 0, rolido: 0.1, cabeceo: 0, talla: 1, remera: 0xff0000, cuadro: 0x00ff00, pantalon: 0.2, casco: false, caja: false, canasto: true, ...o }),
+    lista = [b(-1001, 10), b(-1002, 50, { caja: true, casco: true }), b(-1003, 120)];
+  D.update(lista, { x: 0, z: 0 }, { grados: 5, hora: 9 });
+  assert.deepEqual(D.gente.map((p) => p.id), [-1001, -1002]);
+  const quien = (i) => D.aire.getZ(i) >= 8;
+  assert.deepEqual([quien(0), quien(1), quien(2)], [true, true, false]);
+  for (const p of D.gente) assert.ok(p.pose === 14 && p.fase < 6.3 && !p.ropa.pollera && !p.ropa.bolsa && p.ropa.arriba === 0xff0000);
+  assert.equal(D.gente[0].ropa.mochila && lista[0].caja, false);
+  // El manubrio y la cabeza, para el mismo lado que el ciclista: iban al revés.
+  assert.ok(D.anda.getW(0) > 0 && D.aire.getX(0) > 0);
+  D.update(lista, { x: 0, z: 0 });
+  assert.ok(!D.gente.length && !quien(0));
+});

@@ -550,7 +550,7 @@ export function wheelGeometry(r, width = 0.21, spokes = 5, segments = 22, round 
 //   tapa: taza plástica con ranuras (furgón) · taza: taza con agujeros redondeados (Uno) · chapa: llanta de
 //   chapa con ventanas y el tapacubos cromado (R12, 504) · doble: aleación de cinco rayos dobles (208) ·
 //   siete: aleación de siete rayos (Corolla) · once: taza de once rayos finos (el Gol liviano) · campo: aleación maciza con
-//   seis ventanas redondeadas (Hilux).
+//   seis ventanas redondeadas (Hilux) · calada: aleación con una vuelta de trece ventanas altas y la maza lisa (Fuego).
 // Eje en x, la cara hacia +x. rim: radio de la llanta sobre el de la rueda. lod: ~250 triángulos en vez de ~1.000.
 const STEEL = [0x6f7274, 0, 0.42, 0.45],
   CAP = [0x85888a, 0, 0.42, 0.3],
@@ -688,6 +688,10 @@ export function rimWheel(r, { style = "tapa", width = 0.19, rim = 0.68, lod = fa
     const n = 6,
       k = lod ? 3 : 7;
     polar(b, lod ? [[0, face - 0.01], [0.24 * R, face - 0.026], [0.4 * R, face - 0.034], [0.74 * R, face - 0.03], [0.92 * R, face - 0.006], [1.01 * R, face]] : [[0, face - 0.01], [0.2 * R, face - 0.012], [0.24 * R, face - 0.03], [0.4 * R, face - 0.034], [0.74 * R, face - 0.03], [0.86 * R, face - 0.034], [0.93 * R, face - 0.004], [1.01 * R, face]], n * k, (i, j) => (i === (lod ? 2 : 3) && j % k < (lod ? 2 : 4) ? [HOLE, 0.03] : i === 0 ? [STEEL, 0] : [ALLOY, 0]));
+  } else if (style === "calada") {
+    const n = lod ? 11 : 13,
+      k = lod ? 2 : 4;
+    polar(b, lod ? [[0, face - 0.004], [0.3 * R, face - 0.012], [0.44 * R, face - 0.02], [0.8 * R, face - 0.012], [0.92 * R, face - 0.004], [1.01 * R, face]] : [[0, face - 0.002], [0.17 * R, face - 0.003], [0.2 * R, face - 0.012], [0.46 * R, face - 0.02], [0.8 * R, face - 0.012], [0.93 * R, face - 0.004], [1.01 * R, face]], n * k, (i, j) => (i === (lod ? 2 : 3) && j % k < (lod ? 1 : 3) ? [HOLE, 0.028] : i === 0 ? [DISC, 0] : [ALLOY, 0]));
   } else if (style === "taza") {
     // Taza lisa abombada con una vuelta de agujeros chicos.
     const n = lod ? 9 : 18,
@@ -852,21 +856,41 @@ export function pickKind(seed) {
   return "hatch";
 }
 // Colores del parque automotor argentino: mucho blanco y gris plata, después negro, rojo y azul.
+// Cada uno con sus tonos: con ocho colores exactos, en una cuadra había cinco autos idénticos.
 const COLORS = [
-  [0xe9ebec, 30],
-  [0xa7adb2, 22],
-  [0x5d6368, 12],
-  [0x16181b, 12],
-  [0x8e1c1e, 9],
-  [0x1f3a63, 8],
-  [0xcabd9f, 4],
-  [0x2f4f3a, 3],
+  [0xe9ebec, 24],
+  [0xdcdcd6, 6], // blanco viejo
+  [0xa7adb2, 16],
+  [0x8f979d, 6],
+  [0x5d6368, 9],
+  [0x3a3f44, 4],
+  [0x16181b, 11],
+  [0x8e1c1e, 6],
+  [0x5b1a22, 2], // bordó
+  [0xa8352a, 1.5],
+  [0x1f3a63, 5],
+  [0x3f6a93, 2],
+  [0x6f8fa8, 1],
+  [0xcabd9f, 2.5],
+  [0x6b5a45, 1],
+  [0x2f4f3a, 1.5],
+  [0x6f8a6a, 0.5],
+  [0xc9a227, 0.6],
+  [0xb5552a, 0.4], // naranja ladrillo
 ];
 const colorTotal = COLORS.reduce((s, c) => s + c[1], 0);
 export function pickColor(k) {
-  let v = Math.abs(Math.round(k)) % colorTotal;
-  for (const [hex, n] of COLORS) if ((v -= n) < 0) return hex;
-  return COLORS[0][0];
+  // Dos números parejos de la misma semilla: el color, y cuánto se aclaró u oscureció (el sol, la mugre fina, otra partida de pintura).
+  const h = Math.imul(Math.round(k) ^ 0x5bd1e995, 0x9e3779b1) >>> 0,
+    q = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+  let v = (h / 2 ** 32) * colorTotal,
+    hex = COLORS[0][0];
+  for (const [c, n] of COLORS) if ((v -= n) < 0) { hex = c; break; }
+  const f = 0.9 + 0.16 * ((q >>> 8) / 2 ** 24),
+    gris = 0.12 * ((q & 255) / 255),
+    c = [hex >> 16, (hex >> 8) & 255, hex & 255],
+    m = (c[0] + c[1] + c[2]) / 3;
+  return c.reduce((s, x) => s * 256 + Math.max(0, Math.min(255, Math.round((x + (m - x) * gris) * f))), 0);
 }
 // Colores de los colectivos (cada línea tiene el suyo).
 export const BUS_COLORS = [0xd62b2b, 0x1f5fb5, 0x2c9c4a, 0xf0b323, 0xe8742a, 0x7a3fa0, 0x2a9fb3, 0xc9c9c9];

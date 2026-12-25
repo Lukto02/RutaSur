@@ -2,10 +2,11 @@
 //   node survey/caja-auto.mjs [carpeta con rigid.js, physics.js y surface.js: para comparar con otra versión]
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { PROPIOS } from "../src/vehiculos/garaje.js";
 const base = pathToFileURL(resolve(process.argv[2] || ".") + "/").href,
   [{ vehicle, specFor }, { drive, place }, { SURFACES }] = await Promise.all(["src/fisica/physics.js", "src/fisica/rigid.js", "src/fisica/surface.js"].map((f) => import(base + f)));
 const H = 1 / 120, flat = () => 0, vel = (p) => Math.hypot(p.vx, p.vz) * 3.6;
-export const AUTOS = ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"];
+export const AUTOS = PROPIOS;
 const auto = (n, kmh, ground) => {
   const C = specFor(n), v = kmh / 3.6, p = vehicle(0, 0, 0, false, C);
   p.vz = -v;

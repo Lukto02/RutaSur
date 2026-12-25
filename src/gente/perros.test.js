@@ -80,3 +80,27 @@ test("el que está en la calle figura entre los estorbos del tránsito", () => {
   perros.tick(0.05, ctx);
   assert.equal(perros.estorbos.length, 1);
 });
+
+test("de paseo: va cerca de quien lo lleva, y si ése sale corriendo se suelta", () => {
+  const { perros, ctx } = escena(5),
+    e = calle(0),
+    a = { x: -60, z: 5.9, h: Math.PI / 2, v: 1.1, e: "camina", pose: 0, lado: { e, s: 1 }, ropa: { quien: "adulto" } };
+  ctx.gente = { list: [a] };
+  ctx.p.z = 60;
+  for (let t = 0; t < 60; t += 1 / 30) {
+    if (!perros.lista.some((q) => q.duenio)) {
+      perros.tick(1 / 30, ctx);
+      continue;
+    }
+    a.x += 1.1 / 30;
+    perros.tick(1 / 30, ctx);
+    const q = perros.lista.find((q) => q.duenio);
+    assert.ok(q && Math.hypot(q.x - a.x, q.z - a.z) < 2, "se le fue");
+    assert.equal(a.pose, 15);
+  }
+  const q = perros.lista.find((q) => q.duenio);
+  assert.ok(q, "nadie salió con el perro");
+  a.e = "huye";
+  perros.tick(1 / 30, ctx);
+  assert.ok(!q.duenio && !a.perro && perros.lista.includes(q));
+});

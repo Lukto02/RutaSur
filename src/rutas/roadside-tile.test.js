@@ -15,10 +15,10 @@ const fakeCtx = new Proxy(
   },
 );
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => fakeCtx }) };
-const { roadside } = await import("./roadside.js");
+const { roadside, roadsideSteps } = await import("./roadside.js");
 
 const W = 14; // ancho de la calzada
-function tile(height = () => 0, drawn) {
+function tile(height = () => 0, drawn, armar = roadside) {
   const roads = [];
   const add = (x, z, u, v, w, kind, props = {}) => {
     const r = Object.assign([x, z, u, v, w, kind, Math.min(x, u), Math.max(x, u), Math.min(z, v), Math.max(z, v)], { oneway: 0, ...props });
@@ -52,7 +52,7 @@ function tile(height = () => 0, drawn) {
     for (const [p, r, type] of layers[name] || []) fn(p, r, type);
   };
   const group = new T.Group();
-  const out = roadside({
+  const out = armar({
     roads,
     segments,
     overlaps,
@@ -190,4 +190,39 @@ test("el borde de afuera de la banquina no queda en el aire: el faldón llega ba
   for (const P of vergeOf(tile(() => 0, drawn).group, true))
     for (let k = 0; k < P.count; k++) P.getY(k) < -0.2 ? hondo++ : P.getY(k) > 0 ? alto++ : assert.fail("a medio camino: " + P.getY(k));
   assert.ok(hondo > 500 && hondo === alto, `${hondo} abajo y ${alto} arriba`);
+});
+test("se arma en pasos cortos y, hasta el último, en el grupo no hay nada a medio hacer", () => {
+  // Trabajo de un paso: cuántas veces pregunta la altura del suelo. De un tirón, todas juntas; repartida, ninguno se lleva mucho.
+  let pide = 0, peor = 0, total = 0;
+  const alto = (x, z) => (pide++, Math.sin(x / 40) * 3 + Math.sin(z / 9));
+  tile(alto, alto, (o) => {
+    const pasos = roadsideSteps(o);
+    for (;;) {
+      pide = 0;
+      const r = pasos.next();
+      (total += pide), (peor = Math.max(peor, pide));
+      if (r.done) return r.value;
+      assert.equal(o.group.children.length, 0);
+    }
+  });
+  assert.ok(total > 20000, "la prueba tiene que pesar: " + total);
+  assert.ok(peor < total / 20, `un paso hace ${peor} de ${total}`);
+});
+test("la banquina sabe dónde se corta: se deshace en las puntas y no en el medio", () => {
+  const { group } = tile();
+  let punta = Infinity;
+  const v = [];
+  group.traverse((m) => {
+    if (!m.isMesh || !m.geometry.attributes.uv || m.isInstancedMesh) return;
+    const { position: P, uv } = m.geometry.attributes;
+    for (let k = 0; k < P.count; k++) if (uv.getY(k) >= 1 && uv.getY(k) <= 2 && P.getZ(k) > 1007 && P.getZ(k) < 1011) v.push([P.getX(k), uv.getX(k) % 10]);
+  });
+  // Entre el peaje y el pueblo hay un tramo largo: en sus dos puntas falta cero, y a más de 6 m, el tope.
+  const xs = [...new Set(v.map((q) => Math.round(q[0])))].sort((a, b) => a - b).filter((x) => x > 760 && x < 1500);
+  assert.ok(xs.length > 20, "sin banquina");
+  const falta = (x) => Math.min(...v.filter((q) => Math.abs(q[0] - x) < 1).map((q) => q[1]));
+  punta = falta(xs.at(-1));
+  assert.ok(punta < 0.01, "en la punta, " + punta);
+  const medio = xs[xs.length >> 1];
+  assert.ok(falta(medio) > 5.9, "en el medio, " + falta(medio));
 });

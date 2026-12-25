@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>Laboratorio del cielo</title>
+<style>body{margin:0;background:#222;font:12px sans-serif;color:#eee}</style>
+<body><script type="module">
+// Hoja de cielos sin mundo ni placa: ?v=nombre;hora;lat;lon;alto;mes;cloud;storm;viento;cabeceo;giro;claves=valor|... (survey/cielo-lab.mjs)
+import * as T from "three";
+import { crearCielo } from "/src/cielo/cielo.js";
+import { Nubes, nubesUniforms } from "/src/cielo/nubes-volumen.js";
+import { nubesDe } from "/src/cielo/tipos-nubes.js";
+import { daylight } from "/src/cielo/daylight.js";
+import { overcast } from "/src/cielo/rain.js";
+import { cargarClima, climaEn } from "/src/cielo/clima-regional.js";
+const q = new URLSearchParams(location.search), W = +(q.get("w") || 640), H = +(q.get("h") || 360);
+await cargarClima();
+const r = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+r.setSize(W, H); r.toneMapping = T.ACESFilmicToneMapping;
+document.body.append(r.domElement);
+const sol = new T.Vector3(), sky = crearCielo(sol), scene = new T.Scene().add(sky), cam = new T.PerspectiveCamera(60, W / H, 1, 5000);
+const n = new Nubes(r, +(q.get("q") || 2));
+globalThis.foto = (v) => {
+  const [nombre, hora, lat, lon, alto, mes, cloud, storm, viento, cabeceo = 12, giro = 0, extra = ""] = v.split(";"), t0 = performance.now();
+  const estado = { cloud: +cloud, storm: +storm, viento: +viento },
+    light = overcast(daylight(+hora, { lat: +lat, lon: +lon, mes: +mes - 0.5 }), estado.cloud, { storm: estado.storm });
+  sol.copy(light.dir);
+  for (const k of ["zenith", "middle", "horizon", "haze"]) sky.material.uniforms[k].value.set(...light.sky[k]);
+  sky.material.uniforms.clouds.value = light.clouds ?? 0.25;
+  sky.material.uniforms.cloudLight.value.set(...light.cloud);
+  const tipo = nubesDe({ lat: +lat, lon: +lon, alto: +alto, mes: +mes, hora: +hora, estado, aire: climaEn(+lat, +lon, +alto, +mes, +hora) });
+  for (const e of extra.split("|")) if (e) { const [k, x] = e.split("="); tipo[k] = +x; }
+  n.reinicia(); n.lista = true; n.hora(light, +(q.get("ciudad") || 0)); n.pon(tipo);
+  if (n.hecho) n.corte = 64;
+  while (!n.listas) n.update(0.016);
+  n.hecho = true;
+  nubesUniforms.hayNubes.value = 1;
+  r.toneMappingExposure = light.exposure;
+  const a = (cabeceo * Math.PI) / 180, g = (giro * Math.PI) / 180;
+  cam.lookAt(Math.sin(g) * Math.cos(a), Math.sin(a), -Math.cos(g) * Math.cos(a));
+  r.render(scene, cam);
+  return { nombre, ms: Math.round(performance.now() - t0), tipo: Object.fromEntries(Object.entries(tipo).map(([k, v]) => [k, +v.toFixed(2)])) };
+};
+globalThis.listo = true;
+</script>

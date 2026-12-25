@@ -31,5 +31,5 @@ La lógica está en `picadas.js` (sin navegador ni three.js) y sus pruebas en `p
 ## Qué quedó afuera
 
 - Que la policía persiga al rival: `police.js` necesitaría un objetivo que no sea el jugador.
-- Apuestas, ranking, rivales con nombre, picadas de más de dos y público.
+- Picadas de más de dos y público. Los rivales con nombre, el respeto que se juega y el historial ya están (`src/modos/ambiente.js`).
 - Marcas separadas por puesta a punto: hoy el Gol de fábrica y el preparado comparten la del modelo.

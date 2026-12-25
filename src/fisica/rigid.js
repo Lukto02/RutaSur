@@ -2,6 +2,7 @@ import { SEDAN, clamp, torque } from "./physics.js";
 import { roughness } from "./surface.js";
 import { gomas, calentar } from "./gomas.js";
 import { rebufo } from "./aire.js";
+import { manual, motor, pedal } from "./caja.js";
 
 /**
  * El auto propio como cuerpo rígido en 3D con cuatro ruedas independientes (estilo GTA IV: suspensión
@@ -257,16 +258,21 @@ export function drive(p, k, dt, road, ground, autos = null) {
     speed = Math.hypot(V[0], V[1], V[2]);
 
   // Pedales y volante como en physics.js.
-  if (k.KeyS && !k.KeyW && u < 0.4 && p.gear > 0) p.gear = -1;
-  if (k.KeyW && !k.KeyS && u > -0.4 && p.gear < 0) p.gear = 1;
+  // Con caja manual (caja.js) la marcha la pone el que maneja y cada pedal hace siempre lo suyo.
+  const man = manual(p),
+    embrague = p.caja === "manual";
+  if (!man && p.gear === 0) p.gear = 1;
+  if (!man && k.KeyS && !k.KeyW && u < 0.4 && p.gear > 0) p.gear = -1;
+  if (!man && k.KeyW && !k.KeyS && u > -0.4 && p.gear < 0) p.gear = 1;
   const back = p.gear < 0,
-    go = back ? k.KeyS : k.KeyW,
-    stop = back ? k.KeyW : k.KeyS,
+    dado = back && !man, // los pedales dados vuelta de la automática
+    go = dado ? k.KeyS : k.KeyW,
+    stop = dado ? k.KeyW : k.KeyS,
     hand = !!k.Space;
   // k.gas y k.frena (0 a 1, joystick): cuánto se aprieta cada pedal; con el teclado, a fondo.
   const full = (key) => (key === "KeyW" ? k.gas : k.frena) ?? 1;
-  p.throttle += clamp((go ? full(back ? "KeyS" : "KeyW") : 0) - p.throttle, -8 * dt, 5 * dt);
-  p.brake += clamp((stop ? full(back ? "KeyW" : "KeyS") : 0) - p.brake, -10 * dt, 8 * dt);
+  p.throttle += clamp((go ? full(dado ? "KeyS" : "KeyW") : 0) - p.throttle, -8 * dt, 5 * dt);
+  p.brake += clamp((stop ? full(dado ? "KeyW" : "KeyS") : 0) - p.brake, -10 * dt, 8 * dt);
   const L = C.a + C.b;
   // Carga del alerón (tune.js), con el cuadrado de la velocidad. El tope del volante sigue a lo que aguanta la goma:
   // más con carga, menos fría o recalentada.
@@ -333,29 +339,35 @@ export function drive(p, k, dt, road, ground, autos = null) {
   const front = C.front + (C.doble ? (C.doble - C.front) * p.doble : 0),
     parte = [front / 2, front / 2, (1 - front) / 2, (1 - front) / 2];
   for (let i = 0; i < 4; i++) wAvg += rb.wheels[i].w * parte[i];
-  const ratio = (back ? C.reverse : C.gears[p.gear - 1]) * C.final,
+  const ratio = (back ? C.reverse : p.gear ? C.gears[p.gear - 1] : 0) * C.final,
     wheelRpm = (back ? -wAvg : wAvg) * ratio * (30 / Math.PI);
   // Motor golpeado (damage.js): hasta la mitad de la fuerza.
   const health = 1 - 0.5 * (p.damage?.engine || 0);
   let rpm, engine;
-  const launch = (p.gear === 1 || back) && wheelRpm < C.launch - 1000;
-  if (launch) {
+  let launch = (p.gear === 1 || back) && wheelRpm < C.launch - 1000;
+  if (embrague) {
+    pedal(p, k.embrague, dt);
+    const q = motor(p, C, { rueda: wAvg, dt, salud: health, gas: !!go });
+    rpm = q.rpm;
+    engine = q.par;
+    launch = !q.junto; // patinando, el motor no suma su inercia a la de las ruedas
+  } else if (launch) {
     rpm = Math.max(wheelRpm, C.idle + p.throttle * (C.launch - C.idle));
     engine = p.throttle * torque(rpm, C) * health;
   } else {
     rpm = Math.max(wheelRpm, C.idle);
     engine = p.throttle > 0.02 ? p.throttle * torque(rpm, C) * health : -(10 + 0.0045 * rpm) * clamp((wheelRpm - 900) / 400, 0, 1);
   }
-  if (rpm > (back ? Math.min(4000, C.cut) : C.cut)) engine = Math.min(engine, 0);
+  if (!embrague && rpm > (back ? Math.min(4000, C.cut) : C.cut)) engine = Math.min(engine, 0);
   // Frenando en plena curva la caja suelta el embrague: con las traseras trabadas (sin ABS), el freno motor de una marcha corta
   // hacía que la cola del Uno se fuera 34° (6° antes de la caja nueva).
   const dobla = Math.abs(p.yaw * u) > 2.5 || Math.abs(beta) > 0.07 || Math.abs(p.steer) > 0.35 * max,
-    suelto = !back && dobla && p.brake > 0.1 && p.throttle < 0.1;
+    suelto = !embrague && !back && dobla && p.brake > 0.1 && p.throttle < 0.1;
   if (suelto) engine = Math.max(engine, 0);
   if (p.shift > 0) {
     p.shift -= dt;
-    engine = 0;
-  } else if (!back) {
+    if (!embrague) engine = 0;
+  } else if (!back && !man) {
     const g = marcha(p, C, { rueda: wAvg, u, r: C.r, dt, suelta: hand || Math.abs(beta) > 0.2 || !!p.air, dobla, colea: Math.abs(beta) > 0.06 });
     if (g !== p.gear) {
       p.shift = g > p.gear ? 0.28 : 0.15;
@@ -376,7 +388,9 @@ export function drive(p, k, dt, road, ground, autos = null) {
   const engineI = launch || p.shift > 0 || suelto ? 0 : C.ie * ratio * ratio * C.eff;
   const want = p.brake * C.brake * m * G;
   // Parado sin acelerar: lo sostienen los frenos (como la P de una automática) hasta que se acelera.
-  if (go) rb.parked = false;
+  // Con embrague: en punto muerto, o calado con la marcha puesta, también; con el embrague pisado y sin freno, en una cuesta se va.
+  const quieto = embrague && (!p.gear || (p.motor.calado && p.embrague < 0.5));
+  if ((go && !quieto) || (embrague && !quieto && p.embrague > 0.5 && !stop && !hand)) rb.parked = false;
   else if (Math.abs(u) < 0.3 && speed < 0.5) rb.parked = true;
   const hold = rb.parked ? 0.5 * m * G * 0.25 * r : 0;
 

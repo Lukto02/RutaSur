@@ -3,10 +3,11 @@
 // siga las rpm, que con carga suene más fuerte y más brillante, sin clipping ni clicks.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { encendido, piso, zona, voces, rpmTransito, cubiertas, oido } from "./sound.js";
+import { encendido, piso, zona, voces, rpmTransito, cubiertas, oido, paredes } from "./sound.js";
 import { readFileSync, statSync } from "node:fs";
 import { Azar, Sintetizador } from "../../public/sonido/sintesis.js";
-import { AUTOS, Estampido } from "../../public/sonido/motores.js";
+import { AUTOS, Estampido, Petardos } from "../../public/sonido/motores.js";
+import { Calle } from "../../public/sonido/calle.js";
 
 const SR = 48000;
 const BASE = { rpm: 850, carga: 0, v: 0, piso: "asfalto", zona: { ciudad: 0, barrio: 0, ruta: 0 }, voces: [] };
@@ -165,22 +166,32 @@ test("el ralentí tiembla: la fuerza de cada ciclo cambia más que a 3000 rpm", 
   assert.ok(ral > 0.04 && ral > alto, `ralentí ${ral.toFixed(3)}, 3000 rpm ${alto.toFixed(3)}`);
 });
 
-test("cambio de marcha y petardeo al soltar el acelerador arriba", () => {
-  const s = nuevo({ rpm: 5500, carga: 1, marcha: 2, v: 15 }, null, 1.5);
-  const vistos = [];
-  const ev = s.evento.bind(s);
-  s.evento = (e) => {
-    vistos.push(e.tipo || e.t);
-    ev(e);
-  };
+test("cambio de marcha", () => {
+  const s = nuevo({ rpm: 5500, carga: 1, marcha: 2, v: 15 }, null, 1.5),
+    vistos = [],
+    ev = s.evento.bind(s);
+  s.evento = (e) => (vistos.push(e.tipo || e.t), ev(e));
   s.set({ marcha: 3, rpm: 3800, cambio: true });
   sonar(s, 0.3);
-  s.set({ cambio: false });
-  sonar(s, 0.5);
   assert.ok(vistos.includes("cambio"), "sin ruido de cambio");
-  s.set({ carga: 0, rpm: 5000 });
-  sonar(s, 1);
-  assert.ok(vistos.filter((x) => x === "petardo").length >= 1, `petardeo: ${vistos}`);
+});
+
+test("de fábrica: al soltar arriba, los de carburador tosen y los de inyección casi nunca", () => {
+  const tos = (auto) => {
+    let n = 0;
+    for (let i = 0; i < 12; i++) {
+      const s = conMotor({ ...de(auto), rpm: 5500, carga: 1, marcha: 2, v: 15 }, null, 0.8 + 0.01 * i),
+        ev = s.evento.bind(s);
+      s.evento = (e) => ((n += e.tipo === "petardo"), ev(e));
+      s.set({ carga: 0, rpm: 5000 });
+      sonar(s, 1.2);
+    }
+    return n / 12;
+  };
+  const r12 = tos("r12"),
+    corolla = tos("corolla");
+  assert.ok(r12 > 0.8 && r12 < 5, `r12 ${r12}`);
+  assert.ok(corolla < 0.7 && corolla < r12 / 2, `corolla ${corolla}`);
 });
 
 test("sin clicks: saltos bruscos de rpm, carga, piso y velocidad quedan suaves", () => {
@@ -458,40 +469,105 @@ test("grabado: ni clics ni saturación al cambiar de marcha, soltar, cortar y ca
   }
 });
 
-test("un petardeo: golpe seco con cuerpo y cola, y no hay dos iguales", () => {
-  const az = new Azar(3),
-    chasquido = [],
-    brillo = [];
-  for (let n = 0; n < 12; n++) {
-    const e = new Estampido(SR, az),
-      x = new Float32Array(SR * 0.6);
-    e.disparar(0.4 + 0.05 * n, 1);
-    for (let i = 0; i < x.length; i++) x[i] = e.muestra();
-    const env = Array.from({ length: 100 }, (_, i) => 20 * Math.log10(rms(x.subarray(i * 240, i * 240 + 240)) + 1e-6)),
-      top = Math.max(...env);
-    // Pega en los primeros 15 ms, a los 60 bajó más de 10 dB y a los 150 todavía queda algo (la cola).
-    assert.ok(env.indexOf(top) < 4, `pega tarde: ${env.indexOf(top) * 5} ms`);
-    assert.ok(env[12] < top - 9 && env[30] > top - 50, `a los 60 ms ${(env[12] - top).toFixed(0)}, a los 150 ${(env[30] - top).toFixed(0)}`);
-    // Centrado en la ventana: al principio la ventana vale cero y borraba justo el golpe.
-    const medio = new Float32Array(32768);
-    medio.set(x.subarray(0, 16384), 16384 - 480);
-    const E = espectro(medio),
-      parte = (a, b) => {
-        let t = 0;
-        for (let i = Math.ceil(a / E.hz); i < b / E.hz; i++) t += E.mag[i] ** 2;
-        return t;
-      },
-      todo = parte(20, 20000);
-    assert.ok(parte(20, 700) > 0.5 * todo, "sin cuerpo grave");
-    // En los del Evo de verdad, de 0,1 a 12 % de la energía según el petardeo.
-    chasquido.push(parte(1200, 8000) / todo);
-    assert.ok(salto(x) < 0.7, `salto ${salto(x)}`);
-    brillo.push(centroide(E));
-    assert.ok(e.libre(), `sigue a los ${e.t}`);
+const abre = (n) => {
+    const b = readFileSync(new URL("../../public/sonido/" + n, import.meta.url));
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  },
+  golpes = new Petardos(abre("petardeos.bin"));
+test("un petardeo: golpe seco con cuerpo y chasquido, y no hay dos iguales (grabado y de respaldo)", () => {
+  for (const banco of [golpes, null]) {
+    const az = new Azar(3),
+      filo = [],
+      brillo = [],
+      formas = [];
+    for (let n = 0; n < 24; n++) {
+      const e = new Estampido(SR, az),
+        x = new Float32Array(SR * 0.5);
+      e.disparar(0.35 + 0.025 * n, 1, 2.6, 0, 1, 1, 0.01, banco);
+      for (let i = 0; i < x.length; i++) x[i] = e.muestra();
+      const env = Array.from({ length: 60 }, (_, i) => 20 * Math.log10(rms(x.subarray(480 + i * 240, 720 + i * 240)) + 1e-6)),
+        top = Math.max(...env);
+      assert.ok(rms(x.subarray(0, 470)) === 0, "sonó antes de tiempo");
+      // En los del R8 grabado de cerca: 20 dB menos a los 25 ms de mediana. La cola la pone la calle, no el golpe.
+      // (Algunos de los grabados son dos golpes seguidos y el segundo es el más fuerte.)
+      assert.ok(env.indexOf(top) < (banco ? 7 : 5), `pega tarde: ${env.indexOf(top) * 5} ms`);
+      assert.ok(env[16] < top - 15, `a los 80 ms sigue a ${(env[16] - top).toFixed(0)} dB`);
+      // Centrado en la ventana: al principio la ventana vale cero y borraba justo el golpe.
+      const medio = new Float32Array(32768);
+      medio.set(x.subarray(0, 16384), 16384 - 960);
+      const E = espectro(medio),
+        parte = (a, b) => {
+          let t = 0;
+          for (let i = Math.ceil(a / E.hz); i < b / E.hz; i++) t += E.mag[i] ** 2;
+          return t;
+        },
+        todo = parte(20, 20000);
+      filo.push(parte(1500, 12000) / todo);
+      assert.ok(parte(40, 1500) > 0.3 * todo, "sin cuerpo");
+      assert.ok(parte(20, 150) < 0.6 * todo, "puro subgrave");
+      brillo.push(centroide(E));
+      formas.push(x.slice(480, 480 + 1200));
+      assert.ok(e.libre(), `sigue a los ${e.t}`);
+    }
+    filo.sort((a, b) => a - b);
+    assert.ok(filo[12] > (banco ? 0.06 : 0.01), `sin chasquido: ${filo.map((v) => v.toFixed(3))}`);
+    assert.ok(Math.max(...brillo) > 1.3 * Math.min(...brillo), brillo.map(Math.round).join());
+    for (let i = 0; i < formas.length; i++)
+      for (let j = 0; j < i; j++) {
+        let c = 0;
+        for (let k = 0; k < 1200; k++) c += formas[i][k] * formas[j][k];
+        assert.ok(Math.abs(c) / (1200 * rms(formas[i]) * rms(formas[j])) < (banco ? 0.97 : 0.995), `${i} y ${j} son el mismo`);
+      }
   }
-  chasquido.sort((a, b) => a - b);
-  assert.ok(chasquido[0] > 0.004 && chasquido[6] > 0.02, `sin chasquido: ${chasquido.map((v) => v.toFixed(3))}`);
-  assert.ok(Math.max(...brillo) > 1.15 * Math.min(...brillo), brillo.map(Math.round).join());
+});
+
+test("la calle devuelve: cada pared a su tiempo y de su lado, a campo abierto nada, y siempre se apaga", () => {
+  const golpe = (como, segs = 1.5) => {
+    const c = new Calle(SR);
+    c.set(como);
+    // Llega a su lugar de a poco: primero, un rato callada.
+    for (let i = 0; i < SR * 8; i++) c.run(1e-3 * (i % 2 ? 1 : -1));
+    for (let i = 0; i < SR * 6; i++) c.run(0);
+    const L = new Float32Array(SR * segs),
+      R = new Float32Array(SR * segs);
+    for (let i = 0; i < L.length; i++) (c.run(i < 48 ? 1 : 0), (L[i] = c.l), (R[i] = c.r));
+    return { L, R };
+  };
+  const llega = (x, m) => rms(x.subarray(Math.round((2 * m * SR) / 343), Math.round((2 * m * SR) / 343) + 200));
+  const { L, R } = golpe({ izq: [8, 1], der: [20, 1], cerrado: 0 });
+  assert.ok(rms(L.subarray(0, Math.round((16 * SR) / 343) - 60)) < 0.02 * llega(L, 8), "llegó antes que la luz");
+  assert.ok(llega(L, 8) > 2 * llega(R, 8) && llega(R, 20) > 1.8 * llega(L, 20), "de otro lado");
+  assert.ok(llega(L, 8) > llega(R, 20), "la de más lejos, más fuerte");
+  const abierto = golpe({}),
+    tunel = golpe({ izq: [4, 1], der: [7, 1], cerrado: 0.5, tunel: 1 }, 4);
+  assert.ok(rms(abierto.L) < 0.1 * rms(L), `${rms(abierto.L)} ${rms(L)}`);
+  assert.ok(rms(tunel.L.subarray(SR * 0.3, SR * 0.5)) > 5 * rms(L.subarray(SR * 0.3, SR * 0.5)), "el bajo nivel no retumba");
+  assert.ok(rms(tunel.L.subarray(SR * 3.5)) < 1e-3 * rms(tunel.L), "no se apaga");
+});
+
+test("paredes: a qué distancia y de qué lado hay edificios", () => {
+  // Rumbo norte (h 0: hacia -z, la derecha es +x). Un edificio a 10 m a la derecha, casas a 6 a la izquierda, un poste al lado.
+  const m = [[10, -30, 10, 30, 0.15], [-6, -30, -6, 2, 0.1], [2, 0, 2, 0, 0.15]];
+  const { izq, der } = paredes(m, 0, 0, 0);
+  assert.deepEqual(der.map((v) => +v.toFixed(2)), [10, 1]);
+  assert.ok(Math.abs(izq[0] - 6) < 0.01 && izq[1] > 0.2 && izq[1] < 0.6, izq.join());
+  // Dando media vuelta, al revés.
+  assert.ok(Math.abs(paredes(m, 0, 0, Math.PI).izq[0] - 10) < 0.01);
+  assert.deepEqual(paredes([], 0, 0, 1), { izq: [99, 0], der: [99, 0] });
+});
+
+test("rodadura: con agua sisea y chilla menos; el ripio cruje más que la tierra", () => {
+  const alto = (x) => {
+    const E = espectro(x);
+    let e = 0;
+    for (let i = Math.ceil(2000 / E.hz); i < 9000 / E.hz; i++) e += E.mag[i] ** 2;
+    return 10 * Math.log10(e);
+  };
+  const seco = alto(sonar(nuevo({ v: 22 }, "rod"), 0.8)),
+    agua = alto(sonar(nuevo({ v: 22, mojado: 1 }, "rod"), 0.8));
+  assert.ok(agua > seco + 5 && agua < seco + 18, `${seco} ${agua}`);
+  assert.ok(rms(sonar(nuevo({ v: 12, chirrido: 1, mojado: 1 }, "rod"), 0.5)) < 0.5 * rms(sonar(nuevo({ v: 12, chirrido: 1 }, "rod"), 0.5)));
+  assert.ok(alto(sonar(nuevo({ v: 15, piso: "ripio" }, "rod"), 0.8)) > alto(sonar(nuevo({ v: 15, piso: "tierra" }, "rod"), 0.8)) + 4);
 });
 
 test("costo con los motores grabados y cuatro autos cerca", () => {

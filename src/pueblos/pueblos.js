@@ -12,12 +12,12 @@ import { box } from "../fisica/collide.js";
 import { remember } from "../mapa/lru.js";
 import { regional, familia, pick } from "../barrios/regional.js";
 import { Obra } from "./pueblos-kit.js";
-import { iglesia, municipio, estacion, galpon, tanque, portal } from "./pueblos-edificios.js";
+import { iglesia, municipio, estacion, galpon, sismica, tanque, portal } from "./pueblos-edificios.js";
 import { plaza, arboleda, adentro, medida } from "./pueblos-plaza.js";
 import { frente } from "./pueblos-frentes.js";
 
 export const TIPO = { iglesia: 1, culto: 2, municipio: 3, escuela: 4, comisaria: 5, hospital: 6, bomberos: 7, club: 8, terminal: 9, banco: 10, estacion: 11, tanque: 12 };
-// Sin mirar todavía en el juego: frentes (letreros), árboles de la plaza, casas sacadas de la plaza, portal del cementerio y norias.
+// Sin mirar todavía en el juego: frentes (letreros), casas sacadas de la plaza, portal del cementerio y norias.
 // Apagado; `?pueblos=todo` lo prende. Cuando se apruebe, borrar esta clave.
 const TODO = /[?&]pueblos=todo/.test(globalThis.location?.search || "");
 const CELDA = 256,
@@ -374,7 +374,7 @@ export class Pueblo {
     for (const p of this.plazas) {
       if (!p.propio) continue;
       this.cuenta.plazas++;
-      p.arboles = TODO ? arboleda(p) : [];
+      p.arboles = arboleda(p); // apagada, las plazas del interior eran un césped con bancos
       this.arboles.push(...p.arboles);
       await relax();
     }
@@ -569,7 +569,16 @@ export class Pueblo {
     return casas.filter((h) => !A.some((p) => adentro(p.ring, h.x, h.z)) && !E.some((q) => Math.abs(h.x - q.x) < 90 && Math.abs(h.z - q.z) < 90 && [...Pueblo.borde({ ...q, w: q.w - 1.6, d: q.d - 1.6 })].some(([x, z]) => adentro(h.vertices, x, z))));
   }
   /** Lo que hace falta recién para armar: el suelo que se ve, las casas y a dónde colgar las mallas. */
-  montar({ group, suelo, casas = [], calles = [] }) {
+  montar({ group, suelo, manto, casas = [], calles = [] }) {
+    // En una plaza con pasto en el mapa base va además el manto verde (world.js, fillSteps), 12 cm arriba del suelo: los senderos quedaban abajo y
+    // la plaza de La Rioja era césped con faroles sueltos.
+    const verdes = (this.verdes || []).map((ring) => ({ ring, x0: Math.min(...ring.map((q) => q[0])), x1: Math.max(...ring.map((q) => q[0])), z0: Math.min(...ring.map((q) => q[1])), z1: Math.max(...ring.map((q) => q[1])) }));
+    const conPasto = (x, z) => verdes.some((g) => x >= g.x0 && x <= g.x1 && z >= g.z0 && z <= g.z1 && adentro(g.ring, x, z));
+    this.sueloPlaza = !manto || !verdes.length ? suelo : (x, z) => {
+      const y = suelo(x, z);
+      return conPasto(x, z) ? Math.max(y, manto(x, z) + 0.09) : y; // el manto se aparta del suelo hasta 5 cm
+    };
+    this.verdes = null;
     this.group = new T.Group();
     this.group.name = "pueblos";
     group.add(this.group);
@@ -634,7 +643,7 @@ export class Pueblo {
   *modelo(q, k, l, cartel) {
     const { suelo } = this;
     if (q.ring) {
-      const e = { ...q, suelo, cartel, estilo: this.estilo(q.x, q.z), libre: (x, z, r) => !this.tramos.some((s) => x > Math.min(s[0], s[2]) - 12 && x < Math.max(s[0], s[2]) + 12 && z > Math.min(s[1], s[3]) - 12 && z < Math.max(s[1], s[3]) + 12 && closest(x, z, s).d < s[4] / 2 + r) };
+      const e = { ...q, suelo: this.sueloPlaza, cartel, estilo: this.estilo(q.x, q.z), libre: (x, z, r) => !this.tramos.some((s) => x > Math.min(s[0], s[2]) - 12 && x < Math.max(s[0], s[2]) + 12 && z > Math.min(s[1], s[3]) - 12 && z < Math.max(s[1], s[3]) + 12 && closest(x, z, s).d < s[4] / 2 + r) };
       yield* plaza(k, l, e);
       for (const s of e.choques) this.choca(s.x, s.z, s.r);
       return;
@@ -659,7 +668,7 @@ export class Pueblo {
       y = Math.max(yf + 0.05, y1 - 0.5),
       bajo = y - y0 + 0.4,
       P = this.pueblo(q.x, q.z),
-      e = { ...q.modelo, w: q.w, d: q.d, seed: q.seed, estilo: this.estilo(q.x, q.z), poblacion: P?.poblacion || 0, bajo, cartel, via: q.via, anden: q.anden };
+      e = { ...q.modelo, w: q.w, d: q.d, seed: q.seed, estilo: this.estilo(q.x, q.z), sismo: sismica(...this.ll(q.x, q.z)), poblacion: P?.poblacion || 0, bajo, cartel, via: q.via, anden: q.anden };
     k.en(q.x, y, q.z, q.h);
     l.en(q.x, y, q.z, q.h);
     if (q.clase === "iglesia") yield* iglesia(k, l, e);

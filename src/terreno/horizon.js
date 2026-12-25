@@ -14,16 +14,20 @@ import { snowline } from "./nieve.js";
 import { capaGruesa, enCapa, lineaDeNieve, mesActual, nieve } from "./geologia.js";
 import { biome, biomeOf } from "../vegetacion/biomes.js";
 import { suelo } from "./lod-malla.js";
+import { cose } from "./cosido.js";
+import { CELESTE, colorDeCerro, distanciaPareja, velo, VELO_GLSL } from "./aire.js";
 
 const Z = 9,
   N = 1 << Z,
   COLUMNS = 720,
   RADIUS = 1800,
-  BOTTOM = (-4 * Math.PI) / 180;
+  // Hasta dónde baja lo pintado: 14°. Con 4°, desde un mirador alto (Copina, 1.300 m sobre el valle) la fila de cerca quedaba sin terreno y
+  // sin distancia, y asomaba una tira marrón como si estuviera a un metro.
+  PIE = (-14 * Math.PI) / 180;
 const LAYERS = [
-  { max: 90000, color: [0.4, 0.48, 0.6] },
-  { max: 25000, color: [0.4, 0.46, 0.5] },
-  { max: 8000, color: [0.43, 0.46, 0.42] },
+  { max: 90000 },
+  { max: 25000 },
+  { max: 8000 },
 ];
 // Cuánto las tapa la bruma, 0 a 1. Esto va después de colorspace_fragment: sin linearToOutputTexel, en Baja (que dibuja derecho a la
 // pantalla) la bruma salía gris oscura.
@@ -35,13 +39,15 @@ const conBruma = (fog) => (sh) => {
 // Tinte de la hora del día (daylight.js lo mueve): el material es sin luz y de noche las sierras
 // brillaban celestes. Lo comparten todas las capas (también las que se rearman al moverse).
 export const HORIZON_TINT = new T.Color(1, 1, 1);
-// Azul de la distancia (foto c3 de las Altas Cumbres: la sierra a ~10 km es celeste oscura, no blanca; tanda 16).
-const HAZE = [0.64, 0.75, 0.86],
-  SNOW = [0.93, 0.95, 0.98];
+const SNOW = [0.93, 0.95, 0.98];
 const tiles = new Map();
-// Relieve lejano: hasta 7 km, cada 120 m.
+// Relieve lejano: hasta 7 km, cada 120 m. VE: hasta dónde dibuja la cámara sin el relieve por niveles; con 2.800 m la malla se cortaba
+// a mitad de la ladera y seguía el cerro pintado, de otro color. PINTADO: desde dónde se pinta (se rearma cada 2 km de andar).
+const SECOS = ["monte", "estepa", "puna", "altosAndes"];
 const FAR = 7000,
-  FAR_STEP = 120;
+  FAR_STEP = 120,
+  VE = 10200,
+  PINTADO = 4500;
 
 function tile(x, y) {
   const key = x + "/" + y;
@@ -82,7 +88,7 @@ export { snowline };
 export function profile(sample, lat, lon, eye, columns = COLUMNS, out = null, from = 0, to = columns, desde = 1200) {
   const kx = 111320 * Math.cos((lat * Math.PI) / 180);
   out ??= LAYERS.map(() => ({
-    angle: new Float32Array(columns).fill(BOTTOM),
+    angle: new Float32Array(columns).fill(PIE),
     dist: new Float32Array(columns),
     elev: new Float32Array(columns),
   }));
@@ -140,6 +146,7 @@ export class Horizon {
   // Se llama en cada cuadro con la cámara y su latitud y longitud; se recalcula cada 2 km.
   update(camera, lat, lon, world) {
     this.group.position.copy(camera.position);
+    this.world = world;
     // Bioma de la tesela donde está la cámara: el tinte de la banquina y la transparencia del aire (daylight.js).
     if (world?.tiles) {
       const S = world.size;
@@ -163,6 +170,7 @@ export class Horizon {
           // 9 de Julio (se veía desde arriba, al bajar la cámara; survey/franja.mjs).
           this.rects[k++].set(t.X - 0.01, t.Z - 0.01, t.X + S + 0.01, t.Z + S + 0.01);
       for (; k < this.rects.length; k++) this.rects[k].set(0, 0, -1, -1);
+      this.cose(world);
     }
     if (this.armando || !Number.isFinite(lat)) return;
     // Se compara en latitud y longitud: al viajar a otra ciudad el mundo cambia de origen.
@@ -197,7 +205,7 @@ export class Horizon {
     const L = this.lod;
     if (!world?.tiles?.size) return;
     L.pon(this.alcance());
-    const far = L.activo ? 40000 : 2800;
+    const far = L.activo ? 40000 : VE;
     if (camera.far !== far) {
       camera.far = far;
       camera.updateProjectionMatrix();
@@ -282,7 +290,7 @@ export class Horizon {
     // Con el relieve de lod.js se pinta sólo lo que está más allá.
     const radio = this.lod.radio;
     for (let c = 0; c < COLUMNS; c += 90) {
-      layers = profile(sample, lat, lon, eye, COLUMNS, layers, c, c + 90, radio ? radio * 0.85 : 1200);
+      layers = profile(sample, lat, lon, eye, COLUMNS, layers, c, c + 90, radio ? radio * 0.85 : PINTADO);
       await new Promise((ok) => setTimeout(ok));
     }
     const line = lineaDeNieve(lat, mesActual(), snowline(lat));
@@ -290,8 +298,13 @@ export class Horizon {
     for (const m of this.group.children) m.geometry.dispose();
     this.group.clear();
     if (radio) layers.length = 1;
+    const zona = biomeOf(biome(lat, lon, sample(lat, lon) ?? 0)),
+      aire = zona.aire ?? 1,
+      hexa = (n) => [n >> 16, (n >> 8) & 255, n & 255].map((v) => v / 255);
     this.capas = layers; // eolicos.js: qué cerro tapa lo de atrás
-    layers.forEach((layer, k) => this.group.add(this.mesh(layer, LAYERS[k].color, line, eye, k)));
+    layers.forEach((layer, k) => {
+      this.group.add(this.mesh(layer, hexa(zona.tierra ?? 0x8c7358), line, eye, k, aire));
+    });
     return true;
   }
   // Malla del relieve lejano: grilla de FAR_STEP m hasta ±FAR m de donde estaba la cámara al armarla,
@@ -323,7 +336,7 @@ export class Horizon {
         if (!zonas.has(k)) {
           const p = [Math.min(M, Math.round(a / paso) * paso), Math.min(M, Math.round(b / paso) * paso)],
             o = biomeOf(biome(lat - (-FAR + p[1] * FAR_STEP) / 111320, lon + (-FAR + p[0] * FAR_STEP) / kx, H[p[1] * (M + 1) + p[0]]));
-          zonas.set(k, { v: suelo(o), seco: ["monte", "estepa", "puna", "altosAndes"].includes(o.id) ? 0.6 : 0 });
+          zonas.set(k, { v: suelo(o), seco: SECOS.includes(o.id) ? 0.6 : 0, monte: o.monte ? 1 : 0, paja: !!o.paja && !SECOS.includes(o.id), tope: o.id === "bosque" ? 1500 + (lat + 41) * 60 : 2300 });
         }
         return zonas.get(k);
       };
@@ -338,12 +351,10 @@ export class Horizon {
         const gx = (H[b * (M + 1) + Math.min(M, a + 1)] - H[b * (M + 1) + Math.max(0, a - 1)]) / (2 * FAR_STEP),
           gz = (H[Math.min(M, b + 1) * (M + 1) + a] - H[Math.max(0, b - 1) * (M + 1) + a]) / (2 * FAR_STEP),
           s = Math.min(1, Math.hypot(gx, gz) / 0.6);
-        const rgb = H[q] <= 0 ? [0.2, 0.34, 0.4] : region.rock != null
-          ? [0.5 + 0.06 * s, 0.48 + 0.04 * s, 0.31 + 0.14 * s] // pajonal y granito (sierras)
-          : [0.36 + 0.14 * s, 0.4 + 0.02 * s, 0.25 + 0.1 * s];
+        const rgb = H[q] <= 0 ? [0.2, 0.34, 0.4] : [0.36 + 0.14 * s, 0.4 + 0.02 * s, 0.25 + 0.1 * s];
         c.setRGB(rgb[0], rgb[1], rgb[2], T.SRGBColorSpace);
         if (H[q] > 0) {
-          const { v, seco } = zona(a, b),
+          const { v, seco, monte, tope, paja } = zona(a, b),
             ny = 1 / Math.hypot(gx, 1, gz),
             // A 120 m por celda la pendiente sale lavada: la roca entra antes que de cerca.
             roca = Math.min(1, Math.max(0, (1 - ny - v[22] * 0.55) / 0.1)),
@@ -352,7 +363,12 @@ export class Horizon {
             l = 0.96 * (1 + v[21] * (tono - 0.5) * 0.8),
             nv = nieve(cx + dx, H[q], cz + dz, -gx * ny, ny, -gz * ny, line);
           ["r", "g", "b"].forEach((n, k) => {
+            // Pajonal: la paja y la roca que asoma del sombreador del suelo (world.js), apagadas como se ven de lejos con sus matas. Era un
+            // amarillo fijo para todo lo que se viera desde una sierra: el valle de Copina quedaba claro y liso detrás de laderas pardas.
+            if (paja) c[n] = 0.7 * (0.8 * v[8 + k] + 0.2 * v[12 + k]);
             c[n] += (v[k] * 0.85 - c[n]) * seco;
+            // El bosque sube hasta su límite: del color de la tierra, los cerros del Traful eran lomas peladas.
+            c[n] += ([0.052, 0.078, 0.034][k] - c[n]) * monte * 0.85 * Math.min(1, Math.max(0, (tope - H[q]) / 250));
             c[n] += ((v[15 + k] + (v[18 + k] - v[15 + k]) * w) * l - c[n]) * roca;
             c[n] += ([0.5, 0.53, 0.59][k] - c[n]) * nv;
           });
@@ -365,11 +381,9 @@ export class Horizon {
         const p = b * (M + 1) + a;
         idx.push(p, p + M + 1, p + 1, p + 1, p + M + 1, p + M + 2);
       }
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.BufferAttribute(pos, 3));
-    g.setAttribute("color", new T.BufferAttribute(col, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
+    // Lo propio de la malla; `arma` le suma la costura con las teselas que haya.
+    this.malla = { world: this.world, base: Float32Array.from(H, (_, q) => pos[3 * q + 1]), pos, col, idx, M, x0: cx - FAR, z0: cz - FAR };
+    const g = this.arma(this.world);
     if (!this.far) {
       const mat = new T.MeshLambertMaterial({ vertexColors: true, fog: false });
       const fog = this.scene.fog;
@@ -379,14 +393,16 @@ export class Horizon {
         shader.uniforms.hazeDensity = { get value() { return Math.abs(fog?.density ?? 0.0009); } };
         shader.vertexShader = "varying vec3 farPos;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n farPos=(modelMatrix*vec4(position,1.)).xyz;");
         shader.fragmentShader =
-          "varying vec3 farPos; uniform vec4 nearRects[25]; uniform vec3 hazeColor; uniform float hazeDensity;\n" +
+          "varying vec3 farPos; uniform vec4 nearRects[25]; uniform vec3 hazeColor; uniform float hazeDensity;\n" + VELO_GLSL + "\n" +
           shader.fragmentShader
-            .replace("void main() {", "void main() {\n for(int k=0;k<25;k++){ vec4 r=nearRects[k]; if(farPos.x>r.x&&farPos.x<r.z&&farPos.z>r.y&&farPos.z<r.w) discard; }")
+            // Un dato cada 120 m: sin manchas de matas y quebradas, la ladera era una pared lisa.
+            .replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb*=.62+.5*farN(farPos.xz/210.)+.3*farN(farPos.xz/57.+9.);")
+            .replace("void main() {", "float farH(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }\nfloat farN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(farH(i),farH(i+vec2(1,0)),f.x),mix(farH(i+vec2(0,1)),farH(i+1.),f.x),f.y); }\nvoid main() {\n for(int k=0;k<25;k++){ vec4 r=nearRects[k]; if(farPos.x>r.x&&farPos.x<r.z&&farPos.z>r.y&&farPos.z<r.w) discard; }")
             .replace(
               "#include <fog_fragment>",
               // La bruma de la escena (FogExp2) hasta el borde de las teselas y, más allá, la de las sierras
               // del horizonte (no llega a tapar todo: el relieve se sigue viendo a 8 km).
-              "float farD=length(farPos-cameraPosition); float farC=smoothstep(.0012,.003,hazeDensity),farF=min(1.-exp(-pow(hazeDensity*farD,2.)),mix(.5+.38*(1.-exp(-farD/15000.)),1.,farC));\n gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(hazeColor*mix(vec3(1.),vec3(.62,.78,.95),smoothstep(1500.,6000.,farD)*(1.-farC)),1.)).rgb,farF);", // farC: con lluvia, polvo o nieve la bruma tapa todo, como en lod.js
+              "float farD=length(farPos-cameraPosition); float farC=smoothstep(.0012,.003,hazeDensity),farF=min(1.-exp(-pow(hazeDensity*farD,2.)),mix(max((.5+.38*(1.-exp(-farD/15000.)))*pow(clamp(hazeDensity/.0009,.35,1.),1.6),veloAire(farD,clamp(hazeDensity/.0009,.4,1.))),1.,farC));\n gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(hazeColor*mix(vec3(1.),vec3(.62,.78,.95),smoothstep(1500.,6000.,farD)*(1.-farC)),1.)).rgb,farF);", // farC: con lluvia, polvo o nieve la bruma tapa todo, como en lod.js
             );
       };
       this.far = new T.Mesh(g, mat);
@@ -400,11 +416,69 @@ export class Horizon {
       this.far.geometry = g;
     }
   }
-  mesh({ angle, dist, elev }, base, line, eye, k) {
+  /** Las teselas que hay ahora: si cambiaron, la malla lejana se vuelve a coser a su borde. */
+  cose(world) {
+    // Recién llegado de un viaje la malla es todavía la del otro lugar: se rehace entera (build).
+    if (!this.malla || !this.far || this.malla.world !== world) return;
+    let igual = this.cosidas.size === world.tiles.size;
+    for (const t of world.tiles.values()) igual &&= this.cosidas.has(t);
+    if (igual) return;
+    this.far.geometry.dispose();
+    this.far.geometry = this.arma(world);
+  }
+  // La geometría de la malla lejana con sus alturas llevadas al suelo cercano en el borde de las teselas y la pared que cierra (cosido.js).
+  arma(world) {
+    const { base, pos, col, idx, M, x0, z0 } = this.malla,
+      S = world?.size,
+      cajas = [];
+    for (const t of world?.tiles?.values() || []) if (Number.isFinite(t?.X) && t.height) cajas.push({ x0: t.X, z0: t.Z, x1: t.X + S, z1: t.Z + S, alto: t.height });
+    this.cosidas = new Set(world?.tiles?.values());
+    const { y, pared } = cose({ base, M, x0, z0, paso: FAR_STEP, cajas }),
+      n = y.length,
+      N = n + 2 * pared.length,
+      P = new Float32Array(3 * N),
+      C = new Float32Array(3 * N),
+      Q = new Float32Array(3 * N),
+      I = idx.slice();
+    P.set(pos);
+    C.set(col);
+    for (let p = 0; p < n; p++) P[3 * p + 1] = y[p];
+    for (let b = 0; b <= M; b++)
+      for (let a = 0; a <= M; a++) {
+        const p = b * (M + 1) + a,
+          a0 = Math.max(0, a - 1),
+          a1 = Math.min(M, a + 1),
+          b0 = Math.max(0, b - 1),
+          b1 = Math.min(M, b + 1),
+          gx = (y[b * (M + 1) + a1] - y[b * (M + 1) + a0]) / ((a1 - a0) * FAR_STEP),
+          gz = (y[b1 * (M + 1) + a] - y[b0 * (M + 1) + a]) / ((b1 - b0) * FAR_STEP),
+          l = 1 / Math.hypot(gx, 1, gz);
+        Q[3 * p] = -gx * l;
+        Q[3 * p + 1] = l;
+        Q[3 * p + 2] = -gz * l;
+      }
+    // La pared, con el color y la luz de la ladera de al lado: no es una pared, es el terreno que falta.
+    pared.forEach((q, k) => {
+      const v = n + 2 * k,
+        p = Math.min(M, Math.max(0, Math.round((q.z - z0) / FAR_STEP))) * (M + 1) + Math.min(M, Math.max(0, Math.round((q.x - x0) / FAR_STEP)));
+      P.set([q.x, q.arriba, q.z, q.x, q.abajo, q.z], 3 * v);
+      for (const w of [v, v + 1]) for (let e = 0; e < 3; e++) (C[3 * w + e] = C[3 * p + e]), (Q[3 * w + e] = Q[3 * p + e]);
+      // Un cuadro cada dos puntos, con las dos caras (desde el aire se la ve de afuera).
+      if (k % 2) I.push(v - 2, v, v - 1, v, v + 1, v - 1, v - 2, v - 1, v, v, v - 1, v + 1);
+    });
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.BufferAttribute(P, 3));
+    g.setAttribute("color", new T.BufferAttribute(C, 3));
+    g.setAttribute("normal", new T.BufferAttribute(Q, 3));
+    g.setIndex(I);
+    return g;
+  }
+  mesh({ angle, dist, elev }, tierra, line, eye, k, aire = 1) {
     const pos = [],
       col = [],
-      idx = [];
-    const mix = (c, f) => c.map((v, i) => v + (HAZE[i] - v) * f);
+      idx = [],
+      pareja = distanciaPareja(dist);
+    const mix = (c, f) => c.map((v, i) => v + (CELESTE[i] - v) * f);
     const color = new T.Color();
     const push = (x, y, z, rgb) => {
       pos.push(x, y, z);
@@ -418,17 +492,18 @@ export class Horizon {
         z = -Math.cos(az) * RADIUS;
       const top = angle[i],
         d = dist[i] || 1,
-        haze = 0.38 + 0.46 * (1 - Math.exp(-d / 22000)); // a 7 km, parecido al relieve lejano (farF)
+        dc = pareja[i],
+        haze = velo(dc, aire);
       // Nieve desde donde la ladera cruza la línea de nieve hasta la cresta.
       const snow =
-        elev[i] > line ? Math.max(BOTTOM, Math.min(top, Math.atan2(line - eye - ((d * d) / 12742000) * 0.87, d))) : top;
-      const rock = mix(base, haze),
+        elev[i] > line ? Math.max(PIE, Math.min(top, Math.atan2(line - eye - ((d * d) / 12742000) * 0.87, d))) : top;
+      const rock = colorDeCerro(dc, aire, tierra),
         white = mix(SNOW, haze * 0.7);
       // El pie de la capa, igual que la ladera (gráficos): más claro (bruma + 0,1) quedaba entre el
       // fin del terreno y las sierras una franja lisa blanco-celeste que parecía un lago (copina3).
       // Hasta 14° abajo: desde lo alto (viaductos de Copina, 600 m sobre el valle) quedaba una franja blanca entre el
       // relieve lejano y el pie de las sierras.
-      push(x, Math.tan(BOTTOM * 3.5) * RADIUS, z, rock);
+      push(x, Math.tan(PIE) * RADIUS, z, rock);
       push(x, Math.tan(snow) * RADIUS, z, rock);
       push(x, Math.tan(snow) * RADIUS, z, elev[i] > line ? white : rock);
       push(x, Math.tan(top) * RADIUS, z, elev[i] > line ? white : rock);
@@ -445,7 +520,6 @@ export class Horizon {
     const m = new T.Mesh(
       g,
       new T.MeshBasicMaterial({
-        color: HORIZON_TINT,
         vertexColors: true,
         fog: false,
         depthTest: false,
@@ -453,6 +527,8 @@ export class Horizon {
         side: T.DoubleSide,
       }),
     );
+    // Compartido y no copiado (Three copia el del constructor): llegando de día, a la noche brillaban blancas.
+    m.material.color = HORIZON_TINT;
     m.material.onBeforeCompile = conBruma(this.scene.fog);
     m.renderOrder = -5 + k;
     m.frustumCulled = false;

@@ -3,6 +3,7 @@
 //
 // Como todos, siempre se salvan: miran a los autos, trotan a la vereda, y si aun así uno los tocara, se los corre ese mismo paso.
 import { contact } from "../fisica/collide.js";
+import { abre, cadencia } from "../rutas/animales.js";
 
 const { abs, sin, cos, hypot, min, max, sign, atan2, PI } = Math;
 const clamp = (x, a, b) => max(a, min(b, x)),
@@ -23,6 +24,7 @@ export class Perros {
     this.estorbos = []; // los que están en la calzada (city.js frena por ellos)
     this.eventos = []; // ladridos { x, z }
     this.reloj = this.miraEn = 0;
+    this.paseos = 2; // cuántos más, de paseo con alguien
     this.cuenta = { corridos: 0 };
   }
   reset() {
@@ -59,7 +61,20 @@ export class Perros {
       q.listo = true;
     }
   }
-  reparte({ world, graph, p, ojo }) {
+  // Uno de los que caminan solos saca al perro: aparece con él, fuera de la vista.
+  pasear(gente, p, seVe) {
+    if (!gente?.list || this.lista.filter((q) => q.duenio).length >= this.paseos) return;
+    for (const a of gente.list) {
+      const d = hypot(a.x - p.x, a.z - p.z);
+      if (a.e !== "camina" || a.con || a.perro || a.huella || a.camino?.length || a.pose || !a.lado || a.ropa.bolsa || a.ropa.paraguas || a.ropa.baston || a.ropa.quien === "obrero" || d < 28 || d > RADIO || seVe(a.x, a.z)) continue;
+      const q = this.perro(a.lado.e, a.x - sin(a.h) * 0.9, a.z + cos(a.h) * 0.9, a.lado.s, a.lado.s * (a.lado.e.w / 2 + 1.6), { duenio: a, h: a.h, que: "pasea", echado: 0, cabeza: 0, talla: 0.7 + 0.4 * this.r() });
+      a.perro = q;
+      a.ritmo = min(a.ritmo, 1.15);
+      this.lista.push(q);
+      return;
+    }
+  }
+  reparte({ world, graph, p, ojo, gente }) {
     const seVe = (x, z) => {
       if (!ojo) return false;
       const dx = x - ojo.x,
@@ -71,7 +86,8 @@ export class Perros {
       const d = hypot(q.x - p.x, q.z - p.z);
       return !(d > RADIO + 45 || (d > RADIO && !seVe(q.x, q.z)) || (q.e.dead && !seVe(q.x, q.z)));
     });
-    if (this.lista.length >= this.max) return;
+    this.pasear(gente, p, seVe);
+    if (this.lista.filter((q) => !q.duenio).length >= this.max) return;
     const calles = [...graph.near(p.x, p.z, RADIO)].filter(deBarrio);
     if (!calles.length || this.lista.length >= calles.length) return;
     for (let k = 0; k < 6; k++) {
@@ -86,13 +102,16 @@ export class Perros {
         d = hypot(x - p.x, z - p.z);
       if (d < 28 || d > RADIO || seVe(x, z) || this.lista.some((q) => hypot(q.x - x, q.z - z) < 25) || world.district?.covers?.(x, z) || this.choca(world, x, z, 0.45)) continue;
       const echado = calle || this.r() < 0.6;
-      this.lista.push({
-        id: -5000 - Math.floor(this.r() * 1e6), e, x, z, y: 0, off: o, lado: s, h: this.r() * 2 * PI, v: 0, vx: 0, vz: 0, half: LARGO, wid: 0.15, state: "animal", lift: 0, stuck: 0,
-        que: echado ? "echado" : "camina", hasta: this.reloj + 5 + 25 * this.r(), echado: echado ? 1 : 0, pelo: PELOS[Math.floor(this.r() * PELOS.length)], talla: 0.82 + 0.36 * this.r(),
-        fase: this.r() * 6, trote: 0, cabeza: echado ? 1 : 0, cola: 0, colaT: this.r() * 6, mira: 0, sentido: this.r() < 0.5 ? 1 : -1, susto: 0, carril: 0.9 + 0.7 * this.r(),
-      });
+      this.lista.push(this.perro(e, x, z, s, o, { que: echado ? "echado" : "camina", echado: echado ? 1 : 0, cabeza: echado ? 1 : 0 }));
       return;
     }
+  }
+  perro(e, x, z, s, o, mas) {
+    return {
+        id: -5000 - Math.floor(this.r() * 1e6), e, x, z, y: 0, off: o, lado: s, h: this.r() * 2 * PI, v: 0, vx: 0, vz: 0, half: LARGO, wid: 0.15, state: "animal", lift: 0, stuck: 0,
+        hasta: this.reloj + 5 + 25 * this.r(), pelo: PELOS[Math.floor(this.r() * PELOS.length)], manto: this.r() < 0.3 ? 1 : this.r() < 0.2 ? 2 : 0, talla: 0.82 + 0.36 * this.r(),
+        fase: this.r() * 6, trote: 0, cola: 0, colaT: this.r() * 6, mira: 0, sentido: this.r() < 0.5 ? 1 : -1, susto: 0, carril: 0.9 + 0.7 * this.r(), ...mas,
+    };
   }
   choca(world, x, z, r) {
     return (world.obstacles?.(x, z, 2) || []).some((o) => cerca(x, z, o) < o[4] + r);
@@ -113,6 +132,16 @@ export class Perros {
       [wx, wz, vel] = peligro;
     } else if ((q.susto = max(0, q.susto - dt)) > 0) {
       // Ya en la vereda, mira cómo pasa.
+    } else if (q.duenio) {
+      // Un poco adelante y al costado de quien lo lleva; si se queda oliendo, la correa lo trae.
+      const a = q.duenio,
+        lado = q.sentido,
+        huele = sin(this.reloj * 0.4 + q.colaT * 0 + q.carril * 40) > 0.8,
+        x = a.x + sin(a.h) * (huele ? -0.5 : 0.75) + cos(a.h) * 0.4 * lado,
+        z = a.z - cos(a.h) * (huele ? -0.5 : 0.75) + sin(a.h) * 0.4 * lado,
+        d = hypot(x - q.x, z - q.z);
+      q.e = a.lado?.e || q.e;
+      if (d > 0.12) [wx, wz, vel] = [x - q.x, z - q.z, min(4.5, a.v * 0.9 + d * 1.5)];
     } else if (abs(q.off) < e.w / 2 + 0.5 && !(q.que === "echado")) {
       // Quedó en la calle: termina de irse a su vereda.
       [wx, wz, vel] = [nx * q.lado, nz * q.lado, 1.6];
@@ -127,6 +156,13 @@ export class Perros {
       const meta = q.lado * (e.w / 2 + q.carril + 0.25 * sin(this.reloj * 0.35 + q.fase * 0));
       [wx, wz, vel] = [e.ux * q.sentido + nx * clamp(meta - q.off, -0.8, 0.8), e.uz * q.sentido + nz * clamp(meta - q.off, -0.8, 0.8), 1.15 * q.talla];
     }
+    // El dueño se fue, salió corriendo o quedó lejos: se suelta y sigue como cualquiera.
+    const a = q.duenio;
+    if (a && (a.borrar || a.oculto || a.perro !== q || !(a.e === "camina" || a.e === "espera" || a.e === "cruza") || hypot(a.x - q.x, a.z - q.z) > 4)) {
+      if (a.pose === 15) a.pose = 0;
+      a.perro = q.duenio = null;
+      (q.que = "camina"), (q.hasta = this.reloj + 8);
+    } else if (a && !a.pose) a.pose = 15; // POSE.correa
     if (peligro && q.que !== "corrido") (q.que = "corrido"), (q.hasta = this.reloj + 2.5 + 3 * this.r());
     // Se levanta antes de caminar: a las apuradas, en dos décimas.
     const quiereEchado = q.que === "echado" && !vel && q.susto <= 0;
@@ -172,13 +208,13 @@ export class Perros {
     if (q.v > 0.12) q.h += clamp(giro(atan2(q.vx, -q.vz) - q.h), -(2.5 + 2.5 * q.v) * dt, (2.5 + 2.5 * q.v) * dt);
     this.salvar(q, autos);
     // Para el dibujo: las patas van con lo que avanza.
-    q.fase += (q.v * 5.2 * dt) / q.talla;
-    q.trote += (clamp(q.v / 4.5, 0, 1) * 0.9 + (q.v > 0.1 ? 0.22 : 0) - q.trote) * min(1, dt * 9);
+    q.fase += cadencia("perro", q.v, q.talla) * dt;
+    q.trote += (abre(q.v, 9) - q.trote) * min(1, dt * 10);
     const baja = q.que === "huele" ? 1 : quiereEchado ? 0.75 : 0;
     q.cabeza += ((q.susto > 0 ? -0.15 : baja) - q.cabeza) * min(1, dt * 4);
     // La cola se mueve cuando camina contento, y de a ratos echado.
     q.colaT += dt * 11;
-    const menea = q.susto > 0 ? 0 : q.que === "camina" ? 0.8 : sin(this.reloj * 0.7 + q.talla * 40) > 0.75 ? 0.7 : 0;
+    const menea = q.susto > 0 ? 0 : q.que === "camina" || q.duenio ? 0.8 : sin(this.reloj * 0.7 + q.talla * 40) > 0.75 ? 0.7 : 0;
     q.cola += (menea - q.cola) * min(1, dt * 3);
   }
   /** [x, z, velocidad] para correrse del primero que le pasa cerca, o null. Al de la calle le alcanza con volver a la vereda. */

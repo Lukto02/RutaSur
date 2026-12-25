@@ -1,0 +1,49 @@
+<!doctype html><meta charset="utf-8"><title>Laboratorio de árboles</title>
+<style>body{margin:0;background:#222}</style>
+<body><script type="module">
+// Una fila de árboles por especie, sin mundo (survey/arbol-lab.mjs). ?m=archivo de src/vegetacion (foliage.js) &w &h
+import * as T from "three";
+import { SunLight } from "three/addons/lights/SunLight.js";
+import { crearCielo } from "/src/cielo/cielo.js";
+import { daylight } from "/src/cielo/daylight.js";
+const q = new URLSearchParams(location.search), W = +(q.get("w") || 1200), H = +(q.get("h") || 500);
+const F = await import(/* @vite-ignore */ "/src/vegetacion/" + (q.get("m") || "foliage.js"));
+const PI = await import("/src/campo/piezas.js");
+const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(W, H); r.toneMapping = T.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+document.body.append(r.domElement);
+const sol = new T.Vector3(), sky = crearCielo(sol), scene = new T.Scene().add(sky), cam = new T.PerspectiveCamera(42, W / H, 0.5, 6000);
+const sun = new SunLight(0xffffff, 4), hemi = new T.HemisphereLight(0xb7d3ff, 0xb5a48f, 0.5), amb = new T.AmbientLight(0xbfd0e8, 0.55);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.far = 300; sun.shadow.normalBias = 0.06;
+const piso = new T.Mesh(new T.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0x76705f }));
+piso.receiveShadow = true;
+scene.add(sun, hemi, amb, piso);
+await new Promise((s) => setTimeout(s, 1500)); // la corteza
+let g;
+// v: { especies: [..], mes, hora, paso, radio, dist, alto, mira, lejos, lat, giro }
+globalThis.foto = (v) => {
+  g?.removeFromParent();
+  scene.add((g = new T.Group()));
+  const { especies, mes = 1, hora = 14, paso = 13, radio = 4, dist = 48, alto = 2.4, mira = 6, lejos = 0, lat = -34.6, giro = 0, filas = 1 } = v, n = especies.length;
+  let s = 11; const rand = () => (s = (1664525 * s + 1013904223) >>> 0) / 4294967296;
+  if (v.piezas) {
+    // Las piezas de campo: [nombre, variante, x, z, color].
+    const P = PI.piezas(), M = new T.Matrix4();
+    for (const [k, q, x, z, color, giro = 0] of v.piezas) { const m = new T.InstancedMesh(q == null ? P[k] : P[k][q], P.mat, 1); m.setMatrixAt(0, M.makeRotationY(giro).setPosition(x, 0, 128 + z)); m.setColorAt(0, new T.Color(color ?? 0xffffff)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; g.add(m); }
+  }
+  const trees = especies.flatMap((e, k) => Array.from({ length: filas }, (_, f) => ({ x: (k - (n - 1) / 2) * paso, z: 128 - f * paso, radius: Array.isArray(radio) ? radio[k] : radio, color: [0.3, 0.36, 0.24], forest: 0, species: e })));
+  const cells = F.measuredTrees(g, trees, () => 0, rand, () => [lat, -58.4], mes);
+  for (const c of cells) { for (const m of c.near) m.visible = !lejos; for (const m of c.far) m.visible = !!lejos; }
+  const L = daylight(hora, { lat, lon: -58.4, mes: mes - 0.5 });
+  sol.copy(L.dir); sun.position.copy(L.dir); sun.color.copy(L.sunColor); sun.intensity = L.sunIntensity;
+  hemi.color.copy(L.hemiSky); hemi.groundColor.copy(L.hemiGround); hemi.intensity = L.hemiIntensity; amb.intensity = 0.55 * (0.1 + 0.9 * L.day);
+  for (const k of ["zenith", "middle", "horizon", "haze"]) sky.material.uniforms[k].value.set(...L.sky[k]);
+  r.toneMappingExposure = L.exposure;
+  const a = (giro * Math.PI) / 180;
+  cam.position.set(Math.sin(a) * dist, alto, 128 + Math.cos(a) * dist); cam.lookAt(0, mira, 128);
+  r.info.reset(); r.render(scene, cam);
+  return { triangulos: r.info.render.triangles };
+};
+globalThis.dibujo = async () => { const t = await import("/src/vegetacion/hojas-textura.js"); const t0 = performance.now(), d = t.dibujaHojas(384).color; document.body.replaceChildren(d); d.style.background = "#7fa8d8"; return Math.round(performance.now() - t0); };
+globalThis.listo = true;
+</script>

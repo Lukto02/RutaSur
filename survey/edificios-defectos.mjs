@@ -17,8 +17,8 @@ const medir = async (q) => {
   const [nombre, lat, lon] = q.split(","), p = await b.newPage({ viewport: { width: 240, height: 140 } }), er = new Set();
   p.on("pageerror", (e) => er.add(e.message.slice(0, 160)));
   await p.addInitScript(() => { let r; Object.defineProperty(globalThis, "__renderer", { configurable: true, get: () => r, set(v) { r = v; v.render = () => {}; v.compile = () => new Set(); } }); });
-  await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=baja&hora=14&policia=0&trafico=0${process.env.EXTRA || ""}`, { waitUntil: "commit" });
-  await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__world && !__world.pending.size, undefined, { timeout: 90000 }).catch(() => er.add("sin terminar de cargar"));
+  await p.goto(`http://localhost:${process.env.PUERTO || 5197}${process.env.RAIZ || "/"}?lat=${lat}&lon=${lon}&calidad=baja&hora=14&policia=0&trafico=0${process.env.EXTRA || ""}`, { waitUntil: "commit" });
+  await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__world && !__world.pending.size, undefined, { timeout: +process.env.ESPERA || 90000 }).catch(() => er.add("sin terminar de cargar"));
   await p.waitForTimeout(3500);
   const r = await p.evaluate(([la, lo]) => {
     const W = __world, n = {}, ej = {}, R = 520, m = Math.cos((la * Math.PI) / 180) * 111320;

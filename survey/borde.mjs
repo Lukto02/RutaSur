@@ -1,5 +1,6 @@
 // El peor caso al llegar: salir a VEL km/h derecho hacia el borde más cercano sin cargar. ¿Llega antes el auto o la tesela?
 //    GPU=1 PUERTO=5245 VEL=100 node survey/borde.mjs lat,lon ...     (mueve el punto de carga como si el auto fuera en línea recta)
+import "./turno-gpu.mjs";
 import { chromium } from "playwright";
 const b = await chromium.launch({ args: process.env.GPU ? ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] : [] });
 for (const q of process.argv.slice(2)) {

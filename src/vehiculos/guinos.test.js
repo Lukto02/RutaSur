@@ -3,13 +3,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { auto } from "../../survey/autos-nodo.mjs";
+import { PROPIOS } from "./garaje.js";
 const base = process.env.AUTOS || "public/autos/";
 const { MODELS, modelMaterial } = await import("./models.js");
 const { OPTICAS } = await import("./opticas.js");
 const { guinosMoto } = await import("./motos.js");
 
 test("cada auto liviano tiene su óptica medida, y las tazas y la luz de freno caen en lo que se prende", async () => {
-  for (const n of ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon", "ka", "o405"]) {
+  for (const n of [...PROPIOS, "ka", "o405"]) {
     const { body: g } = await auto(n, { lod: true, base }),
       o = OPTICAS[n],
       dentro = (k, x, y, m) => {

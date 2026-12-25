@@ -5,12 +5,15 @@
 // Espera un lugar libre antes de seguir y lo suelta al salir el proceso. Un lugar de un proceso muerto o de
 // más de 20 minutos se toma igual. TURNOS_GPU=1 cambia la cantidad. Por orden de llegada (espera-*.json): antes ganaba el que
 // justo preguntaba, y con seis agentes una captura esperó 40 minutos sin turno.
+// Tampoco arranca otro navegador con menos de 6 GB libres (cada uno usa de 1,5 a 3): el 25/12 quedó 1,3 GB. RAM_MIN=0 lo apaga.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "cache", "turnos-gpu");
 const lugares = Math.max(1, +(process.env.TURNOS_GPU || 2));
+const RAM_MIN = +(process.env.RAM_MIN ?? 6) * 2 ** 30;
 const vivo = (pid) => {
   try {
     process.kill(pid, 0);
@@ -49,7 +52,7 @@ if (process.env.GPU) {
     return k;
   };
   while (!mio) {
-    const turno = antes() < lugares;
+    const turno = antes() < lugares && os.freemem() >= RAM_MIN;
     for (let i = 0; turno && i < lugares && !mio; i++) {
       const f = path.join(dir, `lugar-${i}.json`);
       if (fs.existsSync(f) && vencido(f)) fs.rmSync(f, { force: true });

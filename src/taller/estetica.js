@@ -6,18 +6,25 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const OPCIONES = {
   acabado: { label: "Terminación", levels: ["Brillante", "Metalizada", "Perlada", "Mate"] },
   tonos: { label: "Dos tonos", levels: ["Un solo color", "Techo", "Parte de abajo"] },
-  vinilo: { label: "Vinilo", levels: ["Sin vinilo", "Franja central", "Doble franja", "Celeste y blanca", "Lateral", "Cuña", "Ajedrez"] },
-  llanta: { label: "Llantas", levels: ["De fábrica", "Cinco rayos", "Diez rayos", "Malla", "Rayos en Y", "Clásica"] },
+  vinilo: { label: "Vinilo", levels: ["Sin vinilo", "Franja central", "Doble franja", "Celeste y blanca", "Lateral", "Cuña", "Ajedrez", "Fileteado", "Llamas", "Camuflado"] },
+  llanta: { label: "Llantas", levels: ["De fábrica", "Cinco rayos", "Diez rayos", "Malla", "Rayos en Y", "Clásica", "Tres rayos", "Turbina", "Rally", "Chapa con taza", "Multirrayo", "Cuatro rayos"] },
   rodado: { label: "Rodado", levels: ["De fábrica", "Una pulgada más", "Dos pulgadas más", "Tres pulgadas más"] },
   labio: { label: "Labio delantero", levels: ["Sin labio", "Labio", "Splitter de pista"] },
   faldon: { label: "Faldones", levels: ["Sin faldones", "Del color del auto", "Negros, con aleta"] },
   difusor: { label: "Difusor", levels: ["Sin difusor", "Con aletas"] },
-  ala: { label: "Alerón", levels: ["Según la puesta a punto", "Sin alerón", "Discreto", "Deportivo", "De competición"] },
-  toma: { label: "Capó", levels: ["De fábrica", "Toma de aire", "Ventilaciones"] },
-  cano: { label: "Salida de escape", levels: ["De fábrica", "Simple", "Doble", "Lateral"] },
+  ala: { label: "Alerón", levels: ["Según la puesta a punto", "Sin alerón", "Discreto", "Deportivo", "De competición", "Cola de pato", "Turismo de carretera"] },
+  toma: { label: "Capó", levels: ["De fábrica", "Toma de aire", "Ventilaciones", "Toma grande", "Trompetas"] },
+  cano: { label: "Salida de escape", levels: ["De fábrica", "Simple", "Doble", "Lateral", "Boca ancha", "Doble al medio"] },
   polarizado: { label: "Vidrios", levels: ["Claros", "Polarizado suave", "Polarizado medio", "Polarizado oscuro"] },
   opticas: { label: "Ópticas", levels: ["De fábrica", "Ahumadas", "Oscuras"] },
-  neon: { label: "Luz baja", levels: ["Apagada", "Prendida"] },
+  neon: { label: "Luz baja", levels: ["Apagada", "Prendida", "Respira", "Titila"] },
+  auxiliares: { label: "Faros auxiliares", levels: ["Sin auxiliares", "Dos redondos", "Cuatro redondos", "Barra larga"] },
+  barrero: { label: "Barreros", levels: ["Sin barreros", "Negros", "Rojos", "Blancos"] },
+  portaequipaje: { label: "Portaequipaje", levels: ["Sin portaequipaje", "Barras", "Parrilla", "Parrilla cargada"] },
+  enganche: { label: "Enganche", levels: ["Sin enganche", "Bocha"] },
+  butaca: { label: "Butacas", levels: ["De fábrica", "Deportivas", "De competición, con jaula"] },
+  volante: { label: "Volante", levels: ["De fábrica", "Deportivo", "De madera", "Achatado"] },
+  colgante: { label: "Colgante del espejo", levels: ["Nada", "Cinta roja", "Dados", "Banderín", "Rosario"] },
 };
 /** [mínimo, máximo, paso] y cómo se lee. */
 export const MEDIDAS = {
@@ -28,10 +35,11 @@ export const MEDIDAS = {
 export const COLORES = {
   color: { label: "Color" },
   color2: { label: "Segundo color", solo: (e) => e.tonos > 0 },
-  colorVinilo: { label: "Color del vinilo", solo: (e) => e.vinilo > 0 && e.vinilo !== 3 },
+  colorVinilo: { label: "Color del vinilo", solo: (e) => e.vinilo > 0 && ![3, 7].includes(e.vinilo) },
   colorLlanta: { label: "Color de las llantas" },
   colorFreno: { label: "Color de los calipers" },
   colorNeon: { label: "Color de la luz", solo: (e) => e.neon > 0 },
+  tapizado: { label: "Color del tapizado" },
 };
 export const MUESTRAS = {
   color: [0xffae06, 0xd4562b, 0xb3272d, 0x6d1f2b, 0x7b3f8c, 0x1f3a63, 0x2f6f9f, 0x5fb0d6, 0x1f6f63, 0x2d5b3f, 0xa8b531, 0xc9b68a, 0xe9ebec, 0xb4babd, 0x6b7176, 0x2b2f36, 0x0c0d0f],
@@ -40,6 +48,7 @@ export const MUESTRAS = {
   colorLlanta: [0xb9bdc1, 0x6b7176, 0x33363a, 0x0f1012, 0xf0f1f1, 0xb08a4a, 0x8a5a33, 0xb3272d, 0x1f3a63, 0x3d6b4c],
   colorFreno: [0x33363a, 0xb3141c, 0xf2b705, 0x1d56a5, 0x2f8f46, 0xe2621b, 0xe9ebec],
   colorNeon: [0x2f7bff, 0x19d3ff, 0x27e07a, 0xffffff, 0xffb02a, 0xff5a1f, 0xff2438, 0xb04bff],
+  tapizado: [0x3a3d43, 0x17181a, 0x6b675f, 0xc9b68a, 0x6d5236, 0x4a2f22, 0x8f1f24, 0x1f3a63, 0x2d5b3f],
 };
 export const FABRICA = Object.freeze({
   ...Object.fromEntries(Object.keys(OPCIONES).map((k) => [k, 0])),
@@ -81,6 +90,10 @@ export const JUEGOS = {
   Pista: JUEGO({ vinilo: 5, colorVinilo: 0xe9ebec, numero: "17", llanta: 4, rodado: 2, colorLlanta: 0x0f1012, colorFreno: 0xf2b705, labio: 2, faldon: 2, difusor: 1, ala: 4, toma: 2, cano: 2, caida: 3, trocha: 20 }),
   Picadas: JUEGO({ acabado: 3, tonos: 1, color2: 0x0c0d0f, llanta: 1, rodado: 1, colorLlanta: 0x0f1012, colorFreno: 0xb3141c, toma: 1, cano: 3, ala: 2, polarizado: 3, opticas: 2 }),
   Clásico: JUEGO({ tonos: 1, color2: 0xe8dcc0, vinilo: 2, colorVinilo: 0xe8dcc0, llanta: 5, rodado: 1, colorLlanta: 0xb9bdc1, cano: 2 }),
+  Rutero: JUEGO({ acabado: 1, llanta: 8, rodado: 1, colorLlanta: 0xf0f1f1, auxiliares: 2, barrero: 2, portaequipaje: 2, enganche: 1, cano: 1, colgante: 1 }),
+  "De barrio": JUEGO({ vinilo: 7, llanta: 9, rodado: 1, colorLlanta: 0xb9bdc1, ala: 5, cano: 5, polarizado: 1, volante: 2, colgante: 2, tapizado: 0x8f1f24 }),
+  Turismo: JUEGO({ vinilo: 1, colorVinilo: 0xe9ebec, numero: "7", llanta: 6, rodado: 2, colorLlanta: 0x33363a, colorFreno: 0xf2b705, labio: 2, faldon: 2, ala: 6, toma: 3, cano: 3, butaca: 2, volante: 3, caida: 2, trocha: 20 }),
+  Turbo: JUEGO({ llanta: 11, rodado: 1, colorFreno: 0xb3141c, labio: 1, ala: 2, cano: 1, butaca: 1, volante: 1 }),
   Noche: JUEGO({ acabado: 2, llanta: 3, rodado: 3, colorLlanta: 0xb08a4a, colorFreno: 0xb3141c, labio: 1, faldon: 1, difusor: 1, ala: 3, cano: 2, polarizado: 3, opticas: 1, neon: 1, colorNeon: 0x2f7bff, caida: 2, trocha: 10 }),
 };
 
@@ -104,5 +117,7 @@ export function ponEstetica(modelo, cambio) {
   } catch {}
   return e;
 }
+/** Lo de adentro: lo que mira interior.js. */
+export const gustoDe = (e) => ({ butaca: e.butaca, volante: e.volante, colgante: e.colgante, tapizado: e.tapizado });
 /** El alerón que se dibuja: el elegido o, si no se eligió, el de la puesta a punto (tune.js: 0, chico, grande). */
 export const alaDe = (e, aleron = 0) => (e.ala ? e.ala - 1 : [0, 1, 3][aleron] || 0);

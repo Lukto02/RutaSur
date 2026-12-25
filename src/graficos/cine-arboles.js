@@ -1,106 +1,29 @@
 // Las copas y los troncos en Ultra (cine.js): hojas finas en ramitas, cada una con su inclinación, luz que las atraviesa a contraluz,
 // viento y corteza con relieve. Misma geometría, instancias y sombras que en los demás perfiles.
 import * as T from "three";
+import { dibujaHojas } from "../vegetacion/hojas-textura.js";
 
-let hojas = null,
-  tumbo = null;
+let hojas = null;
 const reloj = { get value() { return (performance.now() / 1000) % 3600; } };
-/** Dos lienzos con el mismo dibujo: el color de cada hoja y, en el otro, para dónde está volcada (r, g). */
+/** El mismo dibujo de foliage.js con más puntos y otro con para dónde está volcada cada hoja (r, g). */
 function dibuja() {
-  if (hojas) return;
-  const S = 1024,
-    lienzo = () => {
-      const c = document.createElement("canvas").getContext("2d");
-      c.canvas.width = c.canvas.height = S;
-      return c;
-    },
-    a = lienzo(),
-    b = lienzo();
-  b.fillStyle = "rgb(128,128,128)";
-  b.fillRect(0, 0, S, S);
-  let s = 90210;
-  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const hoja = (x, y, ang, L, luz) => {
-    const W = L * (0.3 + 0.16 * r()),
-      tx = Math.floor(128 + 120 * (r() * 2 - 1)),
-      ty = Math.floor(150 + 100 * (r() * 2 - 1)),
-      h = 74 + r() * 30,
-      sat = 12 + r() * 18;
-    for (const c of [a, b]) {
-      c.save();
-      c.translate(x, y);
-      c.rotate(ang);
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.bezierCurveTo(L * 0.25, -W, L * 0.7, -W * 0.8, L, 0);
-      c.bezierCurveTo(L * 0.7, W * 0.8, L * 0.25, W, 0, 0);
-      c.fillStyle = c === a ? `hsl(${h},${sat}%,${luz}%)` : `rgb(${tx},${ty},128)`;
-      c.fill();
-      if (c === a) {
-        // Media hoja en penumbra y la nervadura clara.
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.bezierCurveTo(L * 0.25, W, L * 0.7, W * 0.8, L, 0);
-        c.fillStyle = `hsla(${h + 8},${sat}%,${luz * 0.72}%,.55)`;
-        c.fill();
-        c.strokeStyle = `hsla(${h - 10},${sat}%,${Math.min(92, luz * 1.2)}%,.6)`;
-        c.lineWidth = 1.3;
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.lineTo(L * 0.95, 0);
-        c.stroke();
-      }
-      c.restore();
-    }
-  };
-  // Ramitas del centro hacia afuera, de atrás (oscuras) para adelante (claras).
-  for (let n = 0; n < 150; n++) {
-    const capa = n / 150,
-      t = r() * Math.PI * 2,
-      d0 = 400 * Math.sqrt(r()) * (0.88 + 0.12 * Math.cos(t * 5)),
-      dir = t + (r() - 0.5) * 1.6,
-      largo = 90 + 70 * r();
-    let x = S / 2 + Math.cos(t) * d0 - Math.cos(dir) * largo * 0.5,
-      y = S / 2 + Math.sin(t) * d0 - Math.sin(dir) * largo * 0.5,
-      a0 = dir;
-    a.strokeStyle = "hsl(45,14%,34%)";
-    a.lineWidth = 3;
-    a.beginPath();
-    a.moveTo(x, y);
-    const pasos = 7;
-    for (let k = 0; k <= pasos; k++) {
-      a0 += (r() - 0.5) * 0.3;
-      x += (Math.cos(a0) * largo) / pasos;
-      y += (Math.sin(a0) * largo) / pasos;
-      a.lineTo(x, y);
-    }
-    a.stroke();
-    x -= Math.cos(a0) * largo;
-    y -= Math.sin(a0) * largo;
-    for (let k = 0; k <= pasos; k++) {
-      x += (Math.cos(a0) * largo) / pasos;
-      y += (Math.sin(a0) * largo) / pasos;
-      if (Math.hypot(x - S / 2, y - S / 2) > 470) break;
-      const luz = 40 + 26 * capa + 16 * r() + (S / 2 - y) * 0.015;
-      for (const lado of [-1, 1]) hoja(x, y, a0 + lado * (0.6 + 0.6 * r()), 30 + 24 * r(), luz);
-    }
-  }
-  const tex = (c, srgb) => {
-    const q = new T.CanvasTexture(c.canvas);
-    if (srgb) q.colorSpace = T.SRGBColorSpace;
+  if (hojas) return hojas;
+  const d = dibujaHojas(640, true);
+  hojas = [d.color, d.vuelco].map((c, k) => {
+    const q = new T.CanvasTexture(c);
+    if (!k) q.colorSpace = T.SRGBColorSpace;
     q.anisotropy = 4;
     return q;
-  };
-  hojas = tex(a, true);
-  tumbo = tex(b, false);
+  });
+  return hojas;
 }
 const pon = (f, de, a) => {
   if (!f.includes(de)) console.warn("cine-arboles: falta el ancla", de);
   return f.replace(de, a);
 };
 export function hojasCine(shader) {
-  dibuja();
-  Object.assign(shader.uniforms, { hojasFinas: { value: hojas }, hojasTumbo: { value: tumbo }, cineReloj: reloj });
+  const [finas, tumbo] = dibuja();
+  Object.assign(shader.uniforms, { hojasFinas: { value: finas }, hojasTumbo: { value: tumbo }, cineReloj: reloj });
   // Viento: la copa entera se mece y cada ramillete tiembla aparte. En unidades de la mata (radio 1).
   shader.vertexShader =
     "uniform float cineReloj;\n" +
@@ -115,18 +38,15 @@ export function hojasCine(shader) {
 #include <project_vertex>`,
     );
   let f = "uniform sampler2D hojasFinas, hojasTumbo;\n" + shader.fragmentShader;
-  f = pon(f, "#include <map_fragment>", "vec4 sampledDiffuseColor=texture2D(hojasFinas,vMapUv); diffuseColor*=sampledDiffuseColor;");
-  f = f.replace("length(dFdy(vMapUv))) * 256.)", "length(dFdy(vMapUv))) * 420.)");
-  f = pon(f, "vec3 nonPerturbedNormal = normal;", "vec3 nonPerturbedNormal = normal;\nnormal=normalize(normal+vec3(texture2D(hojasTumbo,vMapUv).rg*2.-1.,.1)*.75);");
+  f = pon(f, "texture2D(map, (vMapUv", "texture2D(hojasFinas, (vMapUv");
+  f = pon(f, "vec3 nonPerturbedNormal = normal;", "vec3 nonPerturbedNormal = normal;\nnormal=normalize(normal+vec3(texture2D(hojasTumbo,(vMapUv+vCasilla)/vec2(3.,2.)).rg*2.-1.,.1)*.75);");
   shader.fragmentShader = pon(
     f,
     "#include <lights_fragment_end>",
     `#include <lights_fragment_end>
 #if NUM_SUN_LIGHTS > 0
- { // Contraluz: la hoja iluminada de atrás se ve amarilla verdosa, sobre todo mirando hacia el sol.
+ { // El contraluz es de foliage.js, en todos los perfiles; acá, sólo el brillo de la hoja lustrosa.
    vec3 L=sunLights[0].direction,V=normalize(vViewPosition);
-   float k=pow(max(dot(-V,L),0.),3.),atras=max(-dot(nonPerturbedNormal,L),0.);
-   reflectedLight.directDiffuse+=directLight.color*RECIPROCAL_PI*diffuseColor.rgb*vec3(1.35,1.2,.4)*(.3*atras+1.1*k);
    float nh=max(dot(normal,normalize(L+V)),0.);
    reflectedLight.directDiffuse+=directLight.color*.018*pow(nh,14.)*max(dot(normal,L),0.); }
 #endif`,

@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- El viaje por satélite solo, sin el juego: survey/viaje-lento.mjs. Los elementos son los de index.html. -->
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <style>body { background: #7b8a6a; }</style>
+  </head>
+  <body>
+    <div id="flight">
+      <canvas id="swoop"></canvas>
+      <div id="flightCard" style="visibility: hidden"><h1 id="flightTitle"></h1><p id="flightSub"></p><div class="bar"><u id="flightBar"></u></div><small id="flightStep"></small></div>
+    </div>
+    <script type="module">
+      import { Flight } from "/src/viajes/swoop.js";
+      const q = new URLSearchParams(location.search),
+        par = (k) => q.get(k).split(",").map(Number),
+        [a, b] = [par("de"), par("a")],
+        carga = +q.get("carga"),
+        f = new Flight(() => {});
+      f.start({ lat: a[0], lon: a[1], ...(q.get("zoom") ? { zoom: +q.get("zoom") } : {}) }, { lat: b[0], lon: b[1] }, "Prueba", "");
+      const t0 = (globalThis.__t0 = performance.now()),
+        falta = setInterval(() => f.progress(0, "", Math.max(1.2, carga - (performance.now() - t0) / 1000)), 500);
+      setTimeout(async () => {
+        clearInterval(falta);
+        globalThis.__llega = await f.land(...b);
+      }, carga * 1000);
+    </script>
+  </body>
+</html>

@@ -13,11 +13,13 @@
 // un cuadro; esto y lo que sigue, por minuto) contra lo fijo, el tránsito, entre ellos y con vos; duración, cómo termina, apariciones y desapariciones a la vista,
 // saltos de posición, velocidad máxima del patrullero (km/h), microsegundos de police.js por cuadro (para comparar costos, HILOS=1: con varios
 // a la vez se pisan y da el doble).
+let segP = 0; // segundos de patrulla en total: las trabas se comparan por eso, no por corrida
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { writeFileSync, writeSync } from "node:fs";
 import { cpus } from "node:os";
+import { PROPIOS } from "../src/vehiculos/garaje.js";
 
-const AUTOS = ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"],
+const AUTOS = PROPIOS,
   CIUDADES = ["rosario", "mendoza", "palermo", "cordoba", "laplata"];
 const lista = (v, s) => (process.env[v] ? process.env[v].split(",") : s);
 
@@ -407,7 +409,7 @@ if (isMainThread) {
         const d = Math.hypot(o.x - me.x, o.z - me.z), vis = d < 260 && ((o.x - eye.x) * eye.fx + (o.z - eye.z) * eye.fz) / (Math.hypot(o.x - eye.x, o.z - eye.z) || 1) > 0.5 && clear(w, eye.x, eye.z, o.x, o.z);
         if (!city.cars.includes(o)) { if (vis) r.desap++; continue; }
         if (Math.hypot(o.x - x, o.z - z) > Math.hypot(vx, vz) * dt * 1.6 + 1.5) (r.saltos += vis ? 1 : 0);
-        if (!o.hunt && !o.wrecked) continue;
+        if (!o.hunt && !o.wrecked) continue; segP += dt;
         r.vmaxP = Math.max(r.vmaxP, Math.hypot(o.vx, o.vz) * 3.6);
         const golpe = Math.hypot(o.vx - vx, o.vz - vz);
         if (golpe > 3 && !(t - o.golpeT < 0.4)) {
@@ -418,7 +420,7 @@ if (isMainThread) {
           if (d < 6) r.vos++; else if (otro) otro.cop ? r.entre++ : r.transito++; else r.fijo++;
         }
         const m = o.medidor || (o.medidor = { rev: 0, giro: 0, x: o.x, z: o.z, h: o.h, t });
-        if (o.rev > 0 && !(m.rev > 0)) { r.trabas++; if (process.env.TRABAS) { const e = nearestEdge(city.graph, o.x, o.z, 40, 0), ob = w.obstacles(o.x, o.z, 4).length, cer = city.cars.filter((a) => a !== o && Math.hypot(a.x - o.x, a.z - o.z) < 8).map((a) => (a.cop ? "cop" : a.kind)); writeSync(1, `traba ${lugar} ${auto} ${semilla} t ${t.toFixed(1)} #${o.id} ${o.movil || ""} a ${d | 0} m ${e?.e.kind}${e?.e.ramp ? " rampa" : ""} ${e?.d.toFixed(1)}/${e?.e.w.toFixed(1)} rel ${wrap(Math.atan2(me.x - o.x, -(me.z - o.z)) - o.h).toFixed(1)} fijos ${ob} cerca ${cer} yo ${(v * 3.6) | 0} ${o.maniobra?.tipo || ""} ${o.larga > 0 ? "larga" : ""} ${o.puesto} ${police.seen ? "ve" : "no ve"} lat ${e ? (o.h ? Math.cos(o.h - Math.atan2(e.e.ux, -e.e.uz)) * (e.e.oneway || 1) : 0).toFixed(1) : ""}\n`); } }
+        if (o.flanco) m.fl = t; if (o.v > 4) m.v = o.v * 3.6; if (o.rev > 0 && !(m.rev > 0)) { r.trabas++; if (process.env.TRABAS) { const e = nearestEdge(city.graph, o.x, o.z, 40, 0), ob = w.obstacles(o.x, o.z, 4).length, cer = city.cars.filter((a) => a !== o && Math.hypot(a.x - o.x, a.z - o.z) < 8).map((a) => (a.cop ? "cop" : a.kind)); writeSync(1, `traba ${lugar} ${auto} ${semilla} t ${t.toFixed(1)} #${o.id} ${o.movil || ""} a ${d | 0} m ${e?.e.kind}${e?.e.ramp ? " rampa" : ""} ${e?.d.toFixed(1)}/${e?.e.w.toFixed(1)} rel ${wrap(Math.atan2(me.x - o.x, -(me.z - o.z)) - o.h).toFixed(1)} fijos ${ob} cerca ${cer} yo ${(v * 3.6) | 0} ${o.maniobra?.tipo || ""} ${o.larga > 0 ? "larga" : ""} ${o.puesto} ${o.flanco ? "FLANCO" : m.fl ? "flancoHace" + (t - m.fl).toFixed(0) : ""} v${m.v | 0} #ord${o.orden} ${o.huella ? "huella" : ""} n${police.active.length} v${(o.golpeV ?? 0)|0} ${police.seen ? "ve" : "no ve"} lat ${e ? (o.h ? Math.cos(o.h - Math.atan2(e.e.ux, -e.e.uz)) * (e.e.oneway || 1) : 0).toFixed(1) : ""}\n`); } }
         m.rev = o.rev;
         m.giro += wrap(o.h - m.h);
         m.h = o.h;
@@ -465,7 +467,7 @@ if (isMainThread) {
         break;
       }
     }
-    r.visto *= 100 / (nd || 1); r.cerca30 *= 100 / (nd || 1); r.media /= nd || 1; r.yo /= n || 1; r.us = (us * 1000) / (n || 1);
+    r.visto *= 100 / (nd || 1); r.cerca30 *= 100 / (nd || 1); r.media /= nd || 1; r.yo /= n || 1; r.us = (us * 1000) / (n || 1); if (process.env.TRABAS) writeSync(1, `patrulla ${segP | 0} s\n`); segP = 0;
     return r;
   }
   parentPort.on("message", (j) => parentPort.postMessage(correr(j)));

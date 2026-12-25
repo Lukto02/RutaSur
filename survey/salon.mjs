@@ -4,6 +4,7 @@ import "./turno-gpu.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { PROPIOS } from "../src/vehiculos/garaje.js";
 const [dir, lista] = process.argv.slice(2);
 mkdirSync(dir, { recursive: true });
 const b = await chromium.launch({ args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
@@ -12,7 +13,7 @@ p.on("pageerror", (e) => console.log("ERROR", e.message));
 await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=-34.5795&lon=-61.0915&calidad=alta&hora=15`, { waitUntil: "commit", timeout: 60000 });
 await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__ownModel, undefined, { timeout: 150000 });
 await p.waitForTimeout(5000);
-const autos = lista ? lista.split(",") : ["gol", "p208", "r12", "uno", "corolla", "hilux", "ka", "p504", "furgon"];
+const autos = lista ? lista.split(",") : [...PROPIOS, "ka"];
 for (const n of autos) {
   await p.evaluate((n) => __elegir(n), n);
   await p.waitForTimeout(1200);

@@ -24,6 +24,8 @@ export const STOCK = Object.freeze({ motor: 0, escape: 0, peso: 0, frenos: 0, go
 export const PRESETS = {
   Calle: STOCK,
   Pista: { motor: 2, escape: 0, peso: 2, frenos: 3, gomas: 3, traccion: 0, aleron: 2, tc: 1, altura: -50, dureza: 0.7, caja: 0.1, direccion: 0.4, balance: 0.2 },
+  // Lo que traían los chicos con turbo de los 90. En el Uno da unos 105 CV y 170 Nm (la Turbo i.e. declaraba 118 y 161).
+  Turbo: { motor: 3, escape: 0, peso: 0, frenos: 2, gomas: 1, traccion: 0, aleron: 0, tc: 0, altura: -20, dureza: 0.3, caja: 0, direccion: 0.2, balance: 0 },
   Picadas: { motor: 3, escape: 2, peso: 3, frenos: 2, gomas: 2, traccion: 3, aleron: 0, tc: 1, altura: -20, dureza: 0.2, caja: 0.3, direccion: 0, balance: 0 },
   Rally: { motor: 2, escape: 2, peso: 1, frenos: 2, gomas: 4, traccion: 3, aleron: 1, tc: 0, altura: 50, dureza: 0, caja: 0.4, direccion: 0.5, balance: 0.3 },
   Derrape: { motor: 2, escape: 2, peso: 2, frenos: 1, gomas: 0, traccion: 2, aleron: 1, tc: 0, altura: -30, dureza: 0.6, caja: 0.4, direccion: 1, balance: 1 },

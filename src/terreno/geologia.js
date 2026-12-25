@@ -16,7 +16,8 @@ export const ROCAS = {
   granito: { color: 0x9a917f, color2: 0x857d70, estrato: 0.05, umbral: 0.13, foto: 0.15, forma: 0 },
   granodiorita: { color: 0x8f8d87, color2: 0x7b7a74, estrato: 0.1, umbral: 0.3, foto: 0.15, forma: 0 },
   arenisca: { color: 0x9b5a40, color2: 0xba8a66, estrato: 0.95, umbral: 0.15, foto: 0.3, forma: 1 },
-  multicolor: { color: 0x9c6a54, color2: 0xb8a483, estrato: 1, umbral: 0.13, foto: 0.4, forma: 1 },
+  // Fotos del Cerro de los Siete Colores: capas anaranjadas y rosadas contra otras gris verdosas. Con dos ocres salía todo del mismo tono.
+  multicolor: { color: 0xab5d42, color2: 0x9d9f8b, estrato: 1, umbral: 0.13, foto: 0.4, forma: 1 },
   ocre: { color: 0xb18e6d, color2: 0x9a735a, estrato: 0.8, umbral: 0.15, foto: 0.4, forma: 1 },
   pizarra: { color: 0x857a70, color2: 0x6f6d66, estrato: 0.6, umbral: 0.13, foto: 0.15, forma: 1 },
   volcanica: { color: 0x8b7566, color2: 0x777a70, estrato: 0.55, umbral: 0.15, foto: 0.4, forma: 1 },

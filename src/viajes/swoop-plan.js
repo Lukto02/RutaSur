@@ -2,12 +2,13 @@
 // mapa y baja sin pausas ni escalones; si la carga tarda, la bajada se estira. Al llegar, el satélite se funde con el
 // juego visto desde arriba, a la misma escala y con el mismo centro (`landing` y `heightAt` valen para los dos).
 // Acá sólo las cuentas (se prueban en node); lo dibujan swoop.worker.js y main.js (`plunge`).
-export const FADE = [16.9, 18.3]; // zooms entre los que se funden el satélite y el juego
+export const FADE = [16.9, 18.3]; // zooms entre los que se funden el juego y el satélite al subir
+export const MELT = [16.4, 18.9]; // y al llegar: más largo, para que el juego aparezca de a poco
 const START = 17, // donde el satélite sigue lo que subió la cámara del juego
   HOLD = 15.4, // hasta donde baja mientras se carga
   FAR = 14.2, // lo mismo, si todavía no está la foto de cerca
   NEAR = 14.8, // desde donde se puede empezar a llegar
-  FALL = 1.35, // zooms por segundo al llegar
+  FALL = 1, // zooms por segundo al llegar
   EASE = 0.6;
 export const EARTH = 40075016.686;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -141,7 +142,78 @@ export function landingAt(l, to, t) {
 }
 /** Los tiempos de la llegada: cuándo empieza y termina la fundida. */
 export function timing(l) {
-  l.in = Math.max(0.45 + (l.px || 0) / 700, when((t) => landing(l, t), FADE[0]));
-  l.out = Math.max(l.in + 0.7, when((t) => landing(l, t), FADE[1]));
+  l.in = Math.max(0.45 + (l.px || 0) / 700, when((t) => landing(l, t), MELT[0]));
+  l.out = Math.max(l.in + 2, when((t) => landing(l, t), MELT[1]));
   return l;
+}
+
+// ---------- Qué se ve de cada nivel mientras van llegando los cuadros ----------
+// Con la conexión lenta los cuadros llegan de a uno y cada uno se veía apenas llegaba: un rectángulo nítido con los bordes a pico sobre la
+// foto de lejos, fuera de foco. Un nivel espera a tener toda la pantalla y entra entero, fundido. Si después falta uno (la cámara se
+// movió, o ese no llega más), alrededor del hueco se va de a poco: lo que manda es cada esquina de la grilla, así dos cuadros vecinos
+// valen siempre lo mismo en el lado que comparten.
+const ENTRA = 0.6, // segundos en que aparece un nivel
+  CEDE = 0.35, // y en que una esquina se va o vuelve
+  PACIENCIA = 4, // cuánto espera a los que faltan desde que llegó el primero
+  APURO = 1.2, // lo mismo, si abajo no hay nada que mirar
+  BASTA = 0.6; // con cuántos se conforma pasado ese rato
+const suave = (x) => clamp(x, 0, 1) ** 2 * (3 - 2 * clamp(x, 0, 1));
+export class Telon {
+  constructor() {
+    this.niveles = new Map();
+  }
+  /**
+   * cuadros: los que caen en la pantalla, [[x, y, estado]] con estado 1 si está, 0 si puede llegar y -1 si ya no. abajo: si hay algo dibujado.
+   * Devuelve { abre: 0 a 1, todo: tapa la pantalla entera, esquinas: Map "x/y" → 0 a 1 }.
+   */
+  paso(id, cuadros, dt, abajo = true) {
+    let n = this.niveles.get(id);
+    if (!n) this.niveles.set(id, (n = { abre: 0, abierto: false, espera: 0, esquinas: new Map() }));
+    const hay = cuadros.filter((c) => c[2] === 1).length,
+      vienen = cuadros.filter((c) => c[2] === 0).length,
+      parte = hay / (cuadros.length || 1);
+    if (!hay) Object.assign(n, { abre: 0, abierto: false, espera: 0 });
+    else if (!n.abierto) {
+      n.espera += dt;
+      n.abierto = (!vienen && parte >= 0.5) || (n.espera > (abajo ? PACIENCIA : APURO) && parte >= BASTA);
+    }
+    const nuevas = new Map();
+    for (const [x, y, e] of cuadros)
+      for (const k of [x + "/" + y, x + 1 + "/" + y, x + "/" + (y + 1), x + 1 + "/" + (y + 1)]) nuevas.set(k, Math.min(nuevas.get(k) ?? 1, e === 1 ? 1 : 0));
+    let todo = true;
+    for (const [k, meta] of nuevas) {
+      // Todavía cerrado no se ve: las esquinas van derecho a su valor.
+      const v = n.abre > 0 ? (n.esquinas.get(k) ?? meta) : meta,
+        q = v + clamp(meta - v, -dt / CEDE, dt / CEDE);
+      nuevas.set(k, q);
+      if (q < 1) todo = false;
+    }
+    n.esquinas = nuevas;
+    // Subiendo sin nada abajo, lo cargado quedaba como un rectángulo que se achicaba: con menos de la mitad de la pantalla se va.
+    if (n.abierto && parte < 0.5) (n.abre = Math.max(0, n.abre - dt / CEDE)), (n.abierto = n.abre > 0), (n.espera = 0);
+    else if (n.abierto) n.abre = Math.min(1, n.abre + dt / ENTRA);
+    return { abre: suave(n.abre), todo: todo && n.abre >= 1 && hay === cuadros.length, parejo: todo, esquinas: nuevas };
+  }
+  abierto(id) {
+    return (this.niveles.get(id)?.abre || 0) >= 1;
+  }
+  olvida() {
+    this.niveles.clear();
+  }
+}
+/** Cuánto se ve en cada punto (0 a 255), en una grilla de n × n por cuadro: nx × ny cuadros desde (x0, y0). Se estira al dibujar. */
+export function mascara(esquinas, x0, y0, nx, ny, n = 8) {
+  const out = new Uint8ClampedArray(nx * n * ny * n),
+    e = (x, y) => suave(esquinas.get(x + "/" + y) ?? 0);
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const [a, b, c, d] = [e(x0 + i, y0 + j), e(x0 + i + 1, y0 + j), e(x0 + i, y0 + j + 1), e(x0 + i + 1, y0 + j + 1)];
+      for (let q = 0; q < n; q++)
+        for (let p = 0; p < n; p++) {
+          const u = suave((p + 0.5) / n),
+            v = suave((q + 0.5) / n);
+          out[(j * n + q) * nx * n + i * n + p] = 255 * ((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v);
+        }
+    }
+  return out;
 }

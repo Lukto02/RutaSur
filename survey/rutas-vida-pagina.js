@@ -52,7 +52,8 @@ window.ver = ({ que, noche = 0, d = 20, lado = 0.35, alto = 1.7, foto = 1 }) => 
   if (ESPECIES[que]) {
     (px = 0), (pz = 9);
     const lista = [];
-    for (const [k, e] of [que, que, que].entries()) lista.push({ especie: e, x: px + (k - 1) * 2.6, y: -0.16, z: pz, h: [0.6, 1.57, 2.5][k % 3], talla: 1, pelo: ESPECIES[e].pelos[k % ESPECIES[e].pelos.length], fase: k * 1.4, trote: k === 1 ? 0.5 : 0, cabeza: k === 2 ? 1 : 0, salto: 0 });
+    // Cinco: de frente, de perfil caminando, corriendo, pastando y echado; con pelo y manto distintos.
+    for (let k = 0; k < 5; k++) lista.push({ especie: que, x: px + (k - 2) * (0.55 + 0.95 * ESPECIES[que].L), y: -0.16, z: pz + (k % 2) * 0.8, h: [0.6, 1.57, 1.57, 2.5, 1.1][k], talla: 1, pelo: ESPECIES[que].pelos[k % ESPECIES[que].pelos.length], fase: 0.7 + k * 1.1, trote: [0, 0.32, 0.7, 0, 0][k], cabeza: k === 3 ? 1 : 0, echado: k === 4 && ESPECIES[que].echa ? 1 : 0, manto: [0, 1, 0, 2, 0][k], gusto: 0.3, salto: 0 });
     view.set(lista);
   } else [px, pz] = [LOTES[que].x, LOTES[que].z];
   const s = Math.sign(-pz) || 1;

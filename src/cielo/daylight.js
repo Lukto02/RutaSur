@@ -1,7 +1,7 @@
 // Hora del día: dirección y color del sol, cielo, niebla, exposición y cuánto es de noche.
 // main.js lo aplica (tecla N, ?hora=17.5). Agente gráficos; ver README, "Hora del día".
 import * as T from "three";
-import { nubesUniforms } from "./cine-nubes.js";
+
 import { haciaElSol } from "./sol.js";
 
 // Las horas que recorre la tecla N.
@@ -24,7 +24,7 @@ const mix3 = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
 // Colores lineales de escena (pasan por ACES). Día medido en c38 y co1; atardecer y noche, a ojo con
 // fotos de referencia: horizonte naranja, cenit azul profundo que se apaga, noche azul marino.
 const DAY = { zenith: [0.022, 0.1, 0.5], middle: [0.075, 0.25, 0.85], horizon: [0.24, 0.48, 1.05], haze: [0.38, 0.5, 0.68] };
-const DUSK = { zenith: [0.03, 0.06, 0.22], middle: [0.2, 0.17, 0.32], horizon: [1.1, 0.45, 0.16], haze: [0.6, 0.35, 0.2] };
+const DUSK = { zenith: [0.032, 0.085, 0.24], middle: [0.2, 0.215, 0.31], horizon: [1.1, 0.45, 0.16], haze: [0.6, 0.35, 0.2] };
 const NIGHT = { zenith: [0.002, 0.004, 0.012], middle: [0.004, 0.008, 0.022], horizon: [0.012, 0.016, 0.032], haze: [0.02, 0.022, 0.03] };
 
 // Intensidad del cielo HDR como luz de ambiente de día (era 0,65, main.js).
@@ -120,9 +120,9 @@ export class SkyEnv {
       keys = ["zenith", "middle", "horizon", "haze"],
       own = keys.map((k) => u[k].value.toArray());
     keys.forEach((k, i) => u[k].value.fromArray(mix3(own[i], Array(3).fill(lum(own[i])), 0.92)));
-    nubesUniforms.nubeGris.value = 0.85; // sólo hay nubes de éstas en Ultra
+    if (u.nubeGris) u.nubeGris.value = 0.85;
     const next = this.pmrem.fromScene(this.scene, 0, 1, 3000, { size: hdr.image.width / 4 });
-    nubesUniforms.nubeGris.value = 0;
+    if (u.nubeGris) u.nubeGris.value = 0;
     keys.forEach((k, i) => u[k].value.fromArray(own[i]));
     this.target?.dispose();
     this.target = next;

@@ -63,7 +63,7 @@ export function panelRally({ rally, auto, correr, marcar }) {
       el("p", "datos", `${km(s)} · ${sube < 0 ? "baja" : "sube"} ${Math.abs(Math.round(sube / 10) * 10)} m · ${s.zone}`),
       el("p", "texto", s.note),
       el("div", "cuerpo"),
-      el("div", "pie", el("p", "", mejor ? "Tu mejor tiempo con este auto: " + clockOf(mejor.t) : "Todavía no lo corriste con este auto"), go, far),
+      el("div", "pie", el("p", "", mejor ? "Tu mejor tiempo con este auto: " + clockOf(mejor.t) + (mejor.trazo ? ". Corré contra tu fantasma" : "") : "Todavía no lo corriste con este auto"), go, far),
     );
     go.focus({ preventScroll: true });
   }

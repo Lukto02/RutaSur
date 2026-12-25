@@ -122,7 +122,7 @@ export class ChoqueTransito {
     const dos = /-dos/.test(c.slot?.g?.mesh?.name || "");
     for (let i = 0; i < (dos ? 2 : 1); i++) {
       const u = 0.1 - 0.5 * i,
-        p = this.gente.nuevo(c.x + s * u, c.z - k * u, c.h),
+        p = this.gente.nuevo(c.x + s * u, c.z - k * u, c.h, "adulto"),
         adelante = 0.5 * (c.vx * s - c.vz * k),
         costado = lado * (3.1 + min(2.2, v * 0.1) + 0.9 * i);
       this.gente.list.pop();
@@ -135,8 +135,9 @@ export class ChoqueTransito {
       const r = p.ropa;
       r.paraguas = r.bolsa = r.mochila = r.pollera = r.short = r.corta = false;
       // El casco.
-      r.gorra = r.largo = true;
-      r.cosas = r.pelo = CASCOS[(c.id * 7 + i * 3) % CASCOS.length];
+      r.gorro = "casco";
+      r.cartera = false;
+      r.cosas = r.colorGorro = CASCOS[(c.id * 7 + i * 3) % CASCOS.length];
       this.gentio.push(p);
     }
   }
@@ -272,7 +273,7 @@ export class ChoqueTransito {
       k = cos(c.h),
       x = c.x - k * W + s * 0.2,
       z = c.z - s * W - k * 0.2,
-      p = this.gente.nuevo(x, z, c.h - Math.PI / 2);
+      p = this.gente.nuevo(x, z, c.h - Math.PI / 2, "adulto");
     this.gente.list.pop();
     Object.assign(p, { auto: c, paso: "sale", t: 0, h: c.h - Math.PI / 2, y: piso ? piso(x, z) : p.y, lado: -1 });
     p.ropa.paraguas = p.ropa.bolsa = p.ropa.mochila = false;

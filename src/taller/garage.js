@@ -8,7 +8,7 @@ import { contact } from "../fisica/collide.js";
 import { place } from "../fisica/rigid.js";
 import { loadModels } from "../vehiculos/models.js";
 import { OWN } from "../vehiculos/car.js";
-import { figures } from "../interfaz/menu.js";
+import { figures } from "../fisica/ficha.js";
 import { ownSpec } from "./tune.js";
 import { esteticaDe, ponEstetica } from "./estetica.js";
 import { U } from "./pintura.js";
@@ -111,7 +111,7 @@ export class Garage {
     if (plan.modo === "corte" || corta) this.fundir(0.35);
     this.acomodar();
     // La primera ficha del auto (simula el 0 a 100) tarda: que no caiga en el mismo cuadro que el panel.
-    if (!this.tibia) (this.tibia = true), setTimeout(() => figures(ownSpec(OWN.model)), 500);
+    if (!this.tibia) (this.tibia = true), setTimeout(() => figures(ownSpec(OWN.model)).t100, 500);
     return true;
   }
   /** Una vez por corte: main.js empieza de cero la cámara de seguimiento, que si no barrería media vuelta. */
@@ -232,6 +232,7 @@ export class Garage {
       }
     this.terminar();
     for (const w of wheels) w.saca &&= [0, 0, 0];
+    car.userData.vestidor?.abre(0, 0);
     this.cabeceo = null;
     const sombra = car.userData.sombra;
     if (sombra) sombra.position.y = 0.068;
@@ -332,6 +333,7 @@ export class Garage {
     }
     const V = car.userData.vestidor;
     V?.acerca(g.vuela);
+    V?.abre(g.capo, g.puerta);
     if (V) V.pulso = this.taller.gesto?.nombre === "neon" ? (g.va > 0.45 || [0.06, 0.13, 0.22, 0.3].some((x) => Math.abs(g.va - x) < 0.022) ? 1 : 0.05) : 1;
     for (const e of g.eventos) this.gesto(e);
     // La única luz de verdad del auto (el faro) hace de lámpara del galpón: sumar otra recompila todos los materiales.
@@ -431,6 +433,8 @@ export class Garage {
     camera.position.fromArray(A.pos);
     camera.lookAt(mira.fromArray(A.mira));
     camera.fov = A.fov;
+    // Entrando con la vista de arriba puesta quedaba su plano cercano, a 1,6 m: a ras del piso recortaba el cemento y asomaba el pasto de abajo.
+    camera.near = 0.08;
     this.enlace = null;
   }
   piso() {

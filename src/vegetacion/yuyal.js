@@ -14,13 +14,26 @@ const mancha = (x, z, s, k) => {
 };
 // Verde, verde oscuro, paja y el colorado del pasto en semilla.
 const TONOS = [0x7d8a60, 0x6e7c54, 0x9a9472, 0x92836c];
+// Seco: el del invierno pampeano, y todo el año el de la sierra (pajoso) y el de la estepa y el monte (coirón, gris amarillento).
+const SECO = [0x9c9270, 0x8a8260, 0xaa9d78, 0x988468],
+  COIRON = [0xa59b7a, 0x8f886c, 0xb0a27c, 0x9a8a6a];
+const entre = (a, b, t) => [16, 8, 0].reduce((s, k) => s | (Math.round(((a >> k) & 255) + (((b >> k) & 255) - ((a >> k) & 255)) * t) << k), 0);
+/** Los cuatro tonos del pasto de banquina según el bioma y el mes (1 a 12,99): verde en primavera, espigado en verano, seco de junio a septiembre. */
+export function tonosDe(id, mes) {
+  if (id === "estepa" || id === "monte") return COIRON;
+  // En el norte y el litoral el invierno seca menos.
+  const fuerza = id === "serrano" ? 0.95 : id === "chacoHumedo" || id === "campos" || id === "ibera" || id === "delta" ? 0.5 : 0.8,
+    d = Math.abs(((mes - 8 + 18) % 12) - 6), // meses hasta agosto
+    t = fuerza * Math.max(id === "serrano" ? 0.45 : 0.04, 1 - Math.max(0, d - 1.5) / 1.5);
+  return TONOS.map((c, k) => entre(c, SECO[k], Math.min(1, t)));
+}
 
 /**
  * roads: [x, z, u, v, ancho, clase] con campo (0 a 1), ancho, bridge. libre(x, z, pad): ni calzada ni lote. dentro(x, z): en la tesela.
  * alto: cuánto crece (1 = pampa). tope: cuántas matas a lo sumo; si no entran, todas más ralas (no se corta por orden).
  * Devuelve [{ x, z, w, h, color }], siempre igual para la misma calle.
  */
-export function yuyal(roads, { libre, dentro, alto = 1, tonos = TONOS, tope = 15000 }) {
+export function yuyal(roads, { libre, dentro, alto = 1, tonos = TONOS, tope = 24000 }) {
   const out = [], tramos = [];
   let area = 0;
   for (const r of roads) {
@@ -31,22 +44,23 @@ export function yuyal(roads, { libre, dentro, alto = 1, tonos = TONOS, tope = 15
     const de = (r.ancho || r[4]) / 2 + (r[5] === "motorway" ? 4.2 : 1.1), // la autopista tiene banquina asfaltada
       a = Math.max(de + 3, Math.min(hasta, de + 17) - 0.8);
     tramos.push([r, L, de, a]);
-    area += L * 2 * (Math.min(4, a - de) * 0.42 + Math.max(0, a - de - 4) * 0.2);
+    area += L * 2 * (Math.min(4, a - de) * 0.42 + Math.max(0, a - de - 4) * 0.42);
   }
   const k = Math.min(1, tope / Math.max(1, area));
   for (const [r, L, de, a] of tramos) {
-    const dx = (r[2] - r[0]) / L, dz = (r[3] - r[1]) / L, A = Math.round(r[0] * 3), B = Math.round(r[1] * 3), n = Math.round(L * 2 * (Math.min(4, a - de) * 0.42 + Math.max(0, a - de - 4) * 0.2) * k);
+    const dx = (r[2] - r[0]) / L, dz = (r[3] - r[1]) / L, A = Math.round(r[0] * 3), B = Math.round(r[1] * 3), n = Math.round(L * 2 * (Math.min(4, a - de) * 0.42 + Math.max(0, a - de - 4) * 0.42) * k);
     for (let q = 0; q < n; q++) {
-      const u = (m) => azar(A + q * 7, B - q * 13, m), cerca = u(1) < (Math.min(4, a - de) * 0.42) / (Math.min(4, a - de) * 0.42 + Math.max(0, a - de - 4) * 0.2),
+      const u = (m) => azar(A + q * 7, B - q * 13, m), cerca = u(1) < (Math.min(4, a - de) * 0.42) / (Math.min(4, a - de) * 0.42 + Math.max(0, a - de - 4) * 0.42),
         o = cerca ? de + 4 * u(2) : de + 4 + (a - de - 4) * u(2), t = L * u(3), lado = u(4) < 0.5 ? -1 : 1,
         x = r[0] + dx * t - dz * o * lado, z = r[1] + dz * t + dx * o * lado;
       if (!dentro(x, z)) continue;
       const m = mancha(x, z, 9, 1) * 0.65 + mancha(x, z, 3.1, 2) * 0.35;
-      if (u(5) > 0.45 + 1.1 * m || !libre(x, z, 0.9)) continue;
       const lejos = Math.min(1, Math.max(0, (o - de - 2.5) / 3)), // la franja cortada termina de a poco
-        h = alto * (0.16 + 0.1 * u(6) + lejos * (0.16 + 0.62 * m * (0.5 + 0.7 * u(6)))),
+        fondo = Math.min(1, Math.max(0, (o - de - 4) / Math.max(3, a - de - 6))); // y contra el alambrado es un pastizal cerrado
+      if (u(5) > 0.45 + 1.1 * m + 0.35 * fondo || !libre(x, z, 0.9)) continue;
+      const h = alto * (0.16 + 0.1 * u(6) + lejos * (0.2 + 0.3 * fondo + 0.6 * m * (0.5 + 0.7 * u(6)))),
         c = mancha(x, z, 14, 3) + (u(7) - 0.5) * 0.35;
-      out.push({ x, z, h, w: (1.1 + 1.5 * h) * (0.8 + 0.5 * u(8)), color: tonos[c < 0.42 ? 0 : c < 0.56 ? 1 : c < 0.72 || lejos < 0.6 ? 2 : 3] });
+      out.push({ x, z, h, w: (1.1 + 1.5 * h) * (0.8 + 0.5 * u(8)), color: tonos[c < 0.42 - 0.12 * fondo ? 0 : c < 0.56 - 0.2 * fondo ? 1 : c < 0.72 + 0.08 * fondo || lejos < 0.6 ? 2 : 3] });
     }
   }
   return out;

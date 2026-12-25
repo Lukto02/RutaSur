@@ -184,3 +184,20 @@ test("Donde una rama entra al puente no hay defensa ni baranda cruzando los carr
   assert.equal(faces((x, z) => z > 0 && x > 20 && x < 40), 0);
   assert.equal(faces((x, z) => z > 0 && x > 45), faces(null), "en el resto sigue igual");
 });
+
+test("En el lago no hay cono de pasto: el tablero sigue hasta la orilla y el cono queda en tierra", () => {
+  // Agua de x = -20 para la derecha; el puente de OSM arranca en x = 0, adentro del lago.
+  const q = Object.assign([-100, 0, 0, 0, 12, "primary"], { start: 0, end: 8, lengthM: 100 });
+  const r = Object.assign([0, 0, 60, 0, 12, "primary"], { bridge: 1, start: 8, end: 8, lengthM: 60, abutA: true, abutB: true });
+  const moja = (x) => x > -20,
+    nada = () => undefined;
+  stretchAbutments([q, r], nada, moja);
+  assert.equal(r.abutA, false);
+  assert.ok(q.viaduct[0] <= -20 + 100 && q.viaduct[0] > 60, String(q.viaduct));
+  const pt = (t, o, h, floor) => [q[0] + t, floor ? h : h + rise(q, t), o],
+    pasto = [];
+  q.moja = moja;
+  for (let t = 0; t < 100; t += 5) span(q, t, t + 5, pt, { quad: () => {}, tri: () => {} }, nada, { quad: (...v) => pasto.push(v), tri: () => {} });
+  assert.ok(pasto.length > 0);
+  assert.ok(pasto.every((v) => v.filter(Array.isArray).every(([x]) => x < -19)));
+});

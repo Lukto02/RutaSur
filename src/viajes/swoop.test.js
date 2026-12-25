@@ -1,7 +1,7 @@
 // El viaje por satélite (swoop-plan.js) y el camino marcado (gps.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FADE, RISE, Swoop, heightAt, landing, landingAt, merc, metres, plan, rising, timing, when } from "./swoop-plan.js";
+import { FADE, MELT, RISE, Swoop, Telon, heightAt, landing, landingAt, mascara, merc, metres, plan, rising, timing, when } from "./swoop-plan.js";
 import { Gps, follow } from "./gps.js";
 import { Graph } from "../transito/city.js";
 
@@ -79,6 +79,14 @@ test("viaje: el juego y el satélite muestran lo mismo a la misma altura", () =>
   assert.ok(Math.abs(2 * h * Math.tan(Math.PI / 6) - (720 * metres(y)) / (256 * 2 ** 17.5)) < 1e-6);
   assert.ok(Math.abs(metres(y) - 40075016 * Math.cos((ba.lat * Math.PI) / 180)) < 5);
 });
+test("viaje: el satélite se va de a poco: al menos dos segundos, venga a la velocidad que venga", () => {
+  for (const z of [14.8, 15.4, 16.2])
+    for (const v of [0, 1.2, 4.5]) {
+      const l = timing({ z, v, px: 100 });
+      assert.ok(l.out - l.in >= 2 && l.out - l.in < 3, `desde ${z} a ${v}: ${l.out - l.in} s`);
+      assert.ok(landing(l, l.in) >= MELT[0] - 0.01, "empieza en " + landing(l, l.in));
+    }
+});
 test("viaje: la subida arranca quieta y la llegada sigue con la velocidad que traía", () => {
   assert.ok(Math.abs(rising(0.01) - rising(0)) < 0.001 && Math.abs((rising(2) - rising(1.9)) * 10 + RISE) < 0.05);
   const l = { z: 15, v: 3 };
@@ -115,4 +123,50 @@ test("camino: con el destino fuera de lo cargado lleva hacia allá; al llegar av
   assert.ok(gps.info.turn?.name, JSON.stringify([gps.info, gps.path]));
   assert.equal(gps.tick(1, g, 300, 240, 300, 250), "llegaste");
   assert.equal(gps.goal, null);
+});
+
+// Los cuadros de 0 a nx y de 0 a ny; `falta` dice cuáles no están.
+const grilla = (nx, ny, falta = () => 1) => Array.from({ length: nx * ny }, (_, i) => [i % nx, Math.floor(i / nx), falta(i % nx, Math.floor(i / nx))]);
+test("viaje: un nivel entra entero, no cuadro por cuadro", () => {
+  const t = new Telon();
+  let e;
+  // Llegan de a uno, cada 0,3 s: mientras falte alguno no se ve nada.
+  for (let n = 1; n <= 11; n++) for (let k = 0; k < 18; k++) e = t.paso("12", grilla(4, 3, (x, y) => +(y * 4 + x < n)), 1 / 60);
+  assert.equal(e.abre, 0);
+  let antes = 0;
+  for (let k = 0; k < 60; k++) {
+    e = t.paso("12", grilla(4, 3), 1 / 60);
+    assert.ok(e.abre - antes < 0.06, "salto de " + (e.abre - antes));
+    antes = e.abre;
+  }
+  assert.ok(e.todo && t.abierto("12"));
+});
+test("viaje: si un cuadro no llega más, los otros no esperan para siempre", () => {
+  const t = new Telon(),
+    corre = (id, estado, s) => {
+      let e;
+      for (let k = 0; k < s * 60; k++) e = t.paso(id, grilla(4, 3, (x, y) => (x === 3 && y === 0 ? estado : 1)), 1 / 60);
+      return e;
+    };
+  assert.ok(corre("a", -1, 1).abre === 1);
+  assert.ok(corre("b", 0, 3).abre === 0 && corre("b", 0, 2).abre === 1);
+  assert.ok(!t.abierto("c") && !corre("a", -1, 1).todo);
+  // Y si lo que hay deja de tapar la pantalla, se va: no queda un rectángulo suelto.
+  for (let k = 0; k < 30; k++) t.paso("a", grilla(9, 7, (x, y) => +(x < 4 && y < 3)), 1 / 60);
+  assert.ok(!t.abierto("a") && t.paso("a", grilla(9, 7, (x, y) => +(x < 4 && y < 3)), 1 / 60).abre === 0);
+});
+test("viaje: alrededor de un hueco lo nítido se va de a poco, y vale lo mismo de los dos lados", () => {
+  const t = new Telon(),
+    falta = (x, y) => (x === 2 && y === 1 ? -1 : 1);
+  let e;
+  for (let k = 0; k < 90; k++) e = t.paso("12", grilla(5, 3, falta), 1 / 60);
+  const n = 8,
+    w = 5 * n,
+    m = mascara(e.esquinas, 0, 0, 5, 3, n);
+  let max = 0;
+  for (let y = 0; y < 3 * n; y++) for (let x = 1; x < w; x++) max = Math.max(max, Math.abs(m[y * w + x] - m[y * w + x - 1]));
+  // Con los bordes a pico era 255.
+  assert.ok(max < 60, "salto de " + max);
+  for (let y = n; y < 2 * n; y++) for (let x = 2 * n; x < 3 * n; x++) assert.ok(m[y * w + x] < 3);
+  assert.equal(m[0], 255);
 });

@@ -517,15 +517,28 @@ input.muestra::-webkit-color-swatch {
 /* Con muchas solapas (el taller) la tira corre por abajo de las teclas, que quedan en las puntas. */
 .tira kbd {
   position: sticky;
-  left: var(--e1);
+  left: 0;
   z-index: 1;
   background: var(--panel);
   box-shadow: -1rem 0 0 0.5rem var(--panel);
 }
 .tira kbd ~ button ~ kbd {
   left: auto;
-  right: var(--e1);
+  right: 0;
   box-shadow: 1rem 0 0 0.5rem var(--panel);
+}
+/* Si hay más a la derecha, la que asoma se va apagando: cortada a pico contra la tecla parecía un error. */
+.tira button.tapada {
+  opacity: 0;
+}
+.tira.sigue kbd ~ button ~ kbd::after {
+  content: "";
+  position: absolute;
+  inset-block: -0.5rem;
+  right: 100%;
+  width: 2.2rem;
+  background: linear-gradient(90deg, #14161700, var(--panel) 80%);
+  pointer-events: none;
 }
 .barra {
   display: block;
@@ -552,24 +565,6 @@ input.muestra::-webkit-color-swatch {
   from {
     opacity: 0;
   }
-}
-/* Dos sombras fijas en las esquinas de abajo: los números se leen sobre un piso claro sin ponerles una caja. */
-#hud::before,
-#hud::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  bottom: 0;
-  width: 26rem;
-  height: 15rem;
-}
-#hud::before {
-  right: 0;
-  background: radial-gradient(farthest-side at 100% 100%, #000a, #0005 55%, #0000);
-}
-#hud::after {
-  left: 0;
-  background: radial-gradient(farthest-side at 0 100%, #0009, #0004 55%, #0000);
 }
 body:is(.flying, .cargando, .menu, .foto, .escena, .minimal, .photographic) #hud,
 body:is(.flying, .cargando, .menu, .foto, .escena, .minimal) #botones,
@@ -645,7 +640,8 @@ body.raton #sky {
 #mini {
   display: block;
   width: 100%;
-  background: #17191a;
+  background: #1e2122;
+  box-shadow: 0 0 0 1px #0c0d0ed9;
 }
 #place {
   display: block;
@@ -712,6 +708,17 @@ body.raton #sky {
   font-weight: var(--fuerte);
   font-variant-numeric: tabular-nums;
 }
+/* Más alta que las otras barras y con los cuartos marcados, como la aguja del tanque. */
+.medidor .barra {
+  position: relative;
+  height: 0.45rem;
+}
+.medidor .barra::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, #0000 0 calc(25% - 1px), #0c0d0e calc(25% - 1px) calc(25% + 1px), #0000 calc(25% + 1px) 25.01%);
+}
 .medidor.poco u {
   background: var(--alerta);
 }
@@ -719,81 +726,138 @@ body.raton #sky {
   background: var(--peligro);
 }
 
-/* Abajo a la derecha: el auto. */
+/* Abajo a la derecha: el auto. Un reloj: las vueltas en el arco, la velocidad en el medio y la marcha abajo (tablero.js). */
 #dash {
   position: absolute;
   right: var(--edge);
   bottom: calc(var(--edge) + 1rem);
-  width: 14.5rem;
-  text-shadow: var(--sombra);
+  width: var(--w);
+  --w: 14rem;
+  /* Sin esto, el disco de abajo (z-index -1) se iba atrás del dibujo del juego y no se veía. */
+  isolation: isolate;
+}
+/* Un disco oscuro del tamaño del arco: se lee igual sobre un piso claro al sol que de noche. */
+#dash::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--w) * -0.03);
+  left: calc(var(--w) * -0.03);
+  width: calc(var(--w) * 1.06);
+  height: calc(var(--w) * 1.06);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #0c0d0eb8 0 96%, #0c0d0e00);
+  mask: linear-gradient(#000 78%, #0000 93%);
+}
+#rpm {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  stroke-linecap: butt;
+}
+#rpm .riel-v,
+#rpm .zona,
+#rpm .va {
+  stroke-width: 7;
+}
+#rpm .riel-v {
+  stroke: #ffffff33;
+}
+#rpm .zona {
+  stroke: #f4473da6;
+}
+#rpm .va {
+  stroke: var(--texto);
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: calc(100 - 100 * var(--power, 0));
+  transition: stroke-dashoffset 90ms linear;
+}
+#rpm.red .va {
+  stroke: var(--peligro);
+}
+#rpm .raya {
+  stroke: #ffffffb3;
+  stroke-width: 2;
+}
+#rpm .chica {
+  stroke: #ffffff59;
+  stroke-width: 1.4;
+}
+#rpm .roja {
+  stroke: var(--mal);
+}
+#rpm text {
+  fill: #dfe2de;
+  stroke: none;
+  font: var(--fuerte) 12px var(--letra);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+#rpm text.roja {
+  fill: var(--mal);
+  stroke: none;
 }
 #numbers {
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  gap: var(--e3);
+  position: absolute;
+  inset: 0;
+  text-align: center;
+}
+#numbers > * {
+  position: absolute;
+  inset-inline: 0;
+  line-height: 1;
 }
 #speed {
-  font-size: 5.25rem;
+  top: 34%;
+  font-size: 4rem;
   font-weight: 650;
   font-stretch: 88%;
-  line-height: 0.76;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
-#numbers span {
-  display: grid;
-  width: 2.4rem;
+#numbers small {
+  top: 66%;
+  font-size: var(--t-chico);
+  color: #d3d6d2;
 }
 #gear {
-  font-size: var(--t-grande);
-  font-weight: 650;
-  line-height: 1;
+  top: 79%;
+  font-size: 1.85rem;
+  font-weight: var(--negra);
 }
-#numbers small {
-  font-size: var(--t-chico);
-  line-height: 1.1;
+/* Con caja manual: conviene subir o bajar un cambio. La flecha va afuera para que la marcha no se corra. */
+#gear.sube,
+#gear.baja {
+  color: var(--alerta);
 }
-/* Las vueltas: una regla con la zona roja al final. */
-#rpm {
-  position: relative;
-  height: 0.55rem;
-  margin-top: var(--e3);
-  overflow: hidden;
-  background: linear-gradient(90deg, #0000 84%, #f4473d99 84%), #0c0d0e99;
-}
-#rpm i {
+#gear:is(.sube, .baja)::after {
   position: absolute;
-  inset: 0;
-  background: var(--texto);
-  transform: translateX(calc((var(--power, 0) - 1) * 100%));
+  margin-left: 0.25em;
 }
-#rpm.red i {
-  background: var(--peligro);
+#gear.sube::after {
+  content: "↑";
 }
-#rpm::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(90deg, #0000 0 calc(12.5% - 2px), #0c0d0e calc(12.5% - 2px) 12.5%);
+#gear.baja::after {
+  content: "↓";
 }
 /* La máxima, como el cartel. Aparece al cambiar y si te pasás. */
 #limit {
   position: absolute;
-  right: calc(100% + var(--e2));
-  bottom: 0;
+  right: calc(100% + var(--e3));
+  bottom: 0.4rem;
   display: grid;
   place-content: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  border: 0.42rem solid #cf2027;
+  width: 3.75rem;
+  height: 3.75rem;
+  border: 0.44rem solid #cf2027;
   border-radius: 50%;
   color: #111;
   background: white;
   font-size: 1.35rem;
   font-weight: var(--negra);
   font-stretch: 85%;
-  text-shadow: none;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1px #ffffffd9, 0 1px 6px #0009;
   opacity: 0;
   transition: opacity var(--d3);
 }
@@ -892,12 +956,14 @@ body.raton #sky {
   font-size: var(--t-medio);
   font-weight: var(--fuerte);
 }
-#raceNumbers {
+#raceNumbers,
+#raceRespeto {
   font-weight: var(--fuerte);
   font-variant-numeric: tabular-nums;
 }
 #raceMore,
-#raceBest {
+#raceBest,
+#racePie {
   font-size: var(--t-chico);
   color: var(--tenue);
 }
@@ -942,7 +1008,8 @@ body.raton #sky {
 #hud:has(#lap:not([hidden])) #sky {
   display: none;
 }
-body.raton #lap {
+body.raton #lap,
+body:has(#botones:focus-within) #lap {
   top: calc(var(--edge) + 3.2rem);
 }
 #lapTime {
@@ -1086,6 +1153,12 @@ body.raton #lap {
 }
 #keys i {
   font-style: normal;
+}
+/* Las de la caja, sólo con la caja que las usa; y para que entren, sin las otras. */
+#keys:not([data-caja="secuencial"], [data-caja="manual"]) .con-caja,
+#keys:not([data-caja="manual"]) .con-embrague,
+#keys:is([data-caja="secuencial"], [data-caja="manual"]) .extra {
+  display: none;
 }
 #keys.off,
 #prompt:not([hidden]) ~ #keys,
@@ -1582,6 +1655,26 @@ body[data-usa="mando"] #mira {
   font-weight: var(--fuerte);
 }
 
+/* Picadas: cuánto falta para el escalón que sigue, y las marcas. */
+[data-pane="picadas"] .curso {
+  margin-top: var(--e3);
+}
+[data-pane="picadas"] .curso b {
+  margin-bottom: var(--e2);
+  font-size: var(--t-medio);
+}
+[data-pane="picadas"] .curso .barra {
+  margin-bottom: var(--e2);
+}
+#picMarcas {
+  padding: 0 var(--e4);
+}
+
+.hoja .cabeza h2 {
+  margin: 0;
+  color: var(--texto);
+}
+
 /* Controles y créditos: una hoja para leer. */
 .hoja {
   display: flex;
@@ -1601,26 +1694,36 @@ body[data-usa="mando"] #mira {
   margin: var(--e4) 0 var(--e2);
   font-size: var(--t-medio) !important;
 }
-#binds {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
-  align-content: start;
-  gap: 0 var(--e7);
+/* En columnas: un grupo corto deja lugar al que sigue abajo, y entra todo sin correr la hoja. */
+.columnas {
+  columns: 23rem 3;
+  column-gap: var(--e7);
+}
+.columnas > div {
+  break-inside: avoid;
+  padding-bottom: var(--e5);
 }
 .atajo {
   display: grid;
-  grid-template-columns: 1fr 9rem 5.5rem;
+  grid-template-columns: 1fr 7.2rem 4.6rem;
   align-items: center;
   gap: var(--e3);
   min-height: 2.35rem;
+  padding-block: 0.3rem;
+  line-height: 1.25;
   border-bottom: 1px solid var(--linea);
+}
+.atajo div small {
+  display: block;
+  font-size: var(--t-chico);
+  color: var(--tenue);
 }
 .atajo span {
   display: flex;
   gap: 4px;
 }
 .atajo.cabeza {
-  min-height: 1.8rem;
+  align-items: end;
   font-size: var(--t-chico);
   color: var(--tenue);
 }
@@ -1678,6 +1781,10 @@ body[data-usa="mando"] #mira {
   display: flex;
   flex-direction: column;
   transition: opacity 0.45s;
+}
+/* Llegando, el lienzo se vuelve transparente desde el centro y atrás está el juego. */
+#flight.landing {
+  background: none;
 }
 #flight.landing :is(#flightCard, #flightCredit),
 #flight.landing::after {
@@ -1882,8 +1989,7 @@ body.adentro #menu .panel {
 /* ---------- Pantallas chicas y dedos ---------- */
 @media (max-width: 1100px) {
   /* Cámara y Mapa: no entran al lado del velocímetro. */
-  #keys span:nth-child(3),
-  #keys span:nth-child(4) {
+  #keys .extra {
     display: none;
   }
   .columna {
@@ -1928,8 +2034,11 @@ body.adentro #menu .panel {
   #pausaMenu .sep {
     margin-block: var(--e1);
   }
+  #dash {
+    --w: 12rem;
+  }
   #speed {
-    font-size: 4rem;
+    font-size: 3.4rem;
   }
   #viajes .texto {
     display: none;
@@ -1946,6 +2055,7 @@ body.adentro #menu .panel {
   #sky,
   #keys,
   #ayuda,
+  .boton kbd,
   .tira kbd {
     display: none !important;
   }
@@ -2012,17 +2122,31 @@ body.adentro #menu .panel {
     inset: auto 0 0;
     width: auto;
   }
+  /* Al azar está en la lista, al tocar el buscador: suelto quedaba abajo de Satélite y Calles. */
+  #finder:not(:focus-within) #lucky {
+    display: none;
+  }
   #layers {
-    top: 8rem;
+    top: 9.4rem;
   }
   #menu .leaflet-top.leaflet-right {
-    top: 11rem;
+    top: 12.4rem;
+  }
+  /* De quién es el mapa, arriba: abajo lo tapaban las fichas. */
+  #menu .leaflet-bottom.leaflet-right {
+    inset: 7.6rem auto auto 0;
+  }
+  #menu:is(.viajando, .corriendo) .leaflet-bottom.leaflet-right {
+    top: 0;
+  }
+  #menu .leaflet-container .leaflet-control-attribution {
+    font-size: 9px;
   }
   .lado {
     display: none;
   }
-  #binds {
-    grid-template-columns: 1fr;
+  .columnas {
+    columns: 1;
   }
   .hoja dl div {
     grid-template-columns: 1fr;

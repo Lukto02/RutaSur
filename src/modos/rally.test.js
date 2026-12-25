@@ -316,6 +316,39 @@ test("llegar manejando a una largada, y que el mundo cambie de origen", () => {
   assert.ok(Math.abs(la - at.lat) < 1e-4 && Math.abs(lo - at.lon) < 1e-4);
   assert.ok(Math.abs(q.h - at.h) < 0.35);
 });
+test("el fantasma: tu mejor pasada, por donde fue y aunque el mundo tenga otro origen; una marca de antes no lo tiene", () => {
+  const { rally, s, storage, w } = start("pintos"),
+    pasa = (r, mundo, v, mira) => {
+      const g = ghost(r, "pintos", mundo);
+      g.go();
+      g.tick(365);
+      while (r.phase === "tramo") g.move(v, v / 60), mira?.(r, g);
+      return r.result;
+    };
+  let vio = 0;
+  pasa(rally, w, 15, (r) => (vio += r.ghost ? 1 : 0));
+  assert.equal(vio, 0, "la primera, sin fantasma");
+  const marca = JSON.parse(storage.getItem("rally")).pintos.gol;
+  assert.ok(marca.trazo.length < 20000, `${marca.trazo.length} letras`);
+  // Otro día, desde otro origen y más despacio: el fantasma va por el camino, cada vez más adelante.
+  const w2 = world(s.lat[0] - 0.02, s.lon[0] + 0.02),
+    otro = new Rally({ stages: STAGES, storage });
+  let lejos = 0, ventaja = 0;
+  pasa(otro, w2, 12, (r) => {
+    const f = r.ghost;
+    if (!f) return;
+    const q = r.project(r.stage, f.x, f.z);
+    lejos = Math.max(lejos, q.d);
+    ventaja = q.s - r.s;
+  });
+  assert.ok(lejos < 1.5, `a ${lejos.toFixed(2)} m del camino`);
+  assert.ok(ventaja > 100, `le sacó ${ventaja.toFixed(0)} m`);
+  delete marca.trazo;
+  const viejo = new Rally({ stages: STAGES, storage: { getItem: () => JSON.stringify({ pintos: { gol: marca } }), setItem() {} } });
+  vio = 0;
+  pasa(viejo, w, 12, (r) => (vio += r.ghost ? 1 : 0));
+  assert.equal(vio, 0);
+});
 test("la mejor marca, por tramo y por auto, y lo guardado roto", () => {
   const { rally, s, storage, w } = start("pintos"),
     lap = (r, v, extra) => { const g = ghost(r, "pintos", w, extra); g.go(); g.tick(365); while (r.phase === "tramo") g.move(v, v / 60); return r.result; };

@@ -11,9 +11,9 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
  * vidriera arranque en la vereda y no en la altura del centro de la planta: en Bv. San Juan (Córdoba) quedaba un
  * zócalo de hormigón de hasta 2 m debajo de los locales. Va con la punta alta del tramo: con el promedio, la vereda
  * tapaba media ventana en diagonal. Baja hasta 6 pisos (arriba se completa con `rellenoPB`) y sube mientras quede el
- * alto de una puerta. Devuelve null si la vereda está a nivel (±12 cm).
+ * alto de una puerta. Devuelve null si la vereda está a nivel (±12 cm) y el piso no pasa de `tope` (techoPB).
  */
-export function pisadas(height, a, b, c, d, ox, oz, n, y, H) {
+export function pisadas(height, a, b, c, d, ox, oz, n, y, H, tope = TOPE_PB) {
   const at = (f) => height(a + (c - a) * f + ox * 0.4, b + (d - b) * f + oz * 0.4);
   const out = [];
   let level = true,
@@ -25,7 +25,7 @@ export function pisadas(height, a, b, c, d, ox, oz, n, y, H) {
     out.push(g);
     prev = next;
   }
-  return level ? null : out;
+  return level && H <= tope ? null : out;
 }
 
 /** La pisada en la parte f (0 a 1) del frente. Por lugar y no por número de tramo: quien pega afiches o carteles parte la pared en otra cantidad que
@@ -35,11 +35,13 @@ export const pisadaEn = (foot, f, y) => (foot?.length ? foot[Math.min(foot.lengt
 /**
  * Alto del dibujo de una planta baja que arranca en `lo`, con el piso de arriba en `upper` y pisos de H: el de un piso (hasta un 12 % más),
  * no lo que haya hasta arriba (las puertas salían de 4 o 5 m). Lo que sobra es pared, con pisos enteros si entran (`rellenoPB`).
+ * Una casa de un piso medida en 5 m tampoco tiene la puerta y las ventanas un 50 % más altas: pasa de `tope` y lo de arriba es pretil (Córdoba).
  */
-export const techoPB = (lo, upper, H) => (upper - lo <= H * 1.12 ? upper : lo + H);
+export const TOPE_PB = 4.2;
+export const techoPB = (lo, upper, H, tope = TOPE_PB) => (upper - lo <= Math.min(H * 1.12, tope) ? upper : lo + Math.min(H, tope));
 /** Lo que hay entre el dibujo de la planta baja y el piso de arriba: [[desde, hasta, conVentanas], ...]. */
-export function rellenoPB(lo, upper, H) {
-  const t = techoPB(lo, upper, H);
+export function rellenoPB(lo, upper, H, tope) {
+  const t = techoPB(lo, upper, H, tope);
   if (t >= upper) return [];
   const q = H > 2.2 && H < 5 ? Math.floor((upper - t + 0.05) / H) : 0,
     m = Math.min(upper, upper - q * H),

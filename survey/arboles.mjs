@@ -1,7 +1,7 @@
 // Árboles que detecta el worker de la ortofoto en cada tesela, sin casas ni calles (para comparar
 // cambios de los umbrales de copa). node survey/arboles.mjs lista.txt; cada línea: nombre i j (z14).
 // Necesita el servidor de desarrollo en http://localhost:5194.
-import { chromium } from "file:///C:/Users/lzarecki/Documents/MotoSim/RutaSur/node_modules/playwright/index.mjs";
+import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
 const list = readFileSync(process.argv[2], "utf8").trim().split("\n").map((l) => l.split(" "));
 const browser = await chromium.launch();

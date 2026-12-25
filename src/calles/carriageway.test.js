@@ -35,3 +35,17 @@ test("campo: el borde no depende de qué tesela lo pide ni de las calles repetid
     b = campoDeCalles([...m.slice(20), ...m]);
   for (let x = 500; x < 900; x += 25) assert.ok(Math.abs(a(x, 250) - b(x, 250)) < 1e-9);
 });
+
+test("autopista sin carriles en OSM: tres por mano en la ciudad, dos en el campo; con dato, el dato", () => {
+  assert.equal(carriageway("motorway", 1, 0, 0, 0).lanes, 3);
+  assert.deepEqual(carriageway("motorway", 1, 0, 0, 1), { lanes: 2, width: 9.6 });
+  assert.equal(carriageway("motorway", 1, 0, 3, 1).lanes, 3);
+});
+
+test("autopista de campo con colectoras de tierra a los lados: las dos manos son de campo; en la ciudad, no", () => {
+  const paralela = (z) => Array.from({ length: 12 }, (_, k) => [k * 100 - 600, z, k * 100 - 500, z, 7, "minor"]),
+    ruta = campoDeCalles([...paralela(45), ...paralela(-60), ...paralela(0).map((r) => [r[1], r[0], r[3], r[2], 7, "minor"])]);
+  for (const z of [-15, 15]) assert.equal(carriageway("motorway", 1, false, 0, ruta.autopista(0, z)).lanes, 2);
+  const barrio = campoDeCalles(manzanas(0).map((r) => [r[0] - 250, r[1] - 250, r[2] - 250, r[3] - 250, ...r.slice(4)]));
+  assert.equal(carriageway("motorway", 1, false, 0, barrio.autopista(0, 0)).lanes, 3);
+});

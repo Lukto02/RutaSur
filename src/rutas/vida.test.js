@@ -14,6 +14,7 @@ import { contact } from "../fisica/collide.js";
 import { Forecourt } from "../barrios/forecourt.js";
 import { City } from "../transito/city.js";
 import { Police } from "../policia/police.js";
+import { NUEVOS } from "../vehiculos/garaje.js";
 
 const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const H = 1 / 60;
@@ -75,7 +76,7 @@ function gasta(C, ciclo, secs, desde = 0) {
 // Ciudad: arranques tranquilos (1,3 m/s²) hasta 42 y un semáforo de 12 s cada 40.
 const ciudad = (t) => (t % 52 < 40 ? Math.min(42, 4 + (t % 52) * 4.7) : 0),
   ruta = () => 110;
-for (const [name, enCiudad, enRuta] of [["gol", [8, 13], [6, 8.5]], ["p208", [8, 13], [6, 8.5]], ["r12", [7, 13], [6, 10]], ["uno", [7, 12], [6, 8.5]], ["corolla", [9, 14.5], [6, 9]], ["hilux", [9, 15], [8, 11.5]], ["p504", [9, 15], [7, 10.5]], ["furgon", [8, 14], [7, 10.5]]])
+for (const [name, enCiudad, enRuta] of [["gol", [8, 13], [6, 8.5]], ["p208", [8, 13], [6, 8.5]], ["r12", [7, 13], [6, 10]], ["corolla", [9, 14.5], [6, 9]], ["hilux", [9, 15], [8, 11.5]], ["p504", [9, 15], [7, 10.5]], ["furgon", [8, 14], [7, 10.5]], ...Object.entries(NUEVOS).map(([n, { mide }]) => [n, mide.ciudad, mide.ruta])])
   test(`consumo creíble: ${name}`, () => {
     const C = specFor(name),
       a = gasta(C, ciudad, 208),
@@ -180,6 +181,16 @@ function conPeaje(options, { v = 11, carril = 0, ...ctx } = {}) {
     w = armar({ peajes: true, ...options }, { p, tolls: [t], police: { offence: (...a) => faltas.push(a) }, ...ctx });
   return { ...w, t, dibujo, faltas };
 }
+test("sin nafta y marcha atrás: con la automática el acelerador es la S; con la caja en la mano, la W, y la S sigue frenando", () => {
+  const w = { seco: true, v: 5, p: { gear: -1, vx: 0, vz: 0, h: 0 } },
+    keys = { KeyW: true, KeyS: true },
+    pide = () => Vida.prototype.mandos.call(w, keys);
+  assert.deepEqual(pide(), { ...keys, frena: 0 });
+  for (const caja of ["secuencial", "manual"]) {
+    w.p.caja = caja;
+    assert.deepEqual(pide(), { ...keys, gas: 0 }, caja);
+  }
+});
 test("el peaje respetado: con telepase se pasa a 40 sin tocar nada", () => {
   const w = conPeaje({}),
     l = w.t.lanes[0];

@@ -1,0 +1,107 @@
+// De qué color es cada lago y cada río ancho en la foto satelital del juego: Sentinel-2 cloudless 2020, de EOX (datos de Copernicus). Lo mide
+// survey/agua-foto.mjs adentro del agua del mapa y queda acá: el juego no baja nada de más, el agua no espera a la foto y dos teselas vecinas leen
+// lo mismo. Nueve letras por punto (base 36): latitud y longitud en centésimas de grado, y rojo, verde y azul de a 5.
+const LAGOS =
+  "1oc50r1201og4jq5831oj50tab51ph55jeha1po55x6611pq55q8931pt562nth1q053ahg91q456eac71q653edg91r155intk1ty5891511uv46s6b61vb46x7c71vm4qdef91vt46t6c71vy51a3a51w846x5c71wm47g5a5" +
+  "1wp4705c71x447x3841x447g3951x54774b71xf4idcb71xi4a57d81xj4mf4721xl4794b71xo47p3951xr4igae81xr49w4b61xs4ljbc71xs4iv9a61xv49q3841xw4hijie1y14ac9d71y14794b71y64z9ae91y64hjba6" +
+  "1y749f2641y749v7c61y84ij8951y94fa4531ya51q2841yf48y2531yg51t5c61yg47i4a71yg49x4b71yw4503831yx44i2621z94jv9a51zc4762621zc4kjed91zd4jobc61ze4jifgb1zu47g3621zx4jrcd71zz4fj996" +
+  "2074fs47220b4jxac520n4fm46121l4lobc721x5154932215aciqj2294i3ad722a4l4cd922o5a84wn22p5a52tp22s52i2512374xjfjb2374y2dia23a4wpcib23a4wsfjc23g4j1ooh23j4xohmf23j4c09d723r4cc4a4" +
+  "23v4ydgke23x4c54b723x4be4b723y4xjdkd23z4xeilf23z4k16a32435at5412454h94522454d42a72454cm3b724a4dk2a624e4e2gg924e4b29c724k50kgha24k4cn29624u52p37224y4e96832524jx5832564jx8c6" +
+  "25d4d124125q4dg25125u4jv9e625x4h724025x4s79e825y4ft14025y4sp8e72624ds4422634hz3602674gp3512694875a526a4hm13026b4ta7b626d4tdbga26d4ii14026g4ta8g726k4fl12026l4bx58226r4mw8a3" +
+  "2714hs3602754mwbc52754if3502764es5912774caac52784nc66227g4ft13027k4gj13027r4ew79427s4h712027v4nf76327v4ni44027y4oj4812884bn8a52884gilhb28c4vl79528d4vkfgb28i4jo25028q4gcikd" +
+  "28t4j747128t4c6ae828w4k537228w4dwcc728w4dz7b528x4jr67428x4imee92964gbcd82994og46329a4guee929q4ob8a629x4fbgha2a14fidf82a44l7df82a44hb9b62a54dtbd92a64dp8b52a74onab62af4sziic" +
+  "2ai4on7a42aj4t0eha2an4fkkjc2as4o6bb62av507bd92ax4f0ce82ay4udcd72b04ztgkh2b14t0kkd2b24lidi92b24il0202b64vpkkd2b74ztfhe2ba4ld9c52bd5gr5942bd4e29c52be4ek7a62bf4mycb72bf4ztega" +
+  "2bf4i68a52bh4vrnog2bi4tsac62bl4qdega2bm4q2cd82bq512dfb2bt4vrllf2bv5bw6ia2bw4ph4602bx4tmbc62bz4ov9952c04oecb62c04kl5822c24g27c62c24t8efa2c34n89c62c94th8a52cb4vxghd2cc4u6ijd" +
+  "2cf4gb8d72ch4st3b22ch4vwbe92ch4ty5932ch4th4932ch4sz5d42ch4uoghc2cp4ux8d72cp4ug6b52cp4vffgc2cp4gs9d72ct4vr7d62cw4th3b42cw4sz3932d44u73942d44uy5b52d44gq8c72d94i5de92db4up383" +
+  "2db4th2832db4sz2822dd5h84512dh4zu2522di4n67a32dj4gk8c72do4mciib2dq544ac52dq4t84a32dq4u73832dw5124632dy4gt8c72ed4mbjic2el4n0hib2em4gt9c72er4nt7742ev4oe6822f64z32522f84o5aa6" +
+  "2fc4o3cc72ff5as7f92fk5ba5952g54omfhc2gf4za1302gi50n1302gn4p0fh92h34p2iha2h44onlkf2h44p8cd62h74p8ff82he4yk2522hg4ow8c42hh4z31412hj4zm1202i34o2gjc2ie4oo7c52ie4npgga2ii4ngdf8" +
+  "2il4ch7842in4ntjkc2iq4ckaa62ir4n8ghb2iw4o6ae72j44cc9b72j651v7a42j64ds8b62j74nn8b52jk4nc7a42jl4nu8d62jm5c42522jp4eb9b62jr4nuaa62jx4fj8a62jx4es8b62jz53e2302k44n58b62kk530472" +
+  "2kl5aw2942ks4uqad62l54rl4912l84m8gh92lh5eq3422lk4vdaf62lm4qsbb72lp4vokje2lp4tpfja2lz4w74812m05h1tng2m54w43402mc4qt5732me50rae72mf4sx7742mk4u64822ml4r95722mn4ru7842ms4sa591" +
+  "2mv5dl2222my4qu6832mz4s69b52n94rb6942ne4sz4a32nh4py9b42nl4rt7942nr4pu6842nu4rc5822o24p67a42o35bx7a32o35as5742o74pt5832o74x27b42ob4pk7a52oc4wi3802od4jj8952oe4q13512oe4ok683" +
+  "2of4tr3302oh4tx4622om4sg3302p54oo4612p94kp3502pb4pw4302pb4pj8a42pe5av4b62pg4o02302pg5b0fga2po4tz9e52pq5fz2312pr4on5a22pr4sn7832pr4or5512pt4tz6b32pu4ps2412q04k82512q54ry570" +
+  "2q54jv6c22q54qy7932q94r94602qd4yn4722qg4km4712qg4tpce72qj4lx7832qm5bvihc2qo4j45b32qp5cfqme2qr4q9bg72qt5c1ong2qt4j6bj52qu4r4fj92qu4jz6832qu4tf3502qu4h88b52qw4j24712qz4gl8c6" +
+  "2r04hz9d52r34ow4602r55i33642r54mp9a52r64se8d42r74fq8a32r75bvqnf2r84hl6c22r84gn1302r94ku5712r94nb7932ra4oa6832rc4h06b42rd4ur5a32re4gqdia2re4ry4812re4sp1d02re5bzkjc2rf4hq682" +
+  "2rk4kz8b42rk5byihb2rm4k75622rm4yc6b32rq4fz5512rr4u77b42rr4h87a32rv4ww4912rz4tg4b42s04ht0202s14hy6922s25fq5512s44to7a42s54t93n22s65fv1312s74gj5602s84h65a32s94hmac52sg5fj851" +
+  "2sk5fs4322sl4hl5712so4g12302sr5ip8a62sx4hb2302sz5g81212t64fv6822t64pm8942t74hl6912t85h22102td4p65622te5e27ga2tn4pz6822tr4r05912tu4q8bd72ty4qvae82ty4r17a42ty4yi5a42u04eo592" +
+  "2u34xvdd92u74gi4502u84s17832ub4fc4702uc5hd2102uc4s95522uf4dx2302uf4gaef82ug4yrac62uh4ss4532uj4t1be82uj4e98h62um4trde72uo4eh4502uo4t98d62uq4th4c42uw4u04b12v251vfe82v34fr240" +
+  "2v44ej6812v54up4a42vb4ef0102vd4vz9b72ve4wlhhb2vg4v3fha2vi4x6fe92vj4xbljc2vj4vfkj92vn4vqee82vp4vuijc2vq4u67a32vq5i31312vr5eevrj2vs4wnfd82vu5i23522vv4vt4412vx4m57a42vx4fa120" +
+  "2vx5hz7852w64vngha2wb4ug5922wc4vb6a32wg4fi4512wi4vvbc62wo4qjab72wp4vn7832wt4wgbc62wv4neab62wv51q9832x85hb2402x84h25822x84txeg92x94trhha2xi4vvef92xl4vkhhb2xn4tk4812xp4to6d4" +
+  "2xq4o94612xv5ie2402xy4y5jmf2y757tkjb2y756x3d82y857m9jb2ya4ka6522yf4wyffa2yh4mz3412ym4w7ihb2ym4rj4722yw5bgbc62yz5bh1422yz5b10102z24wcokc2z65a11402z65ak0102zb5j11302zc4v7494" +
+  "2zg5i20102zk58u0202zm4vhcd92zm4uxffb2zo4ydjhc2zw4qn3402zy4oqbd72zz4p19a33045hm0213064qjbf530g5fg6b630j4wo99530j5k201030l4ws66130m4wsfe730p5je01130p5i212030q5al15230w5aq463" +
+  "3125kb03131c4uphj931f5br16231g5hx01031g5b106431o5c809531r4ulde831t5kk02231u5ig01031u5c00423205jw0203285ks12232c5iv01032g5i501132l5kd0203345ja0103365eg3303375ie01033b5eg553" +
+  "33l5im01033s5em43233w5l103333w5k30323435em0113445i31203445in0203455gc66234b5k002034f5g713134i5f713134o5g625334p575vrl34r5f035234s5gc58534t5gv13234t5il02134u5jc01034w4tghga" +
+  "34y5jq13334z5l20323504taee935d5j401035i5l202235w56xqng35y5im01035y5jc0113645cxpng3655i41213655kt0333685k916536h5cufia36o5kp02036u5it02036v5jd0103785ju02037b5iv01037f5asnlg" +
+  "37s5ke17437t5j40203885kw13138j5jl0223905j11553975io0203995jl5hg39a5ky02039u4xnggb39x5ik0203a1572lnf3ab5j20323ai5jm0213as5kq0423az5j30213b35hd7733b5558tkc3bd5k10313be5io240" +
+  "3bp5j40323br5fopog3br5hf6633bw5k10313c25l21443c650vik83c75i50203cg5kl0323dh54s4623du558ag83e15im0213e15jd0223e85egooj3ee5kv1643el5it3503ew5im0213ey5js1753ey5lg0103f15k03a7" +
+  "3gb5amid73gd5c5ljc3gg5kl1303gi5lu1303gj5jz1313gl5jc0333gq5d4tsn3gt5im0223gt5mg0203h15ld1313h45ailf73hb5mk2553hd5mc1313hj5mp5da3hl5bcifa3hp5c30943hq5il5513hq5hubg73hs5cngof" +
+  "3hu5cicph3hv5c20513hw5ly1313hw5ia8853id5c90513id5lz0303ik5mo1523ip5li0203ir5afhfa3iv5jm0203j35m53523j45kv0323j85lj1433jj5kb1313jl5kj2663kg5kt0333kq5jl1893kq5jc1353kx5iv001" +
+  "3l35ju0353l45n23753l85ly1793l95id0013l95hp0113l95kk1463li5m60433lk5l41683ll5lj08b3lp5c2fd63ls5e0pia3lt5n3dqm3lx5m10ad3m55k33763m85bchfa3md5i67d33mf5md1ac3mk5mjajf3mt5nojpn" +
+  "3mt5ndmqm3mu5ncquo3n15n61513n25kl0123n35j62413n853sgfa3n85la0223n958mic53na5nfsvr3nd5gznke3nf5im0ab3nf58ofc63nl5ju0133nl5km1113no581gd93nq5m60203ns5ox6ee3nt533ed93nx5jk055" +
+  "3nz5orosq3o15orqus3o75lc5993o95knlpm3oe58ld623oe5mu6953oh591hc83ol591c853oo541qnf3op5jx4503op5iqhmf3oq5kndok3oq5mp2533oq5krgtp3ov5kz1443ox5kc1hl3oy5ik1653oz5in5643p05k82gh" +
+  "3p05irggb3p75kl1443p85l018b3pc5jcdd83pe5kv3b93pj5ld0203po5n30103pq5la1533ps5kk1313q35o51313q45gqhf93q65lq1203q65ll1543qb5nnknl3qb5n1fig3qi5hi3433qi5it1333qi5miakj3qj5hn034" +
+  "3qn5kqknj3qn5koopm3qn5ls2313qp5m57ed3qp5m78hh3qq5jv1403qt5j94523qv5lkage3qv5m7cmk3qw5oyimk3qx5mz6cb3r25lq1533r65m4bji3r65id3743r95mybih3rb5mrbmj3rc5li8gf3ri5maaom3ro5hn0bb" +
+  "3rp5jpqpf3rp5ls8kj3rt5l46aa3rt5hw0ee3rt5lk6gf3rt5mzbmk3rx5i95db3rx5hi4c93ry5n6bih3rz5lb5ml3rz5kt5ge3rz5mrffd3s05jsisi3s25ox6aa3s35muhif3s45kp2bb3s55l35ii3s55md1443sb5li189" +
+  "3se5p2nst3sh5l14no3sl5ks3kl3ss59xihd3t55cjjh83t75cihe73ta5mdfkh3tj5a3jgb3tk5p16ab3tk5aab953tl5mjfnl3tn5mykki3tn5leflj3to5moekh3tq5m1gpn3tw5ktdmk3ty5k6isn3u15htgd63u25kbepm" +
+  "3ub5kjcjh3uk5ne4dg3uk5n84bb3un5nb2bf3uo5mt2323up5gtnoj3us5hj1203uu5njbjj3v05nibll3v65n09hg3v75nrgkj3v75nxcfg3vb5n08kk3vd5k34ee3vg5nibmm3vh5l21hk3vh5kt1eh3vh5lj1fi3vh5k35jj" +
+  "3vi5ms6lm3vm5m93gi3vq5m42533vq5lp3cd3vs5nh9hh3vt5n05de3vx5ny3793vx5my7ik3w25n8che3w45m3fif3w95maiki3wd5ma2303wp5mpjol3wy5n3pus3x25n6fki3x35ov2443x45ot3773x45n6ehf3x55cdgeb" +
+  "3x95lebc43xd5m71203xn5oz0203xo5ng9cc3xp5micoj3xr5nocgf3xs5n969a3xs5m10463xt5oq59a3xt5mz1323xx5mz3ef3xx5djigd3y05mc3da3y35dpqle3y75ng1323y95m01573ya5k2ggb3yf5njgig3yi5mz020" +
+  "3yj5ob5893yj5oddfd3yk5m81433yl5jebg43yq5l82203yq5nnffe3z25nq6a93z25nl5eb3z45cubb73z55lt1313z75nd1313z75la4503zg5f4ihf3zl5mx0103zr5k92623zt5j22403zw5ivjhd3zw5o24893zy5i5onj" +
+  "4025dpigd4035kt13240c5fi11140h5f1ggc40i5lb12140n5p202140n5dvnmg41b5n334241p5nh23241w5mm01042b5md02142c5gdhhd42h5hekkd42i5ho58342k5i2dc842k5hxfic42m5io44142q5gq77542w5kc121" +
+  "4365n31324375m713343h5f977543h5abggb43i5b8onj43j5fdba743m5f815243q5kw12043r5ff18643t5asjid43w5c7hgb43w5b7qqj43x5fh4a44425cg3404435lz1314445jr12044d5i123144h5ch66244k5a5fga" +
+  "44n5km12144u5i522144w5a5bd944w5ac8c644z59ahje45259mnog45459rhh845859sab745c59riid45c5bdgjd45e5abde745l57tcd945m57ufgc45s5g412045s5dl22145s57u47245w5c37c545x5cr1214635br121" +
+  "46w5865624725as0204735bs13147357u03147457323047f5b127647j56w14447j58403247j5ab14347k55f02047l5io45447n59302147q5c2oup47t51r35447v52f77447x52t22248256g0204835fx2314834yo121" +
+  "4875ar5b748b5cmeki48l5bz36548s5h324348x5h156548x55w01049256y11049658m01049657p0104985cb01049e5e0nnl49l56x000";
+const RIOS =
+  "1pj4h1ac61q84gq9d61qo4gnad71r34gxad71ri4gkae71s24gdbf81so4fqbe81ss4x5sph1tc4fncf71tt4facf81u94f3be81uf4646c61up46i6b61uv4ucsph1v54f2ce81vt4etce81w94eucf71wo4ezde71x64f2be7" +
+  "1xk4fdbf81xs4ftdf81ya4g7ff91yi4f56c41yw4555831yw4fxdf91z245l2721z346a2621z346y1611zj4gieg92004gqdf920o4hgeg921a4hpcf921q4hrcf821t4885b52274htdf822l4i0df822v49g5a523149z4b5" +
+  "23f44k48223h45a26123i4ag4b623i44r26023q4hr7b523r4h95a523s4ih6b623s4gs4a523y4ga5a423z4bo5b52404g29d62424de4842454ft4a42464fb4942464e35a524646z3722484ay4b624d47p48324d4el5a4" +
+  "24k48938324l4e34a424m4dl5b525148j37325g49e37325w49v3732644jpqoe2684ag38326b4k5qne26p4ao59426t4k1mne26y4b949327d4k6qnf27e4bl59427l4k5tof27r4by5942804cd5942804katpf2804kdwsj" +
+  "2864kbqne28f4cm59428g4kfupf28t4cw6a52924kxrof2934db7b629i4ldrne29k4dl8c629r4lhnme29x4dv9d72a84e97c72ad4llqnf2ad4lhmmd2al4ek8d82as4lotne2as4f28c72b84f97b62be4lhqne2bf4lktoe" +
+  "2bm4fm7c62bv4g27c72bv4lnrne2ch4ltuoe2cw4lptoe2cw4likkc2dh4lrrof2dy4m5qne2dz4g37942ef4mjrog2el4mlqme2ey4myqmd2ez4h19c72fd4n5pmd2fe4hb9c72fm4nksnd2fp4ofgga2fr4ofkkd2ft4nmold" +
+  "2fu4h39c62fz4nvrmd2g74oepme2g94h99c72gv4omrnf2gw4hjac72hh4oltof2hi4hh9c72i44ho9c72ib4otrnf2ix4hk8c62j54olqof2jc4hg8b62jg4oinng2jr4oarnf2js4hh8c72jy4i0ad82k44nupnf2kb4h9694" +
+  "2kd4m4ikc2kd4i8ad82ke4nenmf2kj4hr7a52kp4llkke2kr4mxkld2ks4ifbd82kx4l7ijc2ky4ib9b72l34mdlld2ld4kphib2ld4lxmld2ld4ihbc72lg4ldikc2lj4lglme2lq4kxllc2ls4igiia2ls4ibce72lx4kuhjb" +
+  "2ly4ienlc2ly4kfkld2m54jpllc2mc4j7ome2me4i7llc2mj4iyjkc2ms4hzmkc2mz5gqonh2n04hinld2n64ixhjc2n74hipne2n84i8omd2n94ipkld2nm4hrsof2nm4h0nld2nm4gujjc2ns4ifold2nt4i8rnf2nt4fkkkd" +
+  "2nt4f2hib2o04hirof2o04h9old2o04gjmkd2o04f2fga2o74fsmle2o74fbijd2o74ekfga2ob4hwcga2od4hqnme2of4h0omf2of4cm5732oj4hhhic2ok4h9mld2om4gjonf2om4fspng2om4f2jic2om4duefb2om4dd8ea" +
+  "2oq4gyhjc2or4grkld2ot4echhc2ot4cv5972p04g1nnf2p74fkong2p74fbmkd2p74ekkid2p74dufgd2p74dl8db2p74dd6ba2p74cm4982pk4mn7832pm4f2mje2pm4e3ggd2pm4dubfe2pm4d46bb2pq4f7igc2pt4ekihd" +
+  "2pt4dl9dd2pt4cm59b2q04ecgfc2q74kw7832q74du8dd2q74dd6ac2q74ce48c2qc4ephgb2qe4cv59c2qs5j1de92qt4ekffb2qt4ecbeb2qt4du6ab2qt4d448c2r04cm48e2r04f1ggb2r74f2cgb2r74et9ea2r74ec6ba" +
+  "2r74dl48a2r84h36b42re4et6c92re4d448c2rl4ek4a82rl4du3792rl4cm47d2rl4faefa2rs4f27d82rs4dd37a2rt5dqome2rz4ec4872rz4cv37b2s54f7dga2sc5dmqme2sc4d63792se4et8d92se4ek6b82se4du499" +
+  "2sk4esdgb2sl5dimkc2sl4du8eb2ss4ecbfa2ss4duegc2wh4fd9a42zs4sydgb3054sieic30c4s0dgb32a4sjbb733i4sb9ec3424sg9fb34j4t8cd934u4t57b535l4up68335w4ugad73jg5mv6983kf5k27753na5lwbe9" +
+  "3nh5mrijf3on52x2533op52z2763oq53i2c93ot53n6hc3ou53rdhc3ow53zklf3oy544jhc3qn5loab83ut5b99a73v35ka8853va5jzghd3vi5io9ca3xo5ch7753ye5n2ac83yi5nb9a645f5819d945h5839b6";
+const R = 0.3; // grados (unos 30 km): hasta dónde vale un punto
+const celdas = {};
+function tabla(texto) {
+  const out = new Map();
+  for (let k = 0; k < texto.length; k += 9) {
+    const n = (a, b) => parseInt(texto.slice(k + a, k + b), 36),
+      lat = -n(0, 3) / 100,
+      lon = -n(3, 6) / 100,
+      key = Math.floor(lat / R) * 4096 + Math.floor(lon / R);
+    if (!out.has(key)) out.set(key, []);
+    out.get(key).push([lat, lon, 5 * n(6, 7), 5 * n(7, 8), 5 * n(8, 9)]);
+  }
+  return out;
+}
+/** Lo que se ve en la foto alrededor de (lat, lon): [rojo, verde, azul (0 a 255), cuánto vale (0 a 1)], sin saltos de un lugar a otro. quieta: lagos. */
+export function deLaFoto(quieta, lat, lon) {
+  const T = (celdas[quieta ? "lagos" : "rios"] ??= tabla(quieta ? LAGOS : RIOS)),
+    a = Math.floor(lat / R),
+    // El grado de longitud es más corto: al sur hay que mirar más celdas de costado.
+    c = Math.cos((lat * Math.PI) / 180),
+    n = Math.ceil(1 / c),
+    b = Math.floor(lon / R),
+    out = [0, 0, 0, 0];
+  let w = 0;
+  for (let i = a - 1; i <= a + 1; i++)
+    for (let j = b - n; j <= b + n; j++)
+      for (const p of T.get(i * 4096 + j) || []) {
+        const d = Math.hypot(p[0] - lat, (p[1] - lon) * c);
+        if (d >= R) continue;
+        const q = (1 - d / R) ** 2 / (d * d + 0.0004);
+        w += q;
+        for (let k = 0; k < 3; k++) out[k] += p[k + 2] * q;
+      }
+  if (!w) return out;
+  for (let k = 0; k < 3; k++) out[k] /= w;
+  out[3] = w / (w + 1);
+  return out;
+}

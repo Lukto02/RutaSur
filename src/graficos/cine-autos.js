@@ -226,7 +226,7 @@ export function cabinaDe(g) {
     largo = zf - zr;
   if (!(largo > 0.8 && techo - cintura > 0.2)) return null;
   // La butaca, a 1,25 m de la base del parabrisas en un auto de 2,6 m de cabina.
-  const asiento = zf - Math.min(1.42, Math.max(0.85, 0.5 * largo)),
+  const asiento = zf - (g.userData.butaca || Math.min(1.42, Math.max(0.85, 0.5 * largo))),
     fondo = asiento - 0.86;
   const out = { ancho, cintura, techo, piso: Math.max(0.2, cintura - 0.62), zf: zf + 0.03, zr, asiento, fondo: fondo > zr + 0.18 ? fondo : -90, faro: null };
   if (faro.pts.length) {
@@ -325,15 +325,8 @@ vec3 reflejoC(vec3 V, vec3 N, float rug, float k){
   ejesC[1]=cross(vEje,ejesC[0]);
   vec3 dirC=ojoC*ejesC;
   float pasoC=length(fwidth(vPm));
-  // Cubierta: dibujo de la banda, con sus canales, y el flanco con sus aros.
+  // La goma (su dibujo, en vehiculos/cubierta.js).
   float gomaC=step(.85,vRm.x)*step(max(vColor.r,vColor.b),.03);
-  if(rueda>0.&&gomaC>.5){
-    float r=length(vPm.yz)/rueda,a=atan(vPm.y,vPm.z)*rueda;
-    float banda=smoothstep(.965,.975,r),ve=1.-smoothstep(.002,.007,pasoC);
-    float canal=max(smoothstep(.0035,.002,abs(abs(vPm.x)-.022)),smoothstep(.0035,.002,abs(abs(vPm.x)-.058)));
-    canal=max(canal,smoothstep(.0025,.001,abs(fract(a/.034+abs(vPm.x)*9.)-.5)*.034)*step(.026,abs(vPm.x)));
-    diffuseColor.rgb*=mix(1.+.5*smoothstep(.006,.002,abs(r-.86))-.35*smoothstep(.006,.002,abs(r-.93)),mix(1.25,.25,canal*ve),banda);
-  }
   // Tierra: de abajo para arriba, detrás de las ruedas y en la cola; la lluvia la lava. Los demás traen la de la calle.
   float mugre=propio>.5?tierra:.16*vPz.z;
   if(mugre>0.){
@@ -586,7 +579,7 @@ export function humoCine(material) {
     (shader) => {
       Object.assign(shader.uniforms, P);
       shader.vertexShader = shader.vertexShader
-        .replace("varying float form, semi;", "varying float form, semi;\nattribute vec2 pie;\nvarying vec4 bollo;\nvarying vec4 medio;")
+        .replace("varying float form, semi;", "varying float form, semi;\nvarying vec4 bollo;\nvarying vec4 medio;")
         .replace("gl_Position=projectionMatrix*v;", `bollo=vec4(u,at.w,pie.y);
   // Alto sobre el piso de cada esquina: la cámara puede estar inclinada.
   medio=vec4(v.xyz,pie.x<-1e9?1e3:(transpose(mat3(viewMatrix))*(v.xyz-viewMatrix[3].xyz)).y-pie.x);
@@ -606,10 +599,8 @@ float ruidoH(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hashH(i),hashH(i+vec2(1,0)),f.x),mix(hashH(i+vec2(0,1)),hashH(i+1.),f.x),f.y); }`,
         )
         .replace(
-          "if(form==0.) a*=smoothstep(1.,0.,r)*(.75+.25*sin(q.x*5.+col.a*40.)*sin(q.y*6.+col.a*23.));",
-          `vec3 tono=col.rgb;
-  if(form==0.&&medio.w>9e5) a*=smoothstep(1.,0.,r);
-  else if(form==0.){
+          /\/\/bollo\{[^]*?\/\/\}bollo/, // el de effects.js, sin la profundidad de lo de atrás
+          `else if(form<.5){
     vec2 s=q*(1.1+.5*bollo.z)+bollo.w*57.;
     float n=ruidoH(s*1.6)*.55+ruidoH(s*3.7+9.)*.3+ruidoH(s*8.1+21.)*.15;
     float d=clamp((1.-r)*1.25-(n-.28)*1.15,0.,1.);
@@ -628,8 +619,7 @@ float ruidoH(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
       a*=smoothstep(0.,.25+.45*bollo.z,fondo+medio.z+.12*bollo.z);
     }
   }`,
-        )
-        .replace("gl_FragColor=vec4(col.rgb,a);", "gl_FragColor=vec4(tono,a);");
+        );
     },
     "humo",
   );

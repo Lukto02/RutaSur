@@ -51,6 +51,32 @@ export async function loadDem(x, z, sources = DEM_SOURCES) {
       if (src === sources[sources.length - 1]) throw e;
     }
 }
+// Al llegar de un viaje no hay nada en pantalla: se insiste un rato antes de avisar que no se pudo cargar.
+export const ESPERAS = [4000, 8000, 12000];
+/** Cuánto esperar para volver a pedir una tesela que falló `veces` seguidas: 5 s, 10, 20 y 40, para no machacar un servidor caído. */
+export const espera = (veces) => Math.min(40000, 5000 * 2 ** (veces - 1));
+/**
+ * El relieve `key`, bajándolo con `baja()` si no está en `guardados` (Map de promesas); esperas: ms antes de cada reintento, y `avisa(k)`
+ * antes de cada uno. Si falla da null y no se guarda: quedaba la falla, y las 16 teselas de ese z12 salían planas, a nivel del mar.
+ */
+export function pideDem(guardados, key, baja, { esperas = [], avisa, dormir = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
+  if (!guardados.has(key)) {
+    const p = (async () => {
+      for (let k = 0; ; k++)
+        try {
+          return await baja();
+        } catch {
+          if (k >= esperas.length) break;
+          avisa?.(k + 1);
+          await dormir(esperas[k]);
+        }
+      if (guardados.get(key) === p) guardados.delete(key);
+      return null;
+    })();
+    guardados.set(key, p);
+  }
+  return guardados.get(key);
+}
 const urlOf = (src, x, z) => src.url.replace("{x}", x).replace("{y}", z);
 
 /** RGBA (Uint8ClampedArray de n × n × 4) en Terrarium → alturas en metros. */

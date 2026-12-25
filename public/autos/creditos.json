@@ -40,12 +40,28 @@
     "faces": 12267
   },
   "uno": {
-    "name": "Fiat Uno 1994",
-    "author": "ARDmation",
-    "user": "https://sketchfab.com/ardmation",
+    "name": "Fiat Uno Turbo I.E Mk2",
+    "author": "boitaloran",
+    "user": "https://sketchfab.com/boitaloran",
     "license": "CC Attribution",
-    "url": "https://sketchfab.com/3d-models/fiat-uno-1994-e81d01b9513947ac9e223fff1e669eff",
-    "faces": 15010
+    "url": "https://sketchfab.com/3d-models/fiat-uno-turbo-ie-mk2-56df35ff788e4c2a8ca59fcec5fe7158",
+    "faces": 4126784
+  },
+  "spazio": {
+    "name": "Fiat 147 Spazio-TR",
+    "author": "Tomas Rubianes",
+    "user": "https://sketchfab.com/rasamot",
+    "license": "CC Attribution",
+    "url": "https://sketchfab.com/3d-models/fiat-147-spazio-tr-5d32df1aa9c24aa8950d7df93ea97e55",
+    "faces": 276984
+  },
+  "r4": {
+    "name": "Renault 4 GTL",
+    "author": "boitaloran",
+    "user": "https://sketchfab.com/boitaloran",
+    "license": "CC Attribution",
+    "url": "https://sketchfab.com/3d-models/renault-4-gtl-ad9eb4be145d45889bb6e79c51336c70",
+    "faces": 3072393
   },
   "ka": {
     "name": "2011 Ford Ka",
@@ -126,5 +142,53 @@
     "license": "CC Attribution",
     "url": "https://sketchfab.com/3d-models/honda-supra-x-125-6d61abb3aa3a4161bda31ef783111015",
     "faces": 12565
+  },
+  "fuego": {
+    "name": "Renault FUEGO",
+    "author": "boitaloran",
+    "user": "https://sketchfab.com/boitaloran",
+    "license": "CC Attribution",
+    "url": "https://sketchfab.com/3d-models/renault-fuego-37a0f282de1046a680dbde3664cebacd",
+    "faces": 2199812
+  },
+  "p405": {
+    "name": "Peugeot 405 GLX 1987",
+    "author": "Mpgs.studio3DModels",
+    "user": "https://sketchfab.com/mpgs.studio",
+    "license": "CC Attribution",
+    "url": "https://sketchfab.com/3d-models/peugeot-405-glx-1987-3cecab982cd14218b5447f69cb0603fb",
+    "faces": 3909382
+  },
+  "p404": {
+    "name": "Peugeot 404",
+    "author": "boitaloran",
+    "user": "https://sketchfab.com/boitaloran",
+    "license": "CC Attribution",
+    "url": "https://sketchfab.com/3d-models/peugeot-404-b5899c33395642088a2b0ce0797a2c24",
+    "faces": 2057871
+  },
+  "duster": {
+    "name": "2011 Dacia (Renault) Duster",
+    "author": "razor24",
+    "user": "https://sketchfab.com/razor24",
+    "license": "CC Attribution",
+    "url": "https://sketchfab.com/3d-models/2011-dacia-renault-duster-30bc2e09de66426bb67be72c95fa2476",
+    "faces": 38082
+  },
+  "r9": {
+    "name": "Renault 9 Broadway",
+    "author": "ARDmation",
+    "user": "https://sketchfab.com/ardmation",
+    "license": "CC Attribution",
+    "url": "https://sketchfab.com/3d-models/renault-9-broadway-38c8effbb71a48c1b273b3d1c44a05c4",
+    "faces": 17572
+  },
+  "argo": {
+    "name": "FIAT Argo",
+    "author": "wjmatos",
+    "user": "https://sketchfab.com/wjmatos",
+    "license": "CC Attribution",
+    "url": "https://sketchfab.com/3d-models/fiat-argo-5fd176af97884d1eabdce909f9a854ed",
+    "faces": 1248283
   }
 }

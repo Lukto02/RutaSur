@@ -349,7 +349,7 @@ function piece(r, a, b, pt, solid, overlaps, green, deck, joined, guard, foco) {
     const reach = (o0, c, sn, max) => {
       for (let k = 0.5; k <= max; k += 0.5) {
         const [px, , pz] = pt(t + inward * k * sn, o0 + c * k, 0);
-        if (overlaps(px, pz, 1, r, H * 0.5)) return k - 0.5;
+        if (overlaps(px, pz, 1, r, H * 0.5) || r.moja?.(px, pz)) return k - 0.5;
       }
       return max;
     };
@@ -361,7 +361,7 @@ function piece(r, a, b, pt, solid, overlaps, green, deck, joined, guard, foco) {
       let k = R;
       while (k < R + 14 && aire(k * sn, o0 + c * k, caida(k)) > 0.05) {
         const [px, , pz] = pt(t + inward * (k + 0.5) * sn, o0 + c * (k + 0.5), 0);
-        if (overlaps(px, pz, 1, r, H * 0.5)) break;
+        if (overlaps(px, pz, 1, r, H * 0.5) || r.moja?.(px, pz)) break;
         k += 0.5;
       }
       return k;
@@ -451,7 +451,9 @@ function piece(r, a, b, pt, solid, overlaps, green, deck, joined, guard, foco) {
 // para 1:1,7, el tramo de terraplén que sigue (misma clase, casi derecho) se dibuja como tablero en los metros
 // que faltan (`viaduct`) y el estribo va al final (`abut`). Las alturas no cambian (el auto, `nearest` y el
 // tránsito siguen igual): es sólo lo que se dibuja debajo. A lo sumo 40 m y dentro del primer tramo.
-export function stretchAbutments(roads, overlaps) {
+// `moja(x, z)`: agua. El cono tampoco entra ahí (en Carlos Paz eran dos discos de pasto de 18 m en medio del lago), y si la punta del puente
+// quedó en el agua el tablero sigue hasta la orilla, hasta 120 m.
+export function stretchAbutments(roads, overlaps, moja = null) {
   const key = (x, z) => Math.round(x * 20) + "," + Math.round(z * 20);
   const ends = new Map();
   for (const r of roads)
@@ -481,7 +483,7 @@ export function stretchAbutments(roads, overlaps) {
       let room = full;
       search: for (let k = 0.5; k <= full; k += 0.5)
         for (const o of [-w, 0, w])
-          if (overlaps(ex + inward * dx * k - o * dz, ez + inward * dz * k + o * dx, 1, r, H * 0.5)) {
+          if (overlaps(ex + inward * dx * k - o * dz, ez + inward * dz * k + o * dx, 1, r, H * 0.5) || moja?.(ex + inward * dx * k - o * dz, ez + inward * dz * k + o * dx)) {
             room = k - 0.5;
             break search;
           }
@@ -496,8 +498,9 @@ export function stretchAbutments(roads, overlaps) {
         return -inward * (ux * dx + uz * dz) > 0.9;
       });
       if (!q) continue;
-      const Lq = Math.hypot(q[2] - q[0], q[3] - q[1]),
-        E = Math.min(Math.ceil(full - room), 40, Lq - 1);
+      const Lq = Math.hypot(q[2] - q[0], q[3] - q[1]);
+      let E = Math.min(Math.ceil(full - room), 40, Lq - 1);
+      while (moja && E < Math.min(120, Lq - 1) && [-w, 0, w].some((o) => moja(ex - inward * dx * E - o * dz, ez - inward * dz * E + o * dx))) E = Math.min(E + 1, Lq - 1);
       if (E < 2) continue;
       r[flag] = false;
       if (key(q[0], q[1]) === key(ex, ez)) {

@@ -69,12 +69,48 @@ export function llanta({ r, rim, ancho = 0.19, estilo = 1, color = PLATA, bulone
     for (let i = 0; i < 8; i++) rayo(m, [[maza * 0.7, x5 + 0.004, 0.0185, 0.03], [0.6 * b5, x5 + 0.002, 0.0135, 0.028], [0.82 * b5, x5 - 0.001, 0.0155, 0.026], [b5 + 0.004, x5 - 0.005, 0.028, 0.026]], (i / 8) * 2 * Math.PI, metal);
     t([[b5 - 0.014, x5 - 0.004], [b5 + 0.004, x5 + 0.002]], metal, { ve: 1 });
   }
+  if (estilo === 6) {
+    // Tres rayos anchos, cada uno partido al medio.
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) rayo(m, [[maza * 0.35, x0, 0.024, 0.032, s * 0.016], [maza * 1.05, x0 + 0.003, 0.022, 0.032, s * 0.026], [0.62 * R, x0 + 0.016, 0.022, 0.028, s * 0.034], [0.88 * R, cara - 0.006, 0.03, 0.025, s * 0.045], [borde, cara - 0.003, 0.04, 0.026, s * 0.05]], (i / 3) * 2 * Math.PI, metal);
+  }
+  if (estilo === 7)
+    // Turbina: muchas aletas torcidas para el mismo lado.
+    for (let i = 0; i < 18; i++) rayo(m, [[maza * 0.8, x0 + 0.001, 0.0085, 0.024, 0], [0.5 * R, x0 + 0.01, 0.0095, 0.022, 0.012], [0.75 * R, x0 + 0.021, 0.0125, 0.02, 0.034], [borde, cara - 0.005, 0.0165, 0.02, 0.062]], (i / 18) * 2 * Math.PI, metal, 0.002);
+  if (estilo === 8) {
+    // De rally: un plato casi lleno con quince agujeros en el borde.
+    const n = 15;
+    for (let i = 0; i < n; i++) rayo(m, [[0.62 * R, x0 + 0.017, 0.0275 * (R / 0.2), 0.02], [0.76 * R, x0 + 0.022, 0.0115, 0.02], [0.86 * R, cara - 0.009, 0.0125, 0.02], [borde, cara - 0.004, 0.034 * (R / 0.2), 0.02]], (i / n) * 2 * Math.PI, metal);
+    t([[maza * 0.98, x0 - 0.002], [0.5 * R, x0 + 0.011], [0.66 * R, x0 + 0.018]], metal, { pliegue: 0.9, ve: 1 });
+    t([[0.66 * R, x0 + 0.018], [0.665 * R, x0 + 0.002]], metal, { ve: 1 });
+  }
+  if (estilo === 9) {
+    // La de chapa, con ocho ventanas y la taza cromada del medio.
+    for (let i = 0; i < 8; i++) rayo(m, [[0.6 * R, x0 + 0.006, 0.05 * (R / 0.2), 0.02], [0.72 * R, x0 + 0.003, 0.034 * (R / 0.2), 0.02], [0.84 * R, x0 + 0.004, 0.036 * (R / 0.2), 0.02], [borde, cara - 0.012, 0.066 * (R / 0.2), 0.02]], (i / 8) * 2 * Math.PI, metal);
+    t([[maza * 0.9, x0 + 0.004], [0.44 * R, x0 + 0.014], [0.54 * R, x0 + 0.013], [0.66 * R, x0 + 0.005]], metal, { pliegue: 1.2, ve: 1 });
+    t([[0, x0 + 0.043], [0.24 * R, x0 + 0.041], [0.36 * R, x0 + 0.033], [0.42 * R, x0 + 0.021], [0.44 * R, x0 + 0.008]], pulido, { pliegue: 1.2, ve: 1 });
+    for (const q of [0.14, 0.3]) t([[q * R, x0 + 0.0415 - 0.03 * q * q], [q * R + 0.003, x0 + 0.0435 - 0.034 * q * q], [q * R + 0.006, x0 + 0.041 - 0.034 * q * q]], pulido, { pliegue: 0.6, ve: 1 });
+  }
+  if (estilo === 10)
+    // Veinte rayos de a pares, finos y rectos hasta el borde.
+    for (let i = 0; i < 10; i++) for (const s of [-1, 1]) rayo(m, [[maza * 0.8, x0 + 0.001, 0.0075, 0.026, s * 0.007], [0.6 * R, x0 + 0.013, 0.0062, 0.022, s * 0.0125], [0.88 * R, cara - 0.008, 0.0068, 0.02, s * 0.018], [borde, cara - 0.003, 0.0105, 0.021, s * 0.021]], (i / 10) * 2 * Math.PI, metal, 0.002);
+  if (estilo === 11) {
+    // Cuatro rayos anchos que se abren hacia el borde, con las ventanas redondeadas: la de los deportivos chicos de los 90.
+    const k = R / 0.18;
+    for (let i = 0; i < 4; i++) rayo(m, [[maza * 0.45, x0, 0.05 * k, 0.03], [0.46 * R, x0 + 0.006, 0.054 * k, 0.03], [0.62 * R, x0 + 0.013, 0.046 * k, 0.028], [0.76 * R, x0 + 0.02, 0.05 * k, 0.026], [0.88 * R, cara - 0.007, 0.074 * k, 0.025], [borde, cara - 0.003, 0.112 * k, 0.025]], (i / 4) * 2 * Math.PI, metal, 0.006);
+    t([[maza * 0.9, x0 - 0.001], [0.49 * R, x0 + 0.0055], [0.51 * R, x0 - 0.004]], metal, { pliegue: 0.8, ve: 1 });
+    t([[0.9 * R, cara - 0.02], [borde, cara - 0.006]], metal, { ve: 1 });
+  }
+  // La taza tapa la maza y los bulones.
+  if (estilo === 9) {
+    m.barra([cara - hondoAro - 0.012, 0, R - 0.028], [cara - hondoAro + 0.004, 0, R - 0.046], 0.006, 0.006, TERM.negro);
+    return m;
+  }
   // La maza, los bulones hundidos y el centro.
   const xm = estilo === 5 ? cara - hondoAro + 0.002 : x0 + 0.001,
     rb = maza * 0.64;
   t([[0.021, xm - 0.004], [0.024, xm], [maza - 0.004, xm], [maza, xm - 0.005]], metal, { seg: 36, pliegue: 0.5, ve: 1 });
   t([[maza, xm - 0.005], [maza + 0.002, xm - 0.034]], metal, { seg: 36, ve: 1 });
-  t([[0, xm + 0.0035], [0.016, xm + 0.003], [0.0205, xm + 0.0005], [0.021, xm - 0.004]], estilo === 5 ? pulido : TERM.negro, { seg: 24, pliegue: 0.7, ve: 1 });
+  t([[0, xm + 0.0035], [0.016, xm + 0.003], [0.0205, xm + 0.0005], [0.021, xm - 0.004]], estilo === 5 ? pulido : estilo === 11 ? { c: [0.42, 0.012, 0.012], r: 0.3, m: 0 } : TERM.negro, { seg: 24, pliegue: 0.7, ve: 1 });
   for (let i = 0; i < bulones; i++) {
     const a = ((i + 0.5) / bulones) * 2 * Math.PI, p = [xm, Math.sin(a) * rb, Math.cos(a) * rb];
     m.torno([xm + 0.0006, p[1], p[2]], X, [[0, 0], [0.0125, 0]], TERM.hondo, { seg: 14, ve: 1 });

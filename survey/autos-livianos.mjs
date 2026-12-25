@@ -11,6 +11,7 @@ import { MeshoptSimplifier as Simple } from "meshoptimizer";
 import sharp from "sharp";
 import { writeFileSync } from "node:fs";
 import { LIVIANOS } from "./autos-ajustes.mjs";
+import { caras as carasVistas } from "./autos-denso.mjs";
 const E = process.env,
   BASE = E.BASE || "public/autos",
   SALIDA = E.SALIDA || "public/autos",
@@ -85,6 +86,11 @@ for (const n of nombres.length ? nombres : Object.keys(LIVIANOS)) {
       }
     tris = tris.filter((_, t) => !fuera.has(t));
   }
+  // visto: los que traen chapa con espesor (pliegues, marcos, el revés) gastaban ahí la mitad. Queda lo que se ve dando la vuelta.
+  if (A.visto) {
+    const { ve } = carasVistas({ n: tris.length, P: Float32Array.from(tris.flatMap((c) => c.p.flat())), N: Float32Array.from(tris.flatMap((c) => c.n.flat())) }, A.visto, 1500);
+    tris = tris.filter((_, t) => ve[t] > 6);
+  }
   // 2. Todo junto. Un vértice por posición, normal, uv y material.
   const V = new Map(),
     P = [],
@@ -120,11 +126,11 @@ for (const n of nombres.length ? nombres : Object.keys(LIVIANOS)) {
       pone(M[quedan[i]], pos.subarray(3 * j, 3 * j + 3), atr.subarray(6 * j, 6 * j + 3), atr.subarray(6 * j + 3, 6 * j + 5));
     }
   for (const { lo, hi, m } of cajas) {
-    // Doce lados: sólo dicen dónde va la rueda.
+    // Catorce lados: sólo dicen dónde va la rueda, y con menos de 300 vértices models.js la toma por una pieza suelta (collect).
     const y = (lo[1] + hi[1]) / 2,
       z = (lo[2] + hi[2]) / 2,
       r = (hi[1] - lo[1]) / 2,
-      s = 12,
+      s = 14,
       en = (k, x) => [x, y + r * Math.sin((k / s) * 2 * Math.PI), z + r * Math.cos((k / s) * 2 * Math.PI)];
     for (let k = 0; k < s; k++)
       for (const [a, b, c] of [[en(k, lo[0]), en(k, hi[0]), en(k + 1, hi[0])], [en(k, lo[0]), en(k + 1, hi[0]), en(k + 1, lo[0])]]) for (const q of [a, b, c]) pone(m, q, [0, (q[1] - y) / r, (q[2] - z) / r], [0, 0]);

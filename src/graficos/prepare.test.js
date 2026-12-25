@@ -1,7 +1,8 @@
 import test from "node:test";
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { allReady, Arrivals, distinct, Gate, newTextures, pace, Turns } from "./prepare.js";
+import { allReady, Arrivals, distinct, Gate, newTextures, pace, Shadows, sinNiebla, Turns } from "./prepare.js";
 
 const mesh = (mat, geo = new T.PlaneGeometry()) => new T.Mesh(geo, mat);
 const later = () => {
@@ -190,4 +191,92 @@ test("turnos: los retoques dejan pasar tres pasos de lo que falta por cada uno s
 
 test("allReady: pasado el tiempo del cuadro cede el turno, y el canal que usa no deja la prueba colgada", async () => {
   assert.equal(await allReady([{ isReady: () => true }, { isReady: () => true }], { slice: -1 }), 0);
+});
+
+// La regla: ningún material llega a dibujarse sin compilar, tampoco el de la sombra ni lo que se cuelga después de un grupo ya puesto.
+const mundo = (compile) => ({ gate: new Gate(), compile, tiles: new Map() });
+test("lo que se cuelga después de un grupo que entró vacío espera su programa y el de su sombra (la gente)", async () => {
+  const scene = new T.Scene(),
+    grupo = new T.Group(),
+    { compile, calls, end } = later(),
+    w = mundo(compile);
+  new Arrivals().vigila(scene, () => w);
+  scene.add(grupo);
+  await turn();
+  const mat = new T.MeshLambertMaterial(),
+    cuerpo = new T.InstancedMesh(new T.PlaneGeometry(), mat, 1),
+    sombra = new T.InstancedMesh(new T.PlaneGeometry(), mat, 1);
+  sombra.castShadow = true;
+  sombra.customDepthMaterial = new T.MeshDepthMaterial();
+  grupo.add(cuerpo);
+  grupo.add(sombra); // mismo material y misma variante: lo único distinto es la sombra
+  assert.deepEqual([cuerpo.layers.mask, sombra.layers.mask], [0, 0]);
+  await turn();
+  const pedidas = calls.flat();
+  assert.ok(pedidas.includes(cuerpo) && pedidas.includes(sombra));
+  assert.ok(new Shadows().proxies({ traverse: (f) => pedidas.forEach(f) }, () => assert.fail("tiene el suyo")).some((p) => p.material === sombra.customDepthMaterial));
+});
+test("un grupo dentro de otro, y lo que ya estaba en la escena, también; el auto propio y las teselas no", async () => {
+  const scene = new T.Scene(),
+    auto = new T.Group(),
+    antes = new T.Group(),
+    hondo = new T.Group(),
+    { compile } = later(),
+    w = mundo(compile),
+    una = () => mesh(new T.MeshLambertMaterial());
+  scene.add(auto, antes);
+  antes.add(hondo);
+  new Arrivals().vigila(scene, () => w, (o) => o === auto);
+  const [a, b, c] = [una(), una(), una()],
+    tesela = new T.Group().add(c);
+  hondo.add(a);
+  auto.add(b);
+  w.tiles.set("0,0", { group: tesela });
+  scene.add(tesela);
+  assert.deepEqual([a, b, c].map((m) => m.layers.mask), [0, 1, 1]);
+});
+test("avisada dos veces mientras compila, la malla igual vuelve a verse", async () => {
+  const scene = new T.Scene(),
+    { compile, end } = later(),
+    w = mundo(compile),
+    g = new T.Group(),
+    m = mesh(new T.MeshLambertMaterial());
+  new Arrivals().vigila(scene, () => w);
+  g.add(m);
+  scene.add(g);
+  w.gate.hold([m], compile); // el que la agregó también la hace esperar
+  assert.equal(m.layers.mask, 0);
+  await turn();
+  end();
+  await w.gate.settled();
+  await turn();
+  assert.equal(m.layers.mask, 1);
+});
+test("el mismo material en cien autos que aparecen no acumula avisos", () => {
+  const scene = new T.Scene(),
+    w = mundo(() => Promise.resolve()),
+    mat = new T.MeshLambertMaterial();
+  let avisos = 0;
+  const pone = mat.addEventListener;
+  mat.addEventListener = function (...a) { avisos++; return pone.apply(this, a); };
+  new Arrivals().vigila(scene, () => w);
+  for (let k = 0; k < 100; k++) scene.add(mesh(mat));
+  assert.equal(avisos, 1);
+});
+// La clave de los programas lleva las luces y la niebla. three dibuja el mapa de sombras sin escena (sin niebla): con la del juego, ninguna
+// sombra precompilada servía y la de la primera persona trababa 1,6 s.
+test("las sombras se preparan de día y de noche, y con la escena sin niebla que usa el mapa de sombras", () => {
+  const m = mesh(new T.MeshLambertMaterial()),
+    s = new Shadows(),
+    n = (luces) => s.proxies(m, () => new T.MeshDepthMaterial(), luces).length;
+  m.castShadow = true;
+  assert.deepEqual([n("dia"), n("noche"), n("dia")], [1, 1, 0]);
+  const scene = new T.Scene().add(new T.SpotLight()),
+    luces = [];
+  scene.fog = new T.FogExp2(0xffffff, 0.001);
+  const q = sinNiebla(scene);
+  q.traverseVisible((o) => o.isLight && luces.push(o));
+  assert.deepEqual([q.isScene, q.fog, q.environment, luces.length], [true, null, null, 1]);
+  const main = fs.readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  assert.match(main, /compileAsync\(\{ traverse: \(f\) => extra\.forEach\(f\), traverseVisible \}, camera, sinNiebla\(target\)\)/);
 });

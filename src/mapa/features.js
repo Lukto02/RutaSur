@@ -1,5 +1,7 @@
+import { dobleFaz } from "./cartel.js";
 import * as T from "three";
 import { closest } from "../fisica/physics";
+import { nightUniforms } from "../cielo/daylight.js";
 
 // Use real points and polygons to decide what a place represents.
 export function streetDetails(
@@ -33,7 +35,10 @@ export function streetDetails(
     // Escuela (primaria, secundaria o jardín): la planta va blanca con zócalo celeste y bandera en
     // un asta sobre la puerta (suburb.js). Las universidades no.
     if (p.class === "school" && p.subclass !== "university" && p.subclass !== "college")
-      shops.push({ x, z, type: "school" });
+      shops.push({ x, z, type: p.subclass === "kindergarten" ? "jardin" : "school" });
+    // Hospital, comisaría, bomberos y biblioteca: su puerta con marquesina y cartel (naves.js, institucional).
+    const publico = { hospital: "hospital", police: "comisaria", fire_station: "bomberos", library: "biblioteca" }[p.class];
+    if (publico && p.subclass !== "nursing_home") shops.push({ x, z, type: publico });
   });
   const displays = [];
   const occupied = (x, z) => sites.some((s) => s.yardEdge(x, z) < 2);
@@ -102,10 +107,11 @@ export function streetDetails(
     g.fillText("PARADA", 23, 333);
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
-    const m = new T.MeshBasicMaterial({ map, side: T.DoubleSide });
+    // Sin luz (Basic) brillaba en la niebla y con lluvia. De noche es chapa reflectiva: devuelve algo de las luces de la calle.
+    const m = new T.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0 });
     m.userData.local = true;
     const mesh = new T.InstancedMesh(
-      new T.PlaneGeometry(0.6, 0.9),
+      dobleFaz(0.6, 0.9),
       m,
       displays.length,
     );
@@ -115,6 +121,8 @@ export function streetDetails(
         new T.Matrix4().makeRotationY(h).setPosition(x, y, z),
       ),
     );
+    mesh.name = "parada";
+    mesh.onBeforeRender = () => void (m.emissiveIntensity = 0.16 * nightUniforms.night.value);
     group.add(mesh);
   }
   // Derive line directions from actual pitch boundaries, only applying football markings when tagged.

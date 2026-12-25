@@ -6,7 +6,7 @@ for (const q of process.argv.slice(2)) {
   const [n, lat, lon] = q.split(","), p = await b.newPage({ viewport: { width: 240, height: 140 } }); let cayo = ""; p.on("crash", () => (cayo = " SE CERRÓ"));
   await p.addInitScript(() => { let r; Object.defineProperty(globalThis, "__renderer", { configurable: true, get: () => r, set(v) { r = v; v.render = () => {}; v.compile = () => new Set(); } }); });
   if (process.env.SIN) await p.route(new RegExp(process.env.SIN), (r) => r.fulfill({ status: 404, body: "" }));
-  await p.goto(`http://localhost:${process.env.PUERTO || 5197}/?lat=${lat}&lon=${lon}&calidad=alta&hora=14&policia=0`, { waitUntil: "commit" });
+  await p.goto(`http://localhost:${process.env.PUERTO || 5197}${process.env.RAIZ || "/"}?lat=${lat}&lon=${lon}&calidad=alta&hora=14&policia=0`, { waitUntil: "commit" });
   await p.waitForFunction(() => document.querySelector("#coords")?.textContent && globalThis.__car && globalThis.__world?.tile(__car.x, __car.z)?.barrio, undefined, { timeout: 70000 }).catch(() => {});
   await p.waitForTimeout(8000).catch(() => {});
   // Lo retenido de verdad: sin esto contaba también la basura.

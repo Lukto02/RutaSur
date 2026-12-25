@@ -108,6 +108,39 @@ const xz = ([x, z]) => ({ x, z });
 
 // ---------------------------------------------------------------------------------------------
 // Geometría: piezas unitarias que se estiran con una matriz y se juntan en una malla por tesela.
+/** Chapa galvanizada de un silo: anillos de chapa ondulada, montantes, chorreaduras de óxido y la escalera; en el techo, los gajos. Lisos parecían de yeso. */
+function chapaDeSilo(techo) {
+  const c = document.createElement("canvas"), W = (c.width = 1024), H = (c.height = techo ? 64 : 1024), g = c.getContext("2d");
+  let s = 77;
+  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296, rect = (x, y, w, h, col) => ((g.fillStyle = col), g.fillRect(x, y, w, h));
+  rect(0, 0, W, H, "#e9ebea");
+  if (techo) for (let x = 0; x < W; x += 32) rect(x, 0, 32, H, x % 64 ? "#e2e5e4" : "#edefee"), rect(x, 0, 3, H, "#a3a9a9");
+  else {
+    // 16 anillos de 64 px, cada chapa con su tono, la onda y el solape.
+    for (let y = 0; y < H; y += 64) {
+      for (let x = (y / 64) % 2 ? -64 : 0; x < W; x += 128) { const t = Math.round(214 + rnd() * 34); rect(x, y, 128, 64, `rgb(${t},${t + 2},${t + 1})`), rect(x, y, 2, 64, "#aab0b0"); }
+      for (let k = 0; k < 8; k++) rect(0, y + k * 8, W, 3, "rgba(60,70,72,.17)"), rect(0, y + k * 8 + 4, W, 2, "rgba(255,255,255,.3)");
+      rect(0, y, W, 3, "#8f9696");
+    }
+    for (let x = 32; x < W; x += 64) rect(x, 0, 6, H, "#b3b9b9"), rect(x + 6, 0, 3, H, "rgba(40,48,50,.4)");
+    // Óxido y tierra, de arriba hacia abajo.
+    for (let k = 0; k < 46; k++) {
+      const x = rnd() * W, y = Math.floor(rnd() * 14) * 64, l = 60 + rnd() * 330, w = 3 + rnd() * 16, tono = rnd() < 0.5 ? "122,74,44" : "92,88,78", a = 0.16 + rnd() * 0.22;
+      for (let i = 0; i < 16; i++) rect(x, y + (l * i) / 16, w, l / 16, `rgba(${tono},${(a * (1 - i / 16)).toFixed(3)})`);
+    }
+    for (let i = 0; i < 26; i++) rect(0, H - 130 + i * 5, W, 5, `rgba(114,98,75,${(i * 0.021).toFixed(3)})`);
+    // Escalera con guardahombre y la puerta de abajo.
+    for (const x of [500, 516]) rect(x, 0, 3, H, "#5d6466");
+    for (let y = 6; y < H; y += 14) rect(500, y, 19, 2, "#6b7274");
+    for (let y = 40; y < H - 120; y += 56) rect(492, y, 35, 3, "#7d8486");
+    rect(690, H - 78, 46, 78, "#7f8788"), rect(694, H - 73, 38, 73, "#a4abab");
+  }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 4;
+  t.wrapS = T.RepeatWrapping;
+  return t;
+}
 const unit = {};
 function units() {
   if (unit.box) return unit;
@@ -120,6 +153,9 @@ function units() {
   unit.cyl = prep(new T.CylinderGeometry(1, 1, 1, 10, 1).translate(0, 0.5, 0));
   unit.cyl6 = prep(new T.CylinderGeometry(1, 1, 1, 6, 1, true).translate(0, 0.5, 0));
   unit.cone = prep(new T.ConeGeometry(1, 1, 12, 1).translate(0, 0.5, 0));
+  // El silo: redondo de verdad (con diez caras planas de 25 m de alto era un prisma) y con la normal continua.
+  unit.silo = new T.CylinderGeometry(1, 1, 1, 28, 1, true).translate(0, 0.5, 0).toNonIndexed();
+  unit.siloTop = new T.ConeGeometry(1, 1, 28, 1, true).translate(0, 0.5, 0).toNonIndexed();
   unit.plane = prep(new T.PlaneGeometry(1, 1).translate(0, 0.5, 0));
   unit.disc = prep(new T.CircleGeometry(0.5, 28).translate(0, 0.5, 0));
   // Escudo de ruta nacional: arriba recto con las puntas redondeadas, abajo en punta redonda.
@@ -217,7 +253,7 @@ class Build {
       p.uv.push(uvs[2 * k], uvs[2 * k + 1]);
     }
   }
-  mesh(group, material, { shadow = true, far } = {}) {
+  mesh(group, material, { shadow = true, far, orden = 0 } = {}) {
     let tris = 0;
     for (const p of this.parts.values()) {
       if (!p.pos.length) continue;
@@ -230,6 +266,7 @@ class Build {
       const mesh = new T.Mesh(g, material);
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
+      mesh.renderOrder = orden;
       mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
       if (far) {
         mesh.userData.cull = true;
@@ -344,8 +381,8 @@ function materials() {
     unpaved: rect(SPEEDS.length * 128 + 192, 256),
     police: rect(SPEEDS.length * 128 + 448, 256),
     cypress: new T.MeshLambertMaterial({ color: 0x2b4a2c }),
-    silo: new T.MeshLambertMaterial({ color: 0xc5c9c8 }),
-    siloTop: new T.MeshLambertMaterial({ color: 0xa9aeae }),
+    silo: new T.MeshLambertMaterial({ color: 0xd6d9d8, map: chapaDeSilo(false) }),
+    siloTop: new T.MeshLambertMaterial({ color: 0xc4c8c8, map: chapaDeSilo(true) }),
     lamp: new T.MeshLambertMaterial({ color: 0x8d9296 }),
     cone: new T.MeshLambertMaterial({ color: 0xe8581c }),
     // Banquinas: un poco arriba del terreno (que va 16 cm bajo la calle), corridas hacia la cámara
@@ -427,6 +464,17 @@ const CONGRESO = [-34.6094, -58.3926];
  * posts, stats }.
  */
 export function roadside(o) {
+  const pasos = roadsideSteps(o);
+  for (;;) {
+    const r = pasos.next();
+    if (r.done) return r.value;
+  }
+}
+/**
+ * Lo mismo en pasos (`stepped`, world.js): de un tirón era de las tareas más largas al cargar una tesela. Los `yield` no cambian el orden de
+ * nada: el azar se pide igual y las mallas entran al grupo recién al final.
+ */
+export function* roadsideSteps(o) {
   // ?rutas=0 lo apaga (para las capturas de antes y después, survey/rutas.mjs).
   if (/[?&]rutas=0/.test(globalThis.location?.search || "")) return null;
   // drawn (opcional): altura de la malla del suelo que se dibuja (drawnHeight, relieve.js).
@@ -539,6 +587,7 @@ export function roadside(o) {
   const rural = chains(roads, (r) => (r[5] === "minor" || (r[5] === "tertiary" && r.dirt)) && !r.ramp && !r.bridge).filter((c) => c.length > 60);
   stats.cadenas = routes.length;
   for (const c of routes) {
+    yield;
     c.runs = townRuns(c, homes, { known });
     // Para los carteles de entrada y salida: huecos de hasta 800 m son ciudad y del lado del campo
     // tiene que haber 400 m conocidos sin casas.
@@ -549,7 +598,7 @@ export function roadside(o) {
     c.w = c.segs.map((s) => s[4]).sort((a, b) => a - b)[Math.floor(c.segs.length / 2)];
     c.limit = c.segs.find((s) => s.maxspeed)?.maxspeed || ruralLimit(c.kind, c.dual);
   }
-  for (const c of rural) c.runs = townRuns(c, homes, { known });
+  for (const c of rural) (c.runs = townRuns(c, homes, { known })), yield;
   for (const c of routes) approachSpeeds(c);
 
   // Sentidos de marcha de una cadena: +1 a favor de los puntos, -1 en contra (doble mano).
@@ -714,6 +763,7 @@ export function roadside(o) {
   // --------------------------------------------------------------------- por cada ruta
   const entries = [];
   for (const c of routes) {
+    yield;
     const refs = c.refs;
     // Cruces con otras rutas (donde termina otra cadena sobre ésta).
     const junctions = [];
@@ -783,6 +833,7 @@ export function roadside(o) {
   // --------------------------------------------------------------------- entradas a pueblos
   stats.pueblos = entries.length;
   for (const e of entries) {
+    yield;
     const { c, dir, s } = e;
     const pIn = at(c, D(c, dir, s));
     const town = townAt(nearPlaces, pIn.x, pIn.z);
@@ -924,7 +975,9 @@ export function roadside(o) {
   for (const c of routes) {
     if (!SHOULDER[c.kind]) continue;
     for (const side of c.oneway ? [1] : [1, -1]) {
+      const tiras = []; // [desde, hasta, con talud, dibuja]: se dibujan al final, sabiendo dónde se corta cada tira
       for (let d = 0; d < c.length; d += 6) {
+        yield;
         const e = Math.min(c.length, d + 6);
         const mid = (d + e) / 2;
         if (inTown(c.runs, mid)) continue;
@@ -961,7 +1014,7 @@ export function roadside(o) {
         // Las caras miran para arriba: el orden de los puntos depende del lado.
         // `mark`: la banquina lleva en el uv cuánto se aleja del asfalto (1 a 2) para que el pasto la vaya
         // comiendo de afuera hacia adentro (roadMat en world.js).
-        const quad = (o0, o1, y0, y1, col, mark = 0) => {
+        const quad = (o0, o1, y0, y1, col, mark = 0, ancho = 0, corta = [-Infinity, Infinity]) => {
           // Un paño plano de 6 m se despegaba del suelo en las lomas (las cuñas beige de Montecarlo): se
           // parte a lo largo (n) y a lo ancho (k) hasta que siga el relieve a menos de 3 cm. En el llano
           // queda entero.
@@ -990,11 +1043,16 @@ export function roadside(o) {
                 B = V((i + 1) / n, j / k),
                 C = V((i + 1) / n, (j + 1) / k),
                 D2 = V(i / n, (j + 1) / k);
-              const pasto = o.pasto ?? 0, // cuánto entra el pasto sobre la banquina: en la pampa llega al asfalto
-                u = mark > 0 ? 1 + pasto + ((1 - pasto) * j) / k : mark,
-                v = mark > 0 ? 1 + pasto + ((1 - pasto) * (j + 1)) / k : mark;
-              if (side > 0) verge.quad(A, D2, C, B, col, [0, u, 0, v, 0, v, 0, u]);
-              else verge.quad(A, B, C, D2, col, [0, u, 0, u, 0, v, 0, v]);
+              const costado = mark > 40, // talud y cuneta: 43 en la banquina, 44 en el campo (borde-ruta.js)
+                pasto = o.pasto ?? 0, // cuánto entra el pasto sobre la banquina: en la pampa llega al asfalto
+                u = costado ? mark + (ancho * j) / k : mark > 0 ? 1 + pasto + ((1 - pasto) * j) / k : mark,
+                v = costado ? mark + (ancho * (j + 1)) / k : mark > 0 ? 1 + pasto + ((1 - pasto) * (j + 1)) / k : mark,
+                // Metros hasta donde se corta la tira, y de a 10 el ancho en decímetros (borde-ruta.js).
+                falta = (f) => Math.max(0, Math.min(6, d + (e - d) * f - corta[0], corta[1] - d - (e - d) * f)) + (mark === 1 && ancho ? 10 * Math.round((10 * ancho) / (1 - Math.min(pasto, 0.8))) : 0),
+                s = mark < 0 ? 1 : falta(i / n),
+                t = mark < 0 ? 1 : falta((i + 1) / n);
+              if (side > 0) verge.quad(A, D2, C, B, col, [s, u, s, v, t, v, t, u]);
+              else verge.quad(A, B, C, D2, col, [s, u, t, u, t, v, s, v]);
             }
         };
         // Banquina: del borde del asfalto (que baja apenas) hacia afuera; dos tonos según el tramo.
@@ -1003,16 +1061,34 @@ export function roadside(o) {
           tone = o.shoulder ?? pampa;
         // Por encima del pasto del mapa base (`fill` en world.js: 4,5 cm bajo `height`, con 5 de error). Iba
         // de 7,5 a 13 cm abajo y asomaba a cuñas entre los triángulos del pasto (RN 12 en Montecarlo).
-        quad(w / 2 - 0.15, w / 2 + bw, -0.02, 0.015, tone, 1);
+        tiras.push([d, e, ditch, (corta, cortaTalud) => {
+        quad(w / 2 - 0.15, w / 2 + bw, -0.02, 0.015, tone, 1, ditch ? 0 : bw, corta);
         if (ditch) {
           // Talud y cuneta.
-          quad(w / 2 + bw, w / 2 + bw + 1.6, 0.015, 0.015, 0x75824d);
-          quad(w / 2 + bw + 1.6, w / 2 + bw + 3.4, 0.015, 0.015, 0x4f6a35);
+          // El sombreador las deshilacha de los dos lados: eran dos cintas de borde recto (RN 38, RP 11, RP 36).
+          quad(w / 2 + bw, w / 2 + bw + 1.6, 0.015, 0.015, tone, 43, 0.47, cortaTalud);
+          quad(w / 2 + bw + 1.6, w / 2 + bw + 3.4, 0.015, 0.015, tone, 43.47, 0.53, cortaTalud);
         }
         // Faldón: el último borde quedaba unos centímetros en el aire y se veía una raya negra a lo largo de la ruta.
         const fin = w / 2 + bw + (ditch ? 3.4 : 0);
         quad(fin, fin + 0.5, 0.015, -0.12, ditch ? 0x4f6a35 : 0x75824d, -1); // -1: la reconocen las pruebas
+        }]);
       }
+      // Donde la tira empieza o termina en medio de la ruta (un cruce, un lote, un pueblo) se deshace; en la punta de la cadena sigue otra.
+      const tramos = (sirve) => {
+        const out = new Map();
+        for (let i = 0; i < tiras.length; ) {
+          if (!sirve(tiras[i])) { i++; continue; }
+          let j = i;
+          while (j + 1 < tiras.length && sirve(tiras[j + 1]) && tiras[j + 1][0] <= tiras[j][1] + 0.01) j++;
+          const lim = [tiras[i][0] > 0 ? tiras[i][0] : -Infinity, tiras[j][1] < c.length - 0.01 ? tiras[j][1] : Infinity];
+          for (; i <= j; i++) out.set(tiras[i], lim);
+        }
+        return out;
+      };
+      const enteras = tramos(() => true),
+        taludes = tramos((t) => t[2]);
+      for (const t of tiras) t[3](enteras.get(t), taludes.get(t)), yield;
     }
   }
   stats.banquinas = verge.parts.size;
@@ -1079,6 +1155,7 @@ export function roadside(o) {
       sides = [Math.max(w / 2 + 6, reach - half)];
     } else sides = [reach, -reach];
     for (const off of sides) {
+      yield;
       const { spans, gates } = fenceLine(c, off, {
         step: 10,
         runs: c.runs,
@@ -1097,6 +1174,7 @@ export function roadside(o) {
   // Postes (sin repetir: dos cadenas pueden dar el mismo alambrado) y paños de alambre.
   const postKeys = new Set();
   for (const { spans, gates, off } of fences) {
+    yield;
     for (const [a, b] of spans) {
       for (const P of [a, b]) {
         const k = Math.round(P[0] * 2) + "," + Math.round(P[1] * 2);
@@ -1476,13 +1554,16 @@ export function roadside(o) {
   out.name = "roadside";
   if (izadas.length) out.add(panos(izadas, { far: 700 }));
   let tris = 0;
+  yield;
   tris += solid.mesh(out, m.solid);
+  yield;
   if (lamps.length) tris += sodio.mesh(out, lampGlass(), { shadow: false }) + led.mesh(out, lampGlassLed(), { shadow: false });
   tris += fixed.mesh(out, m.signs, { far: 900 });
   if (atlas.used) tris += printed.mesh(out, atlas.material(), { far: 900 });
   tris += wires.mesh(out, m.wire, { shadow: false, far: 350 });
   // Con el material de la calzada (world.js, roadMat) toma la textura de tierra y de pasto según el color.
-  tris += verge.mesh(out, o.vergeMat ?? m.verge, { shadow: false });
+  tris += verge.mesh(out, o.vergeMat ?? m.verge, { shadow: false, orden: o.vergeOrden });
+  yield;
   const post = units().box;
   zonedInstances(out, post, m.post, fencePosts, { shadow: false, far: 700, cell: 1024, min: 400 });
   zonedInstances(out, u.cone, m.cone, cones, { shadow: true, far: 400 });
@@ -1490,21 +1571,21 @@ export function roadside(o) {
   if (silos.length) {
     zonedInstances(
       out,
-      u.cyl,
+      u.silo,
       m.silo,
       silos.map(([x, y, z, r, h]) => new T.Matrix4().makeScale(r, h, r).setPosition(x, y, z)),
       { shadow: true },
     );
     zonedInstances(
       out,
-      u.cone,
+      u.siloTop,
       m.siloTop,
       silos.map(([x, y, z, r, h]) => new T.Matrix4().makeScale(r * 1.02, r * 0.55, r * 1.02).setPosition(x, y + h, z)),
       { shadow: true },
     );
   }
   group.add(out);
-  stats.triangulos = Math.round(tris + fencePosts.length * 12 + cypresses.length * 24 + silos.length * 64);
+  stats.triangulos = Math.round(tris + fencePosts.length * 12 + cypresses.length * 24 + silos.length * 84);
   // Para las pruebas de navegador (survey/rutas.mjs) y la consola.
   const all = (globalThis.__roadside ||= { teselas: 0 });
   all.teselas++;

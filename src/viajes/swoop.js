@@ -93,14 +93,16 @@ export class Flight {
       this.worker.postMessage({ land: [(lon + 180) / 360, (1 - Math.asinh(Math.tan(lat * n)) / Math.PI) / 2] });
     });
   }
-  // La fundida: el satélite se va mientras el juego, que está debajo, entra en foco.
+  // La fundida: el satélite se abre desde el centro (swoop.worker.js, `abre`) mientras el juego, que está debajo, entra en foco. Acá sólo
+  // se apaga el final, por si el hilo del satélite se atrasa.
   melt(l) {
     const box = $("flight"),
       delay = (l.t0 + l.in - epoch()) * 1000,
       duration = (l.out - l.in) * 1000;
     box.classList.add("landing");
-    this.fade = box.animate([{ opacity: 1 }, { opacity: 0 }], { delay, duration, fill: "both", easing: "ease-in-out" });
-    $("view").animate([{ filter: "blur(7px)" }, { filter: "blur(4px)", offset: 0.55 }, { filter: "blur(0)" }], { delay, duration: duration * 1.25, fill: "backwards" });
+    this.fade = $("swoop").animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { delay, duration, fill: "both" });
+    // Desenfoca lo de atrás desde acá: con `filter` en el lienzo del juego entraba negro por los bordes.
+    box.animate([{ backdropFilter: "blur(8px)" }, { backdropFilter: "blur(0px)" }], { delay, duration: duration * 1.15, fill: "backwards", easing: "ease-in-out" });
   }
   back(lat, lon) {
     this.worker?.postMessage({ back: [lat, lon] });

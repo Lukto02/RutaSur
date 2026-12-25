@@ -93,6 +93,12 @@ const total = {};
 for (const name of names) for (let semilla = 1; semilla <= (+process.env.SEMILLAS || 1); semilla++) {
   const world = cargar(name),
     city = new City(null, { count, seed: semilla * 7 });
+  city.criollo = !!process.env.CRIOLLO; // CRIOLLO=1: con las mañas de criollo.js
+  // LARGOS=0.3: esa parte del tránsito, colectivos y camiones, también en las calles chicas (en la mezcla de siempre salen dos o tres por corrida).
+  if (process.env.LARGOS) {
+    const de = city.pickFor.bind(city);
+    city.pickFor = (e) => (city.rnd() < +process.env.LARGOS && e.rank >= 1 ? ["bus", "bus", "truck", e.rank >= 3 ? "semi" : "truck"][Math.floor(city.rnd() * 4)] : de(e));
+  }
   // Todas las calles y sus giros desde el principio (en el juego llegan de a poco), también con una versión sin giros.
   for (let k = 0; k < 500; k++) city.graph.sync(world, 50);
   const G = city.graph.giros || new Giros(city.graph);
@@ -150,8 +156,17 @@ for (const name of names) for (let semilla = 1; semilla <= (+process.env.SEMILLA
   city.altura = (c) => deckAt(c.route[0].e.seg, c.x, c.z) || 0;
   const eye = { x: 0, z: 0, fx: 0, fz: -1 },
     me = { x: 0, z: 0, h: 0, vx: 0, vz: 0, lift: 0 };
-  // El propio, fuera de la calle (a 9 m del eje más cercano) para que no sea él el que traba.
-  me.x = me.z = 0;
+  // El propio, fuera de la calle (a más de 5 m del borde) para que no sea él el que traba: en (0, 0), en Mendoza y en el Obelisco, quedaba parado
+  // en el medio de la avenida y casi todos los trabados eran los de atrás suyo. YO=calle: ahí mismo, a propósito.
+  if (process.env.YO !== "calle")
+    busca: for (let d = 0; d < 80; d += 3)
+      for (let k = 0; k < 16; k++) {
+        const x = d * Math.sin(k * 0.3927), z = d * Math.cos(k * 0.3927);
+        if ([...city.graph.near(x, z, 40)].some((e) => { const t = Math.max(0, Math.min(e.len, (x - e.ax) * e.ux + (z - e.az) * e.uz)); return Math.hypot(e.ax + e.ux * t - x, e.az + e.uz * t - z) < e.w / 2 + 5; })) continue;
+        me.x = x;
+        me.z = z;
+        break busca;
+      }
   const casos = { trabados: [], pisados: new Map(), puente: new Map(), cruzados: new Map(), solidos: new Map(), atravesado: new Map(), boca: new Map(), contramano: new Map(), prohibidos: [], izquierda: [], esquinas: 0, fuertes: 0, frenazos: 0, clavadas: 0, vista: 0 },
     frenos = [];
   let v = 0,

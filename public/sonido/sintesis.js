@@ -8,7 +8,8 @@
 // La clase `Sintetizador` no depende de WebAudio: sound.test.js la importa en node, la hace sonar
 // unos segundos y mira el espectro (que el motor siga las rpm), el nivel (sin clipping) y los saltos
 // entre muestras (sin clicks). Abajo de todo se registra el procesador si existe registerProcessor.
-import { Bancos, MotorReal, Cano, Estampido, deAuto, AUTOS } from "./motores.js";
+import { Bancos, MotorReal, Cano, Estampido, Petardos, deAuto, AUTOS } from "./motores.js";
+import { Calle } from "./calle.js";
 const TAU = 2 * Math.PI;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
@@ -446,6 +447,8 @@ class Voz {
     this.hp = new Filtro(sr, "hp", 40, 0.7);
     this.lp = new Filtro(sr, "lp", 2000, 0.7);
     this.rod = new Polo(sr, 600);
+    this.banda = new Filtro(sr, "bp", 950, 0.7);
+    this.agua = new Filtro(sr, "bp", 3600, 0.5);
     this.id = 0;
     this.g = 0;
     this.pan = 0;
@@ -455,7 +458,7 @@ class Voz {
     this.dop = 1;
     this.pend = null;
     this.obj = null;
-    this.kv = 0;
+    this.kv = this.kb = this.kw = this.mojado = 0;
     this.bancos = null;
     this.real = null;
   }
@@ -496,7 +499,12 @@ class Voz {
       this.nivel = 1.35 * (0.24 + 0.76 * Math.min(1, this.rpm / (o?.diesel ? 3200 : 6000))) * (0.4 + 0.6 * this.carga);
     }
     this.kv = Math.min(1, (Math.max(0, this.v) / 22) ** 1.3) * 0.9;
+    // Lo que se oye de un auto que pasa rápido no es el motor: es la goma, un soplido alrededor de los 900 Hz; mojado, el siseo.
+    this.kb = Math.min(1.5, (Math.max(0, this.v) / 25) ** 1.7) * 0.62;
+    this.kw = this.mojado * Math.min(1.3, (Math.max(0, this.v) / 18) ** 1.2) * 0.6;
     if (o) {
+      this.banda.set("bp", Math.min(o.lp, 820 + this.v * 9), 0.7);
+      this.agua.set("bp", Math.min(o.lp, 3600), 0.5);
       this.lp.set("lp", o.lp, 0.7);
       this.pan += (clamp(o.pan, -1, 1) - this.pan) * 0.25;
       this.rod.f(Math.min(o.lp, 250 + o.v * 30));
@@ -519,7 +527,10 @@ class Voz {
       x = m.muestra(this.rpm * this.dop, this.carga, 0.2) + m.ruido * (o?.diesel ? 1.2 : 0.3);
     }
     const motor = this.lp.run(this.hp.run(x));
-    const rod = this.rod.run(this.az.n()) * this.kv;
+    const n = this.az.n();
+    let rod = this.rod.run(n) * this.kv;
+    if (this.kb > 0.01) rod += this.banda.run(n) * this.kb;
+    if (this.kw > 0.01) rod += this.agua.run(this.az.n()) * this.kw;
     return (motor * (o?.diesel ? 0.26 : 0.38) + rod) * this.g;
   }
 }
@@ -550,6 +561,8 @@ export class Sintetizador {
       corte: 6800,
       interior: 0,
       cerca: 1,
+      mojado: 0, // el piso, 0 a 1
+      calle: null, // paredes, edificios y techo alrededor (calle.js, set)
       zona: { ciudad: 0, barrio: 0, ruta: 0 },
       voces: [],
     };
@@ -600,12 +613,20 @@ export class Sintetizador {
     this.silbaF = new Filtro(sr, "bp", 5000, 9);
     this.corteT = 0;
     this.corteG = 1;
-    this.estampidos = Array.from({ length: 5 }, () => new Estampido(sr, az));
+    this.estampidos = Array.from({ length: 9 }, () => new Estampido(sr, az));
+    this.golpesReales = null; // petardeos.bin
+    this.tapa = 0; // cuánto tapa al motor el estampido que está sonando
+    this.calle = new Calle(sr);
     // Cubiertas.
     this.rodLp = new Filtro(sr, "lp", 500, 0.6);
     this.rodBajo = new Filtro(sr, "lp", 160, 0.7);
     this.marron = 0;
-    this.grano = new Filtro(sr, "bp", 2000, 1.3);
+    this.rodBanda = new Filtro(sr, "bp", 900, 0.8);
+    this.rodAgua = new Filtro(sr, "bp", 3000, 0.55);
+    this.mojado = 0;
+    // Tres filtros que se turnan: cada piedrita suena en su nota. Con uno solo el ripio era un siseo parejo.
+    this.granos = [0, 1, 2].map(() => new Filtro(sr, "bp", 2000, 1.6));
+    this.turno = 0;
     this.adoq = new Filtro(sr, "bp", 420, 1.1);
     this.distAdoq = 0;
     this.distJunta = 0;
@@ -646,6 +667,8 @@ export class Sintetizador {
       cambio: 0,
     }));
     this.colectivo = { motor: new Motor(sr, az, { cil: 6, diesel: true }), lp: new Filtro(sr, "lp", 450, 0.7), hp: new Filtro(sr, "hp", 35, 0.7), t: 99, dur: 0 };
+    // El golpe de aire de un auto o un camión que se cruza de cerca (sound.js, "paso").
+    this.pasos = [0, 1].map(() => ({ t: 9, dur: 1, a: 0, gl: 1, gr: 1, f: 200, bp: new Filtro(sr, "bp", 200, 0.7) }));
     this.pssh = { hp: new Filtro(sr, "hp", 2500, 0.7), t: 99, a: 0, gl: 1, gr: 1 };
     // Lluvia (el siseo en la calle y las gotas en el techo) y truenos.
     this.lluvia = 0;
@@ -674,6 +697,10 @@ export class Sintetizador {
     this.bancos = new Bancos(buffer);
     if (ya) this.bancos.avanzar(1e9);
   }
+  /** Los estampidos grabados (petardeos.bin). */
+  cargarPetardeos(buffer) {
+    this.golpesReales = new Petardos(buffer);
+  }
 
   // El motor del auto propio: cuál, sus filtros y su volumen (una vez por bloque).
   motorPropio(e, rpm, carga, dt) {
@@ -696,13 +723,14 @@ export class Sintetizador {
       dentro = e.interior,
       n = clamp(rpm / (e.corte || 6800), 0, 1.1);
     this.real.bloque(rpm, carga);
-    this.nivel = a.vol * (0.24 + 0.76 * n ** 1.15) * (0.36 + 0.64 * carga) * (1 + 0.4 * esc);
+    this.nivel = a.vol * (0.24 + 0.76 * n ** 1.15) * (0.36 - 0.08 * esc + (0.64 + 0.08 * esc) * carga) * (1 + 0.4 * esc);
     for (let i = 0; i < 3; i++) {
       const k = a.pk[i];
       this.rPk[i].set("pk", k ? k[0] : 400, k ? k[1] : 1, k ? k[2] : 0);
     }
     // Sin carga el motor suena más tapado; el escape libre abre los agudos. Desde adentro quedan los graves.
-    const abre = (a.lp * (0.45 + 0.55 * carga) + 900) * (1 + 0.7 * esc);
+    // Reteniendo casi no queda nada arriba de 1500 Hz (en la grabación del petardeo, 12 dB menos que abajo): ahí se oyen los estampidos.
+    const abre = (a.lp * (0.2 + 0.8 * Math.sqrt(carga)) + 900) * (1 + 0.7 * esc * carga);
     this.rLp.set("lp", dentro ? Math.min(abre, 1150 + 700 * esc) : abre, 0.7);
     this.rInt.set("pk", 95, 1.1, dentro ? 6 : 0);
     this.canoLp.set("lp", 170 + rpm * 0.03 + esc * (260 + 420 * carga), 0.7);
@@ -722,10 +750,13 @@ export class Sintetizador {
       else if (ev.tipo === "piedra") g.disparar(0.07 * (0.3 + f), 1500 + 900 * this.az.u(), 0.012, 0.9, 5000, this.az.n() * 0.4);
       // Escape potenciado (escape.js): el estampido de adentro del caño y el chasquido de la llamarada.
       else if (ev.tipo === "estampido" || ev.tipo === "petardo") {
-        // De fábrica (petardo) sale tapado por el silenciador.
+        // De fábrica (petardo) sale tapado por el silenciador. en: segundos hasta que pega; lejos: metros (el de un rival llega
+        // tarde y sin agudos).
         const chico = ev.tipo === "petardo",
-          x = this.libre(this.estampidos);
-        x?.disparar(f, chico ? 0.05 + 0.09 * f : (0.2 + 0.62 * f) * (ev.gan ?? 1), this.auto.cano[0], chico ? 1 : ev.sordo || 0, izq(ev.pan || 0) * Math.SQRT2, der(ev.pan || 0) * Math.SQRT2);
+          lejos = ev.lejos || 0,
+          x = this.libre(this.estampidos),
+          sordo = Math.min(1, (chico ? 0.85 : ev.sordo || 0) + 0.3 * this.e.interior + lejos / 130);
+        x?.disparar(f, chico ? 0.05 + 0.12 * f : (0.1 + 1.05 * f ** 0.8) * (ev.gan ?? 1), this.auto.cano[0], sordo, izq(ev.pan || 0) * Math.SQRT2, der(ev.pan || 0) * Math.SQRT2, (ev.en || 0) + lejos / 343, this.golpesReales);
       }
       else g.disparar(0.3 + 0.6 * f, 55, 0.2 + 0.15 * f, 0.4, 700, ev.pan || 0);
     } else if (ev.t === "choque") {
@@ -733,6 +764,10 @@ export class Sintetizador {
       this.evento({ t: "golpe", tipo: "choque", f, pan: ev.pan });
       const c = this.libre(this.choques) || this.choques[0];
       c.disparar(f, !!ev.auto, ev.pan || 0);
+    } else if (ev.t === "paso") {
+      // f: cuánto aire mueve (velocidad relativa y tamaño); grande: un camión o un colectivo, más grave y más largo.
+      const q = this.pasos.find((o) => o.t > o.dur);
+      if (q) Object.assign(q, { t: 0, dur: ev.grande ? 0.75 : 0.42, a: 0.55 * clamp(ev.f, 0, 1), f: ev.grande ? 150 : 260, gl: izq(ev.pan || 0) * Math.SQRT2, gr: der(ev.pan || 0) * Math.SQRT2 });
     } else if (ev.t === "trueno") {
       // lejos: metros. Cerca, seco y fuerte; lejos, grave y largo.
       const k = clamp(ev.lejos / 3500, 0, 1);
@@ -740,6 +775,8 @@ export class Sintetizador {
       this.trueno.lp.set("lp", 420 - 330 * k, 0.6);
     } else if (ev.t === "grito") {
       this.libre(this.gritos)?.disparar(ev.tono || 170, !!ev.uy, ev.gan ?? 0.2, ev.pan || 0, ev.lp || 5000);
+    } else if (ev.t === "puerta") {
+      this.psst(ev.pan || 0, ev.gan ?? 0.06); // el aire de las puertas del colectivo
     } else if (ev.t === "bocinazo") {
       const b = this.libre(this.bocinas);
       if (b) b.tocar(ev.patron || [0.35], ev.gan ?? 0.3, ev.pan || 0, ev.lp || 3000, ev.f1, ev.f2);
@@ -784,13 +821,16 @@ export class Sintetizador {
     this.mAire.set("lp", 500 + rpm * 0.15 + carga * 900, 0.7);
     // Cubiertas: el rumor sube de tono con la velocidad; adoquín y tierra más graves.
     this.rodLp.set("lp", (300 + v * 24) * (1 - 0.35 * P.adoquin - 0.4 * P.tierra), 0.6);
-    this.grano.set("bp", 1400 * P.tierra + 3000 * P.ripio + 2000 * (1 - P.tierra - P.ripio), 1.3);
+    this.rodBanda.set("bp", 780 + v * 9, 0.8);
+    this.mojado += ((e.mojado || 0) - this.mojado) * k;
+    if (e.calle) this.calle.set(e.calle);
     this.chirBp.set("bp", this.chirF || 850, 14);
     // Viento: el soplido sube de tono con la velocidad.
     const fv = 140 + v * 13;
     this.vL.set("bp", fv, 0.6);
     this.vR.set("bp", fv * 1.07, 0.6);
-    for (const voz of this.voces) voz.bloque();
+    for (const voz of this.voces) ((voz.mojado = this.mojado), voz.bloque());
+    for (const q of this.pasos) if (q.t <= q.dur) q.bp.set("bp", q.f * (1.5 - 0.8 * (q.t / q.dur)), 0.7);
 
     // Cambio de marcha: un "clonc" chico en la caja.
     if (e.marcha !== this.marcha) {
@@ -801,10 +841,11 @@ export class Sintetizador {
     if (e.carga > 0.5) this.armado = true;
     if (!(e.escape > 0) && this.armado && e.carga < 0.08 && this.cargaLenta > 0.5 && rpm > 3000) {
       this.armado = false;
-      const cuantos = 1 + Math.floor(az.u() * (1 + 5 * this.auto.pop * (rpm / 6000)));
+      // Los de inyección cortan la nafta al soltar y casi nunca tosen; los de carburador, casi siempre.
+      const cuantos = Math.floor(az.u() * 0.6 + 4.5 * this.auto.pop * az.u() * (rpm / 6000) + this.auto.pop);
       for (let i = 0, t = 0.08; i < cuantos; i++) this.petardos.push((t += 0.03 + az.u() * az.u() * 0.4));
     }
-    if (!(e.escape > 0) && e.carga < 0.05 && rpm > 3000 && az.u() < 1.5 * this.auto.pop * dt) this.petardos.push(0.01);
+    if (!(e.escape > 0) && e.carga < 0.05 && rpm > 3000 && az.u() < 1.2 * this.auto.pop * dt) this.petardos.push(0.01);
     for (let i = this.petardos.length - 1; i >= 0; i--)
       if ((this.petardos[i] -= dt) <= 0) {
         this.petardos.splice(i, 1);
@@ -915,7 +956,12 @@ export class Sintetizador {
     const rodNivel = (v) => Math.min(1.3, (v / 25) ** 1.3);
     const pav = P.asfalto + P.hormigon + 0.5 * P.adoquin,
       suelto = P.tierra + P.ripio;
-    const dtS = 1 / sr;
+    const dtS = 1 / sr,
+      dtTapa = dtS / 0.055,
+      moja = this.mojado,
+      calle = this.calle,
+      // Cuánto del motor vuelve de la calle: bajo techo, mucho.
+      mandaMotor = e.calle ? 0.14 * (e.calle.cerrado || 0) + 0.4 * (e.calle.tunel || 0) : 0;
     const ch = this.chicharra,
       col = this.colectivo,
       ps = this.pssh;
@@ -974,7 +1020,8 @@ export class Sintetizador {
         const golpe = Math.tanh(this.cano.run(this.mHp.y * this.corteG, 0.6) * (1 + 2.5 * esc));
         const caja = this.canoLp.run(golpe) * a.cano[1] * (0.055 + 0.03 * carga + 0.13 * esc);
         const mec = this.rMec.run(mot.ruido) * a.mec * (0.035 + 0.02 * esc);
-        const soplo = aire * a.aire * 0.2;
+        // La admisión late con los encendidos; con escape y admisión de carrera se oye tragar.
+        const soplo = aire * a.aire * (0.2 + 0.5 * esc * carga) * (0.55 + 1.3 * Math.min(1.5, Math.abs(this.mHp.y)));
         y = this.rInt.run(this.rLp.run(this.rHp.run(y + caja + mec + soplo))) * this.nivel * 1.75;
         motor += (y - motor) * this.mezcla;
       }
@@ -985,6 +1032,12 @@ export class Sintetizador {
         motor += (Math.sin(TAU * this.silbido) * 0.35 + this.silbaF.run(az.n()) * 2.2) * 0.02 * this.soplado * this.soplado * (e.turbo ? 1 : this.auto.silba || 0);
       }
 
+      // Un estampido fuerte tapa al motor un momento, como al oído y al micrófono.
+      if (this.tapa > 0.002) {
+        motor *= 1 - 0.55 * this.tapa;
+        this.tapa -= this.tapa * dtTapa;
+      }
+
       // --- Cubiertas ---
       const ruido = az.n();
       this.marron = this.marron * 0.995 + ruido * 0.05;
@@ -992,10 +1045,25 @@ export class Sintetizador {
       let rod = this.rodLp.run(ruido) * rn * (0.42 * (P.asfalto + P.hormigon) + 0.25 * P.adoquin + 0.08 * suelto);
       rod += this.rodBajo.run(this.marron) * Math.min(1.2, v / 14) * (0.15 * P.tierra + 0.2 * P.ripio + 0.3 * P.adoquin + 0.03);
       // Granos: crujido de la tierra (pocos) y del ripio (muchos), piedritas contra la goma.
-      const tasa = v * (8 * P.tierra + 45 * P.ripio);
-      let imp = 0;
-      if (tasa > 0 && az.u() < tasa / sr) imp = az.n() * (0.4 + az.u());
-      rod += this.grano.run(imp) * (0.6 * P.tierra + 1.0 * P.ripio);
+      // La goma contra el asfalto: el soplido de la banda, que de afuera es lo que más se oye arriba de 60; mojado, el siseo del agua.
+      if (v > 1 && pav > 0.01) {
+        rod += this.rodBanda.run(ruido) * rn * (0.2 * P.asfalto + 0.3 * P.hormigon + 0.1 * P.adoquin) * (1 - 0.35 * moja);
+        if (moja > 0.01) rod += this.rodAgua.run(az.n()) * moja * pav * Math.min(1.3, (v / 20) ** 1.25) * 0.19;
+      }
+      if (suelto > 0.01) {
+        const tasa = v * (10 * P.tierra + 34 * P.ripio) * (1 - 0.6 * moja);
+        let a = 0,
+          g = -1;
+        if (az.u() < tasa / sr) {
+          g = this.turno = (this.turno + 1) % 3;
+          const u = az.u();
+          // Muchas chicas y pocas grandes: las grandes, más graves y más fuertes.
+          a = (az.u() < 0.5 ? -1 : 1) * (0.3 + 2.4 * u * u * u);
+          this.granos[g].set("bp", (P.ripio > P.tierra ? 1500 + 3600 * az.u() : 700 + 1100 * az.u()) * (1.25 - 0.6 * u), 1.2 + 1.8 * az.u());
+        }
+        const k = 0.75 * P.tierra + 1.15 * P.ripio;
+        for (let j = 0; j < 3; j++) rod += this.granos[j].run(j === g ? a : 0) * k;
+      }
       // Adoquín: un golpecito por piedra (cada ~13 cm) que se vuelve un "brrr" con la velocidad.
       if (P.adoquin > 0.01 && v > 0.3) {
         this.distAdoq += v / sr;
@@ -1008,7 +1076,8 @@ export class Sintetizador {
       }
       // Chirrido: tono que vibra (la goma se pega y se suelta) más ruido angosto; con ABS, a tirones.
       let chir = 0;
-      const cn = this.chir * pav + this.absS * 0.6 * pav;
+      // Con agua en el medio la goma casi no chilla.
+      const cn = (this.chir + this.absS * 0.6) * pav * (1 - 0.8 * moja);
       if (cn > 0.002) {
         this.chirF = 760 + 240 * this.chir + this.chirMod.run() * 35;
         this.chirFase = (this.chirFase + this.chirF / sr) % 1;
@@ -1043,7 +1112,10 @@ export class Sintetizador {
       let l = propio + wl * this.cerca * X.viento,
         r = propio + wr * this.cerca * X.viento;
       let l0 = l,
-        r0 = r;
+        r0 = r,
+        pl = 0,
+        pr = 0,
+        manda = motor * mandaMotor * this.cerca * X.motor + chir * 0.3 * this.cerca * X.rod;
 
       // --- Golpes, choques, bocinas ---
       for (let k = 0; k < this.golpes.length; k++) {
@@ -1057,15 +1129,18 @@ export class Sintetizador {
       for (let k = 0; k < this.estampidos.length; k++) {
         const g = this.estampidos[k];
         if (g.t <= g.fin) {
-          const s = g.muestra() * this.cerca * (1 - 0.45 * e.interior);
-          l += s * g.gl;
-          r += s * g.gr;
+          const s = g.muestra() * this.cerca * (1 - 0.45 * e.interior) * X.golpes,
+            a = s < 0 ? -s : s;
+          pl += s * g.gl;
+          pr += s * g.gr;
+          if (a > this.tapa) this.tapa = a > 1 ? 1 : a;
         }
       }
       for (let k = 0; k < 2; k++) {
         const c = this.choques[k];
         if (c.t <= c.fin) {
           const s = c.muestra() * this.cerca;
+          manda += s * 0.6 * X.golpes;
           l += s * c.gl;
           r += s * c.gr;
         }
@@ -1073,6 +1148,7 @@ export class Sintetizador {
       this.bocina.on = !!e.bocina;
       if (!this.bocina.libre() || this.bocina.on) {
         const s = this.bocina.muestra() * 0.4 * this.cerca;
+        manda += s * 0.6 * X.golpes;
         l += s;
         r += s;
       }
@@ -1094,6 +1170,10 @@ export class Sintetizador {
 
       l = l0 + (l - l0) * X.golpes;
       r = r0 + (r - r0) * X.golpes;
+      // Lo que devuelve la calle.
+      calle.run(manda + (pl + pr) * 0.5);
+      l += calle.l;
+      r += calle.r;
       l0 = l;
       r0 = r;
 
@@ -1199,6 +1279,15 @@ export class Sintetizador {
         l += s * izq(si.pan) * Math.SQRT2;
         r += s * der(si.pan) * Math.SQRT2;
       }
+      for (let k = 0; k < 2; k++) {
+        const q = this.pasos[k];
+        if (q.t > q.dur) continue;
+        q.t += dtS;
+        const u = q.t / q.dur,
+          s = q.bp.run(az.n()) * Math.sin(Math.PI * Math.min(1, u) ** 0.6) ** 2 * q.a;
+        l += s * q.gl;
+        r += s * q.gr;
+      }
       if (ps.t < 1.2) {
         // Frenos de aire del colectivo: "psssh".
         ps.t += dtS;
@@ -1215,8 +1304,9 @@ export class Sintetizador {
       const pk = Math.max(Math.abs(l), Math.abs(r));
       const obj = pk > 0.7 ? 0.7 / pk : 1;
       this.gLim = obj < this.gLim ? this.gLim + (obj - this.gLim) * 0.3 : this.gLim + (obj - this.gLim) * 0.00015;
-      l = suave(l * this.gLim);
-      r = suave(r * this.gLim);
+      // Los estampidos van después: un limitador que los agarra baja todo un décimo de segundo y suena a bombeo.
+      l = suave(l * this.gLim + pl);
+      r = suave(r * this.gLim + pr);
       L[i] = l;
       R[i] = r;
       const a = Math.max(Math.abs(l), Math.abs(r));
@@ -1281,6 +1371,12 @@ if (typeof registerProcessor === "function") {
               this.s.cargar(d.bancos);
             } catch (e) {
               console.warn("Motores grabados:", e?.message || e);
+            }
+          if (d.petardeos)
+            try {
+              this.s.cargarPetardeos(d.petardeos);
+            } catch (e) {
+              console.warn("Petardeos grabados:", e?.message || e);
             }
           for (const ev of d.eventos || []) this.s.evento(ev);
         };

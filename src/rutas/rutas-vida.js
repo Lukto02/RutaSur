@@ -6,8 +6,10 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { NIGHT, parkedMeshes } from "../vehiculos/models.js";
 import { truckColor } from "../vehiculos/trucks.js";
 import { closest } from "../fisica/physics.js";
-import { CASA, MESAS, PARRILLA, PLAZAS, TOTEM } from "./rutas-vida-lote.js";
+import { ORDEN_PLAYA } from "../terreno/mezcla-suelo.js";
+import { alturaLote, CASA, MESAS, PARRILLA, PLAZAS, TOTEM } from "./rutas-vida-lote.js";
 import { ESPECIES } from "./animales.js";
+import { cuerpoFino, mallaAnimal, pelaje, sombraAnimal, vestirMalla } from "./animales-cuerpos.js";
 export { gather, placeCostados, avoided } from "./rutas-vida-lote.js";
 
 // ------------------------------------------------------------------------------------------ carteles
@@ -210,6 +212,23 @@ class Piezas {
   ball(x, y, z, r, hex, luz, det = 0) {
     this.add(new T.IcosahedronGeometry(r, det).translate(x, y, z), hex, luz);
   }
+  // Un trapo que cuelga de (x, y, z) hacia +x: w de largo, alto de caída, con onda; n tramos.
+  pano(x, y, z, w, alto, hex, fase = 0, n = 6) {
+    const g = new T.PlaneGeometry(w, alto, n, 1).translate(w / 2, -alto / 2, 0),
+      p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) / w,
+        borde = p.getY(i) < -alto / 2;
+      p.setXYZ(i, p.getX(i) * (0.94 - 0.03 * (fase % 3)), p.getY(i) - 0.16 * alto * u * u + (borde && i % 2 && u > 0.6 ? 0.05 * alto : 0), 0.13 * w * u * Math.sin(7.5 * u + fase * 1.7 + (borde ? 0.5 : 0)));
+    }
+    // De los dos lados.
+    const dos = g.clone();
+    dos.setIndex([...g.index.array].reverse());
+    for (const q of [g, dos]) {
+      q.computeVertexNormals();
+      this.add(q.translate(x, y, z), hex, 0.12);
+    }
+  }
   // Tablero impreso de w × h con el centro en (x, y, z), mirando hacia `ry` (0: +z del lote, π/2: +x); rz: girado.
   sign(key, x, y, z, w, h, ry = 0, rz = 0) {
     const g = new T.PlaneGeometry(w, h),
@@ -392,15 +411,20 @@ function altar(P, { santo, lejos, variante }) {
   P.box(0, 1.42, z + 0.5, 1.3, 0.26, 0.06, pared);
   P.box(0, 1.4, z + 0.67, 1.36, 0.27, 0.03, pared);
   P.sign(santo, 0, 1.535, z + 0.69, 1.3, 0.24);
+  // Los trapos rojos atados a un alambre, de caña a caña.
+  if (rojo && !lejos)
+    for (let k = 0; k < 17; k++) {
+      const u = k / 16;
+      P.pano(-2.35 + 4.7 * u, 2.5 - 1.1 * u * (1 - u), 0.12, 0.13 + 0.05 * (k % 3), 0.34 + 0.07 * (k % 4), [0xc4141b, 0xd2222a, 0xa80f16][k % 3], k, 2);
+    }
   // Tacuaras con banderas (rojas las del Gauchito).
   const cañas = rojo ? [[-2.4, 0.1, 3.6], [2.4, 0.1, 3.9], [-1.5, -1.9, 3.1], [1.5, -2, 3.4], [0, -2.2, 4.2]] : [[-2.4, 0.1, 2.9], [2.4, 0.1, 2.7]];
   cañas.forEach(([x, cz, h], k) => {
     P.bar([x, -0.3, cz], [x + 0.12 * (k % 2 ? 1 : -1), h, cz], 0.028, 0xb7a468, 0, 5);
     const w = 0.85 + 0.12 * (k % 3),
       hex = rojo ? [0xc4141b, 0xd2222a, 0xb01018][k % 3] : [0x86b7dd, 0xf2f2ee][k % 2];
-    // El paño en dos tramos quebrados, como con viento.
-    P.box(x + w * 0.27, h - 0.72, cz + 0.04, w * 0.52, 0.6, 0.02, hex, 0.12, [0, -0.2]);
-    P.box(x + w * 0.76, h - 0.77, cz + 0.02, w * 0.52, 0.56, 0.02, hex, 0.12, [0, 0.28]);
+    // El paño, con la onda del viento y la punta deshilachada.
+    P.pano(x + 0.12 * (k % 2 ? 1 : -1) * 0.8, h - 0.1, cz, w * 1.1, 0.62, hex, k, lejos ? 3 : 9);
   });
   if (lejos) return;
   // Imagen.
@@ -445,13 +469,13 @@ function parada(P, { variante, lejos }) {
   const pared = variante % 2 ? 0xe9e6da : LADRILLO,
     franja = [0x2f6ea8, 0x2c7a4a, 0x2f6ea8, 0xb5402c][variante % 4],
     h = 2.35;
-  P.box(0, -0.4, -0.1, 4.6, 0.46, 2.6, 0xa7a297);
+  P.box(0, -0.9, -0.1, 4.6, 0.96, 2.6, 0xa7a297); // hasta 0,9 m abajo: el lote puede tener 0,5 m de desnivel
   P.box(0, 0.06, -1.1, 4, h, 0.18, pared, 0.1);
   for (const s of [-1, 1]) P.box(s * 1.9, 0.06, -0.2, 0.18, h, 1.8, pared, 0.1);
   P.box(0, 0.06, -1.1, 4.06, 0.55, 0.24, franja);
   for (const s of [-1, 1]) P.box(s * 1.9, 0.06, -0.2, 0.24, 0.55, 1.86, franja);
   P.box(0, h + 0.03, -0.05, 4.7, 0.14, 2.7, 0xb9b4a8, 0, [0.04]);
-  P.cyl(2.9, -0.3, 1.5, 0.035, 2.9, 0x9ba1a5, 0, 6);
+  P.cyl(2.9, -0.9, 1.5, 0.035, 3.5, 0x9ba1a5, 0, 6);
   P.box(2.9, 1.9, 1.5, 0.08, 0.75, 0.6, 0x1c4f9c);
   for (const s of [-1, 1]) P.sign("parada", 2.9 + s * 0.045, 2.275, 1.5, 0.6, 0.75, (s * Math.PI) / 2);
   if (lejos) return;
@@ -504,10 +528,10 @@ export function buildCostado(...args) {
     if (r.done) return r.value;
   }
 }
-export function* costadoSteps(s, group, { height, drawn = null, roads = [], tierra = 0x8a7a62 }) {
+export function* costadoSteps(s, group, { height, drawn = null, roads = [], tierra = 0x8a7a62, suelo = null }) {
   const root = new T.LOD(),
     [cerca, lejos] = VER[s.costado],
-    y = height(s.x, s.z);
+    y = alturaLote(s, height);
   root.name = "costado " + s.costado;
   root.position.set(s.x, y, s.z);
   root.rotation.y = -s.angle;
@@ -548,13 +572,24 @@ export function* costadoSteps(s, group, { height, drawn = null, roads = [], tier
   }
   if (b) {
     // La playa es de este lote (copia el relieve): se libera con la tesela.
-    const g = playa(s, height, drawn, roads, tierra);
-    for (const nivel of [a, b]) {
-      const mesh = new T.Mesh(g, pintado());
+    const g = playa(s, height, drawn, roads, tierra, !!suelo);
+    if (suelo) {
+      // Con el material de los caminos de tierra: el mismo grano, y el borde mezclado con el pasto (mezcla-suelo.js). El dibujo sale del lugar, así que
+      // va en coordenadas del mundo y no adentro del modelo.
+      root.updateMatrix();
+      const mesh = new T.Mesh(g.applyMatrix4(root.matrix), suelo);
       mesh.name = "playa";
       mesh.receiveShadow = true;
-      nivel.add(mesh);
-    }
+      mesh.renderOrder = ORDEN_PLAYA;
+      mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
+      group.add(mesh);
+    } else
+      for (const nivel of [a, b]) {
+        const mesh = new T.Mesh(g, pintado());
+        mesh.name = "playa";
+        mesh.receiveShadow = true;
+        nivel.add(mesh);
+      }
   }
   root.addLevel(a, 0);
   if (b) root.addLevel(b, cerca, 0.05);
@@ -567,27 +602,33 @@ export function* costadoSteps(s, group, { height, drawn = null, roads = [], tier
 
 // El suelo del lote: ripio pisado, apoyado en el relieve y hasta el borde del asfalto, con el contorno desparejo. De noche
 // lo alumbra lo que tiene arriba.
-function playa(s, height, drawn, roads, tierra) {
+function playa(s, height, drawn, roads, tierra, mezcla = false) {
   // Vértices en los ejes del lote: los mueve el T.LOD, como a lo demás.
-  const y0 = height(s.x, s.z),
+  const y0 = alturaLote(s, height),
     chico = s.costado !== "parador",
-    paso = chico ? 1.2 : 2,
-    nu = Math.ceil((2 * s.aw) / paso),
+    paso = (chico ? 1.2 : 2) * (mezcla ? 0.8 : 1),
+    // Mezclada con el pasto, la malla sigue 1,6 m más: el medio de la franja cae donde termina el lote. Contra el asfalto se abre como la abren los
+    // que entran y salen, y las esquinas del fondo van redondeadas.
+    boca = chico ? 1.4 : 3,
+    ancho = s.aw + (mezcla ? 1.6 + boca : 0),
+    fondo = s.ad + (mezcla ? 1.6 : 0),
+    uv = [],
+    nu = Math.ceil((2 * ancho) / paso),
     near = roads.filter((r) => Math.min(r[0], r[2]) < s.x + 60 && Math.max(r[0], r[2]) > s.x - 60 && Math.min(r[1], r[3]) < s.z + 60 && Math.max(r[1], r[3]) > s.z - 60),
     asfalto = (x, z) => near.some((r) => closest(x, z, r).d < r[4] / 2 - 0.12),
     pos = [],
     col = [],
     luz = [],
     index = [],
-    c = new T.Color(tierra).lerp(new T.Color(0xb3a78f), 0.45),
+    c = new T.Color(tierra).lerp(new T.Color(mezcla ? 0x8d8268 : 0xb3a78f), mezcla ? 0.6 : 0.45), // mezclada, cerca del tono de la banquina
     rnd = (a, b) => {
       const q = Math.sin(a * 127.1 + b * 311.7 + s.seed) * 43758.5453;
       return q - Math.floor(q);
     };
   // Cada columna va del fondo del lote al asfalto (o hasta donde termina el lote, si no lo encuentra).
-  const nv = Math.ceil((2 * s.ad + s.gap) / paso);
+  const nv = Math.ceil((s.ad + fondo + s.gap) / paso);
   for (let i = 0; i <= nu; i++) {
-    const u = -s.aw + (2 * s.aw * i) / nu;
+    const u = -ancho + (2 * ancho * i) / nu;
     let top = s.ad + 0.4;
     // En los chicos, la entrada es más angosta que el lote.
     for (let v = s.ad; v < s.ad + s.gap + 6; v += 0.2)
@@ -596,14 +637,23 @@ function playa(s, height, drawn, roads, tierra) {
         break;
       }
     for (let j = 0; j <= nv; j++) {
-      const borde = i === 0 || i === nu || j === 0,
+      const borde = !mezcla && (i === 0 || i === nu || j === 0),
         bu = u + (borde && j < nv ? (rnd(i, j) - 0.5) * 0.9 : 0),
-        v = -s.ad + ((top + s.ad) * j) / nv + (j === 0 ? rnd(j, i) * 0.8 : 0),
+        v = -fondo + ((top + fondo) * j) / nv + (borde && j === 0 ? rnd(j, i) * 0.8 : 0),
         [x, z] = s.point(bu, v),
         k = 0.86 + 0.2 * rnd(i + 0.5, j) - (borde ? 0.1 : 0);
       // Por encima del suelo que se ve (drawn: la malla, que entre vértices no es igual a height).
       pos.push(bu, Math.max(height(x, z) + 0.02, (drawn?.(x, z) ?? -Infinity) + 0.05) - y0 - (borde ? 0.22 : j === nv ? 0.03 : 0), v);
       col.push(c.r * k, c.g * k, c.b * k);
+      if (mezcla) {
+        // Metros al borde, sin contar el del asfalto. Como un cruce de tierra (uv.y = 400 + distancia al eje) de medio ancho 4 y tipo 3.
+        const abre = Math.max(0, 1 - (top - v) / (chico ? 3 : 6)),
+          a = Math.max(0, ancho - boca * (1 - abre * abre) - Math.abs(u)),
+          b = v + fondo,
+          r = chico ? 3 : 5,
+          d = a < r && b < r ? Math.max(0, r - Math.hypot(r - a, r - b)) : Math.min(a, b);
+        uv.push(34, 404.5 - Math.min(4.5, d));
+      }
       const d = s.costado === "parador" ? Math.hypot(Math.max(0, Math.abs(u - CASA.x) - 6), Math.max(0, v + 0.5)) : Math.hypot(u, v + 0.6) + (s.costado === "puesto" ? 0 : 2);
       luz.push(s.costado === "parada" ? 0 : (chico ? 0.4 : 0.5) * Math.exp(-d / (chico ? 1.8 : 4.5)));
       if (i && j) {
@@ -616,6 +666,7 @@ function playa(s, height, drawn, roads, tierra) {
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
   g.setAttribute("luz", new T.Float32BufferAttribute(luz, 1));
+  if (mezcla) g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   // Las caras para arriba, vaya como vaya el lote.
   const [A, B, C] = [0, 1, 2].map((k) => [pos[3 * index[k]], pos[3 * index[k] + 2]]);
   if ((B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0) for (let k = 0; k < index.length; k += 3) [index[k + 1], index[k + 2]] = [index[k + 2], index[k + 1]];
@@ -674,6 +725,7 @@ class Bicho {
     g.setAttribute("color", new T.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
     g.setAttribute("tinte", new T.Float32BufferAttribute(new Array(n).fill(tinte), 1));
     g.setAttribute("hueso", new T.Float32BufferAttribute(Array.from({ length: n }, () => hueso).flat(), 4));
+    g.setAttribute("dobla", new T.Float32BufferAttribute(Array.from({ length: n }, () => [0, 0, 1, 0]).flat(), 4)); // enteros, sin pliegue
     this.list.push(g);
   }
   // Cuatro patas: x, z de adelante, z de atrás, alto del arranque, radios arriba y abajo.
@@ -787,8 +839,11 @@ const CUERPOS = {
     b.tubo([[0, 0.53, 0.31, 0.02, 0.02], [0, 0.66, 0.42, 0.018, 0.018], [0, 0.76, 0.4, 0.008, 0.008]], BLANCO, { lados: 4 });
   },
 };
+CUERPOS.guanaco = CUERPOS.llama;
 const cuerpos = new Map();
+/** El cuerpo de reserva, el que se ve si no está public/animales/cuerpos.bin (animales-cuerpos.js). */
 export function cuerpo(especie) {
+  especie = ESPECIES[especie]?.cuerpo || especie;
   if (!cuerpos.has(especie)) {
     const b = new Bicho();
     CUERPOS[especie](b);
@@ -797,32 +852,11 @@ export function cuerpo(especie) {
   return cuerpos.get(especie);
 }
 
-let pelaje = null;
-function pelo() {
-  if (pelaje) return pelaje;
-  pelaje = new T.MeshLambertMaterial({ vertexColors: true });
-  pelaje.onBeforeCompile = (s) => {
-    s.uniforms.vidaNoche = NIGHT;
-    s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float tinte;\nattribute vec4 hueso;\nattribute vec3 andar;\nvarying float vOjo;")
-      // El pelo de la instancia sólo donde va (la cara, las pezuñas y la crin tienen su color).
-      .replace("#include <color_vertex>", "vColor = vec4(color, 1.0);\n#ifdef USE_INSTANCING_COLOR\n  vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, step(0.5, tinte) * step(tinte, 1.5));\n#endif\n  vOjo = step(1.5, tinte);")
-      .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
-  float giro = hueso.w != 0.0 ? hueso.w * andar.z : hueso.y > 0.0 ? andar.y * sin(andar.x + hueso.x) : 0.0;
-  mat2 vuelta = mat2(cos(giro), sin(giro), -sin(giro), cos(giro));
-  objectNormal.yz = vuelta * objectNormal.yz;`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>
-  transformed.yz = vuelta * (transformed.yz - hueso.yz) + hueso.yz;
-  transformed.y += 0.09 * andar.y * abs(sin(andar.x));`);
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vOjo;\nuniform float vidaNoche;")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.85, 1.0, 0.5) * 1.6 * vOjo * vidaNoche;");
-  };
-  pelaje.customProgramCacheKey = () => "vida-pelo";
-  return pelaje;
-}
+let pelo = null,
+  sombra = null;
+const CERCA = 45; // m del auto propio: más lejos, el cuerpo de pocos triángulos
 
-/** Los animales de animales.js en pantalla: un InstancedMesh por especie. Todas usan el mismo programa, armado al cargar. */
+/** Los animales de animales.js en pantalla: dos mallas por especie, cerca y lejos. Todas usan el mismo programa, armado al cargar. */
 export class Tropilla {
   constructor(scene, max = 14) {
     this.max = max;
@@ -835,46 +869,44 @@ export class Tropilla {
     this.s = new T.Vector3();
     this.up = new T.Vector3(0, 1, 0);
     this.c = new T.Color();
+    pelo ||= pelaje(NIGHT);
+    sombra ||= sombraAnimal();
     for (const e of Object.keys(ESPECIES)) {
-      // La geometría es propia por el atributo de cada instancia; los vértices, compartidos.
-      const g = new T.BufferGeometry(),
-        base = cuerpo(e);
-      for (const [k, a] of Object.entries(base.attributes)) g.setAttribute(k, a);
-      g.setAttribute("andar", new T.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(T.DynamicDrawUsage));
-      const mesh = new T.InstancedMesh(g, pelo(), max);
-      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      mesh.setColorAt(0, this.c.set(0xffffff));
-      mesh.name = "animales " + e;
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false; // una tropa junta: a lo sumo una malla
-      mesh.count = 0;
-      mesh.visible = false;
-      this.meshes[e] = mesh;
-      this.root.add(mesh);
+      this.meshes[e] = ["", " lejos"].map((n) => mallaAnimal(cuerpo(e), pelo, sombra, max, "animales " + e + n));
+      this.root.add(...this.meshes[e]);
     }
     scene.add(this.root);
   }
-  /** lista: los de Animales.lista (una sola especie). */
-  set(lista) {
+  /** lista: los de Animales.lista (una sola especie); yo: { x, z }, desde dónde se los mira. */
+  set(lista, yo = null) {
     const e = lista[0]?.especie;
-    if (this.last && this.last !== e) this.meshes[this.last].visible = false;
+    if (this.last && this.last !== e) for (const m of this.meshes[this.last]) m.visible = false;
     this.last = e;
     if (!e) return;
-    const mesh = this.meshes[e],
-      n = Math.min(this.max, lista.length),
-      andar = mesh.geometry.attributes.andar;
-    for (let k = 0; k < n; k++) {
-      const a = lista[k],
-        brinco = a.salto > 0 ? 1.1 * Math.sin((Math.PI * a.salto) / 0.5) : 0;
+    const mallas = this.meshes[e],
+      fino = !mallas.fino && cuerpoFino(ESPECIES[e].cuerpo || e);
+    if (fino) mallas.forEach((m, i) => vestirMalla(m, fino[i])), (mallas.fino = true);
+    const n = [0, 0],
+      { H, baja } = ESPECIES[e];
+    for (const a of lista) {
+      const i = yo && Math.abs(a.x - yo.x) + Math.abs(a.z - yo.z) > CERCA ? 1 : 0,
+        M = mallas[i],
+        k = n[i];
+      if (k >= this.max) continue;
+      n[i]++;
+      const brinco = a.salto > 0 ? 1.1 * Math.sin((Math.PI * a.salto) / 0.5) : 0,
+        { andar, extra } = M.geometry.attributes,
+        u = a.echado || 0;
       this.q.setFromAxisAngle(this.up, -a.h);
-      mesh.setMatrixAt(k, this.m.compose(this.p.set(a.x, a.y + brinco, a.z), this.q, this.s.setScalar(a.talla)));
-      if (this.pintada !== lista) mesh.setColorAt(k, this.c.set(a.pelo));
-      andar.setXYZ(k, a.fase, Math.min(0.75, a.trote * 1.6), a.cabeza);
+      M.setMatrixAt(k, this.m.compose(this.p.set(a.x, a.y + brinco, a.z), this.q, this.s.setScalar(a.talla)));
+      M.setColorAt(k, this.c.set(a.pelo));
+      andar.setXYZ(k, a.fase % (2 * Math.PI), a.trote, a.cabeza * (1 - 0.7 * u));
+      extra.setXYZW(k, u * u * (3 - 2 * u), 0.35 * Math.sin(a.fase * 0.5 + a.gusto * 40 + (a.reloj || 0) * 2.2) * Math.max(0, Math.sin((a.reloj || 0) * 0.5 + a.gusto * 30)), a.manto || 0, baja ?? 0.6 * H);
     }
-    if (this.pintada !== lista) mesh.instanceColor.needsUpdate = true;
-    this.pintada = lista;
-    mesh.count = n;
-    mesh.visible = true;
-    mesh.instanceMatrix.needsUpdate = andar.needsUpdate = true;
+    mallas.forEach((M, i) => {
+      M.count = n[i];
+      M.visible = n[i] > 0;
+      if (n[i]) for (const x of [M.instanceMatrix, M.instanceColor, M.geometry.attributes.andar, M.geometry.attributes.extra]) x.needsUpdate = true;
+    });
   }
 }

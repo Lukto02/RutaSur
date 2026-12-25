@@ -125,16 +125,54 @@ export function voces(autos, oido, antes = new Set(), max = 4) {
   });
 }
 
+/**
+ * Lo que rodea al auto para el eco (calle.js, en el worklet). lista: world.obstacles [[x0, z0, x1, z1, radio]...]; h: el rumbo.
+ * Cinco rayos a cada costado, uno cada 4 m: { izq: [metros, cuánto devuelve], der }. Los edificios (radio 0,15) devuelven todo; las casas
+ * y los cercos (0,1), algo más de la mitad; un poste o un auto estacionado, nada.
+ */
+export function paredes(lista, x, z, h, lejos = 45) {
+  const s = Math.sin(h),
+    c = Math.cos(h),
+    izq = [0, 0, 0],
+    der = [0, 0, 0],
+    muros = lista.filter((o) => (o[4] === 0.1 || o[4] === 0.15) && Math.abs(o[2] - o[0]) + Math.abs(o[3] - o[1]) > 2.5);
+  for (let k = -2; k <= 2; k++) {
+    const px = x + s * 4 * k,
+      pz = z - c * 4 * k;
+    for (const [lado, sale] of [[-1, izq], [1, der]]) {
+      // Rayo hacia la derecha del auto (cos h, sin h) o al revés.
+      const dx = c * lado,
+        dz = s * lado;
+      let d = lejos,
+        m = 0;
+      for (const o of muros) {
+        const ex = o[2] - o[0],
+          ez = o[3] - o[1],
+          det = dx * ez - dz * ex;
+        if (Math.abs(det) < 1e-6) continue;
+        const ax = o[0] - px,
+          az = o[1] - pz,
+          t = (ax * ez - az * ex) / det,
+          u = (ax * dz - az * dx) / det;
+        if (t > 0 && t < d && u >= 0 && u <= 1) ((d = t), (m = o[4] === 0.15 ? 1 : 0.6));
+      }
+      if (m) ((sale[0] += d * m), (sale[1] += m), sale[2]++);
+    }
+  }
+  const da = ([d, m]) => (m ? [d / m, m / 5] : [99, 0]);
+  return { izq: da(izq), der: da(der) };
+}
+
 // Cámara (main.js: 0 seguimiento, 1 capó, 2 panorámica, 3 aérea): desde adentro el motor y el
 // viento llegan apagados; con la cámara lejos el auto propio se oye menos.
 export const oido = (cam) => ({ interior: cam === 1 ? 1 : 0, cerca: [1, 1, 0.7, 0.35][cam] ?? 1 });
 
 const CARPETA = (import.meta.env?.BASE_URL ?? "/") + "sonido/",
   RUTA = CARPETA + "sintesis.js";
-/** Las grabaciones de los motores (~1 MB): se piden recién con el audio andando; sin ellas sigue el motor sintetizado. */
-async function grabaciones() {
-  const r = await fetch(CARPETA + "motores.bin");
-  if (!r.ok) throw new Error("motores.bin: " + r.status);
+/** Las grabaciones de los motores (~1 MB) y de los estampidos (34 KB): se piden recién con el audio andando; sin ellas sigue lo sintetizado. */
+async function grabaciones(nombre) {
+  const r = await fetch(CARPETA + nombre);
+  if (!r.ok) throw new Error(nombre + ": " + r.status);
   return r.arrayBuffer();
 }
 
@@ -156,6 +194,7 @@ async function sinWorklet(ctx) {
     postMessage(d) {
       if (d.estado) s.set(d.estado);
       if (d.bancos) s.cargar(d.bancos);
+      if (d.petardeos) s.cargarPetardeos(d.petardeos);
       for (const ev of d.eventos || []) s.evento(ev);
     },
   };
@@ -259,9 +298,10 @@ export class Sonido {
       }
     }
     if (this.nodo)
-      grabaciones()
-        .then((b) => this.nodo.port.postMessage({ bancos: b }, [b]))
-        .catch((e) => console.warn("Motores sintetizados:", e?.message || e));
+      for (const [clave, archivo, sin] of [["petardeos", "petardeos.bin", "Petardeos sintetizados:"], ["bancos", "motores.bin", "Motores sintetizados:"]])
+        grabaciones(archivo)
+          .then((b) => this.nodo.port.postMessage({ [clave]: b }, [b]))
+          .catch((e) => console.warn(sin, e?.message || e));
     if (!document.hidden) ctx.resume().catch(() => {});
     this.ganancia = -1;
     this.volumen();
@@ -293,6 +333,14 @@ export class Sonido {
 
   evento(e) {
     if (this.nodo) this.eventos.push(e);
+  }
+  /**
+   * Cuántos segundos después que la imagen llega el sonido a los parlantes (con unos Bluetooth, un décimo): la llamarada espera eso para
+   * salir con su estampido. Un cuadro tarda en verse unos 25 ms.
+   */
+  get demora() {
+    if (!this.on || this.ctx?.state !== "running") return 0;
+    return clamp((this.ctx.baseLatency || 0) + (this.ctx.outputLatency || 0) - 0.025, 0, 0.15);
   }
   /** Un mugido, balido o ladrido (animales.js). dx, dz: desde el auto (m); h: el rumbo del auto. */
   animal({ especie, dx, dz, h, susto }) {
@@ -372,7 +420,8 @@ export class Sonido {
       let casas = 0,
         edificios = 0;
       try {
-        for (const o of d.world.obstacles(p.x, p.z, 60))
+        this.muros = d.world.obstacles(p.x, p.z, 60);
+        for (const o of this.muros)
           if (o[4] === 0.1) casas++;
           else if (o[4] === 0.15) edificios++;
       } catch {}
@@ -380,6 +429,19 @@ export class Sonido {
       const centro = (d.world?.district?.parts?.size || 0) > 0 && edificios > 10;
       this.medida = { casas, edificios, autos, kind: q.kind, centro };
       this.mezcla = zona(this.medida);
+    }
+
+    // Lo que devuelve la calle, unas ocho veces por segundo: a 100 km/h son 3,5 m.
+    if ((this.calleT = (this.calleT ?? 0) - dt) <= 0) {
+      this.calleT = 0.12;
+      const M = this.medida || {},
+        techo = d.world?.techo?.(p.x, p.z, p.lift || 0) ?? Infinity;
+      this.calle = {
+        // En un puente o una autopista elevada las paredes quedan abajo.
+        ...paredes((p.lift || 0) > 3 ? [] : this.muros || [], p.x, p.z, p.h),
+        cerrado: clamp((M.edificios || 0) / 30 + (M.casas || 0) / 420, 0, 1),
+        tunel: techo < Infinity ? clamp(1 - (techo - d.world.height(p.x, p.z) - (p.lift || 0) - 5) / 4, 0, 1) : 0,
+      };
     }
 
     // Tránsito cercano: aceleración de cada auto (para la carga del motor) y las voces.
@@ -391,6 +453,7 @@ export class Sonido {
       lista.push({ id: c.id, x: c.x, z: c.z, vx: c.vx, vz: c.vz, v: c.v, kind: c.kind, a: dt > 0 ? (c.v - v0) / dt : 0, rpm: c.rpm, gas: c.gas, c });
     }
     if (this.previo.size > 200) this.previo.clear();
+    this.cruces(lista, p, dt);
     const cam = d.camera;
     const dir = cam?.getWorldDirection ? cam.getWorldDirection((this.ojo ??= cam.position.clone())) : { x: Math.sin(p.h), z: -Math.cos(p.h) };
     const l = Math.hypot(dir.x, dir.z) || 1;
@@ -405,7 +468,7 @@ export class Sonido {
     if (!this.nodo) return;
     this.nodo.port.postMessage({
       estado: {
-        rpm: p.rpm || 850,
+        rpm: p.motor?.calado ? 1 : p.rpm || 850, // calado (caja.js): no suena
         // Del modelo del garaje (physics.js specFor): cada uno con su motor (motores.js, AUTOS); la Hilux es diésel.
         auto: p.spec?.name || "",
         diesel: !!p.spec?.diesel,
@@ -416,6 +479,8 @@ export class Sonido {
         cambio: (p.shift || 0) > 0,
         marcha: p.gear,
         v: speed,
+        mojado: d.mojado || 0,
+        calle: this.calle,
         piso: piso({ lift: p.lift, estacion: d.estacion, road: d.road, seg: q.seg, kind: q.kind, vereda }),
         chirrido,
         abs,
@@ -432,6 +497,28 @@ export class Sonido {
       eventos: this.eventos,
     });
     this.eventos = [];
+  }
+
+  // El golpe de aire del que se cruza o se pasa de cerca: suena en el cuadro en que queda a la par.
+  cruces(lista, p, dt) {
+    const s = Math.sin(p.h),
+      c = Math.cos(p.h),
+      antes = this.aLaPar || new Map(),
+      ahora = (this.aLaPar = new Map());
+    for (const o of lista) {
+      const dx = o.x - p.x,
+        dz = o.z - p.z;
+      if (Math.abs(dx) > 40 || Math.abs(dz) > 40) continue;
+      const ade = dx * s - dz * c,
+        lado = dx * c + dz * s,
+        era = antes.get(o.id);
+      ahora.set(o.id, ade);
+      if (era === undefined || era * ade > 0 || Math.abs(lado) > 6 || !dt) continue;
+      const v = Math.abs(era - ade) / dt,
+        grande = (o.c?.half || 2.2) > 3.7; // colectivos y camiones
+      if (v < 11 || v > 120 || o.kind === "bici") continue;
+      this.evento({ t: "paso", f: clamp((v / 55) * (1.35 - Math.abs(lado) / 6) * (grande ? 1.7 : 1), 0, 1), grande, pan: clamp(lado / 4, -1, 1) * 0.8 });
+    }
   }
 
   // Bocinazos del tránsito: el que choqué toca bocina enojado; el que quedó parado detrás mío
@@ -454,7 +541,11 @@ export class Sonido {
       const pedida = c.horn;
       c.horn = null;
       const d = Math.hypot(c.x - o.x, c.z - o.z);
+      // El soplido de las puertas del colectivo (colectivos.js): también si se lo perdió por lejos.
+      const soplo = c.aire;
+      c.aire = 0;
       if (d > 40) continue;
+      if (soplo) this.evento({ t: "puerta", pan: clamp(((c.x - o.x) * -o.fz + (c.z - o.z) * o.fx) / (d || 1), -1, 1) * 0.85, gan: Math.min(0.12, 0.7 / (d + 4)) * soplo });
       const ultimo = this.enojo.get(c.id) ?? -99;
       if (this.reloj - ultimo < 8) continue;
       let patron = null;

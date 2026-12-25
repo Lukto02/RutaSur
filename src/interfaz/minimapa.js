@@ -1,14 +1,32 @@
-// Las calles del minimapa, dibujadas una vez en un lienzo con el norte arriba y vueltas a dibujar sólo al alejarse o
+// El minimapa: agua, verde y calles por importancia, dibujados una vez en un lienzo con el norte arriba y vueltas a dibujar sólo al alejarse o
 // cuando llega una tesela. Trazarlas enteras once veces por segundo costaba 10 a 20 ms cada vez: un tirón fijo al
 // manejar. Ahora cada cuadro del minimapa es una imagen girada (main.js, mini) y se puede dibujar mucho más seguido.
 const SIDE = 1536, // px
   SCALE = 1.25, // px por metro: entran 614 m para cada lado; el minimapa llega a ver 470
   MOVE = 110, // metros que se aleja del centro antes de rehacerlo
   SLICE = 1.5; // ms por llamada
-const INK = "#0c0d0e",
-  FILL = ["#565c5e", "#8d9493", "#cfd1cc"],
-  WIDE = [7, 10, 14];
-const wide = (w) => (w >= 13 ? 2 : w >= 9.5 ? 1 : 0);
+// Apagados: encima van el camino, el destino, la policía y los talleres, que son lo que hay que ver primero.
+export const PALETA = { fondo: "#1e2122", borde: "#101213", verde: "#2b4030", agua: "#1f4c68", tierra: "#857358" };
+// De la menos a la más importante: [color, ancho en metros].
+const CALLES = [
+  ["#4a5051", 5], // de servicio, internas, huellas
+  ["#6b7273", 7], // de barrio
+  ["#a0a6a4", 9], // avenidas y rutas provinciales; ramas de autopista
+  ["#dadbd5", 12], // avenidas grandes y rutas nacionales
+  ["#ffffff", 14], // autopistas
+];
+const CLASE = { motorway: 4, trunk: 3, primary: 3, secondary: 2, tertiary: 2, minor: 1 };
+/** Qué tan importante es un tramo de calle (world.js), de 0 a 4. */
+export function nivel(r) {
+  if (r.private || r.pasillo) return 0;
+  const n = CLASE[r[5]] ?? 0;
+  return r.ramp ? Math.min(n, 2) : n;
+}
+
+const trazo = (ctx, ring, x, z) => {
+  ring.forEach((p, i) => (i ? ctx.lineTo(p[0] - x, p[1] - z) : ctx.moveTo(p[0] - x, p[1] - z)));
+  ctx.closePath();
+};
 
 export class Calles {
   constructor(canvas = () => document.createElement("canvas")) {
@@ -42,26 +60,46 @@ export class Calles {
     ctx.clearRect(0, 0, SIDE, SIDE);
     ctx.setTransform(SCALE, 0, 0, SCALE, SIDE / 2, SIDE / 2);
     ctx.lineCap = "round";
-    const levels = [[], [], []];
+    // Una tesela trae unos 30 m de la vecina: se pisan y no queda línea en el borde.
+    for (const t of world.tiles.values()) {
+      ctx.fillStyle = PALETA.verde;
+      ctx.beginPath();
+      for (const { ring, box } of t.verdes || []) if (!box || (box[0] < x + half && box[1] > x - half && box[2] < z + half && box[3] > z - half)) trazo(ctx, ring, x, z);
+      ctx.fill();
+      yield;
+      ctx.fillStyle = PALETA.agua;
+      for (const { rings } of t.terrain?.agua?.polys || []) {
+        ctx.beginPath();
+        for (const ring of rings) trazo(ctx, ring, x, z);
+        ctx.fill("evenodd"); // las islas
+      }
+      yield;
+    }
+    const levels = CALLES.map(() => []);
     let n = 0;
     for (const t of world.tiles.values())
       for (const r of t.roads) {
         if (++n % 2000 === 0) yield;
         if (r[6] > x + half || r[7] < x - half || r[8] > z + half || r[9] < z - half) continue;
-        levels[wide(r[4])].push(r);
+        levels[nivel(r)].push(r);
       }
     // Primero el borde oscuro de todas y después cada tamaño encima: los cruces quedan limpios.
     for (const edge of [true, false])
       for (const [level, list] of levels.entries())
         for (let k = 0; k < list.length; k += 300) {
-          ctx.beginPath();
-          for (const r of list.slice(k, k + 300)) {
-            ctx.moveTo(r[0] - x, r[1] - z);
-            ctx.lineTo(r[2] - x, r[3] - z);
+          const parte = list.slice(k, k + 300);
+          // Las de tierra, aparte: en el campo es lo que separa una ruta de un camino.
+          for (const tierra of edge ? [null] : [false, true]) {
+            ctx.beginPath();
+            for (const r of parte)
+              if (tierra === null || !!r.dirt === tierra) {
+                ctx.moveTo(r[0] - x, r[1] - z);
+                ctx.lineTo(r[2] - x, r[3] - z);
+              }
+            ctx.strokeStyle = edge ? PALETA.borde : tierra ? PALETA.tierra : CALLES[level][0];
+            ctx.lineWidth = CALLES[level][1] + (edge ? 4 : 0);
+            ctx.stroke();
           }
-          ctx.strokeStyle = edge ? INK : FILL[level];
-          ctx.lineWidth = WIDE[level] + (edge ? 5 : 0);
-          ctx.stroke();
           yield;
         }
     [this.front, this.back] = [back, this.front];

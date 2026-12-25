@@ -13,6 +13,7 @@
 // - las ruedas se separan (componentes conectadas en las cuatro esquinas de abajo) para el auto
 //   propio, que las hace girar y doblar; a los que no traen ruedas se les ponen las de vehicles.js.
 import * as T from "three";
+import { GOMA_COLOR, GOMA_NORMAL, GOMA_PARS } from "./cubierta.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { rimWheel, shared, vehicleMaterial } from "./vehicles.js";
@@ -20,6 +21,8 @@ import { TRUCK_KINDS, truckModel } from "./trucks.js";
 import { cine } from "../graficos/cine.js";
 import { autoCine } from "../graficos/cine-autos.js";
 import { ASTILLAS, CAMION, CAMION_PARS, OPTICA, OPTICA_CHAPA, OPTICA_LEJOS, OPTICA_LEJOS_VERT, OPTICA_PARS, OPTICA_VERT, OPTICAS, opticasLejos } from "./opticas.js";
+import { NUEVOS, suma } from "./garaje.js";
+import { matiz, MUGRE_CAPA, MUGRE_COLOR, MUGRE_RM, MUGRE_VERT, senaDe } from "./mugre.js";
 
 // L: largo real (m). yaw: giro (grados) después de acostar el largo sobre z, para que la trompa quede
 // hacia +z. paint: material de la chapa (expresión regular) o "texel" (pintura en la textura).
@@ -35,6 +38,7 @@ import { ASTILLAS, CAMION, CAMION_PARS, OPTICA, OPTICA_CHAPA, OPTICA_LEJOS, OPTI
 // corner: el colectivo trae las puertas y tapas de la punta con las UV rotas, blancas hasta el piso y encima de la
 // rueda: [z, eje, alto del eje]: lo claro de abajo de cutY desde ese z, fuera de la rueda, va del color de la franja. arch: pasarruedas (roundArches). mask: chapa por
 // texel. patch: rectángulos de la textura que se tapan. orm: metal y aspereza del mapa del modelo.
+// ejes: [z de adelante, z de atrás, radio] de las ruedas de código, si no salen bien del modelo.
 // lampX: las ópticas traseras, sólo a más de esa parte del ancho desde el medio. codeWheels: las ruedas propias se cambian por las de vehicles.js (rimWheel) en el mismo lugar; con lod, sólo en el liviano.
 const PARTS = {
   chrome: { c: [0.6, 0.61, 0.62], r: 0.16, m: 0.95 },
@@ -50,19 +54,21 @@ const PARTS = {
   clear: { c: [0.5, 0.5, 0.5], r: 0.12, m: 0.3 },
   drop: null,
 };
+// Los que salen de survey/autos-denso.mjs traen los materiales con nombre de pieza: a todos les sirve la misma tabla.
+export const DENSO = [[/^(plastico|reja)$/, "plastic"], [/^(negro|fondo)$/, "black"], [/^goma$/, "rubber"], [/^cromo$/, "chrome"], [/^metal$/, "alu"], [/^faro$/, "lens"], [/^ambar$/, "amber"], [/^blanca$/, "clear"], [/^roja$/, "red"], [/^trasera$/, "tail"]];
 export const MODELS = {
-  gol: { L: 3.89, yaw: 0, codeWheels: { style: "once", rim: 0.7, lod: true }, arch: { r: 0.383, rear: 0.362 }, paint: /^Matte_FFFFFF1$/, black: /preto_spec/,
+  gol: { espejo: [0.4, 0.53, 0.76, 0.87], L: 3.89, yaw: 0, codeWheels: { style: "once", rim: 0.7, lod: true }, arch: { r: 0.383, rear: 0.362 }, paint: /^Matte_FFFFFF1$/, black: /preto_spec/,
     mats: [[/^(vehiclelights5|Color_A06|vehiclelights3|Matte_FFCC1)$/, "red"], [/^preto_trans1$/, "red", "atras", 0.9], [/^DimGray$/, "hubcap"]], plate: ["mercosur", 0.56, 0.4] },
   p208: { L: 4.06, yaw: 0, paint: "texel", glassTexel: true, codeWheels: { style: "doble", rim: 0.7 }, mask: true, byHue: true, arch: { r: 0.375, trim: 0.435 }, plate: ["mercosur", 0.55, 0.46] },
-  corolla: { L: 4.27, yaw: 0, paint: /color0/, lift: 0.12, wheels: { front: 0.86, wb: 2.42, track: 1.4, r: 0.292, look: { style: "siete", rim: 0.66 } }, arch: { r: 0.36, rear: 0.355 },
+  corolla: { L: 4.27, yaw: 0, paint: /color0/, espejo: [0.49, 0.56, 0.74, 0.86], lift: 0.12, wheels: { front: 0.86, wb: 2.42, track: 1.4, r: 0.292, look: { style: "siete", rim: 0.66 } }, arch: { r: 0.36, rear: 0.355 },
+    // La boca del paragolpes, de plástico negro: el modelo la trae sin color y salía blanca.
+    zonas: [[1.9, 2.093, 0.53, 0.3, 0.4165, "plastic"]],
     mats: [[/badge/, "drop"], [/lights$/, "tail", "atras"]], plate: ["vieja", 0.74, 0.47] },
   // Con los cromados en el mapa de metal (orm). El de antes (thcyrax) tenía la rueda entera de un gris parejo.
   r12: { L: 4.35, yaw: 0, paint: "texel", paintTol: 0.16, byHue: true, mask: true, orm: true, codeWheels: { style: "chapa", rim: 0.66 }, arch: { r: 0.384, rear: 0.345 }, trocha: 0.655, zonas: [[-2.3, -2.05, 0.68, 0.768, 0.9, "chapa"]], mats: [[/^material$/, "black"], [/^glass$/, "drop", "atras", 0.85], [/^glass$/, "drop", "adelante", 0.85]],
     patch: [[0.507, 0.605, 0.527, 0.68, "#3a92a3"], [0.127, 0.872, 0.16, 0.9, "#3a92a3"], [0.107, 0.003, 0.236, 0.036, "#1a1a1c"]], plate: ["vieja", 0.62, 0.47] },
   hilux: { L: 4.7, yaw: 180, codeWheels: { style: "campo", rim: 0.56, width: 0.24 }, arch: { r: 0.5, rear: 0.488 }, paint: /^material_8_16$/, tall: 1.1,
     mats: [[/^material_9_16$/, "rubber"], [/^material_0_16$/, "chrome"], [/^material_4_16$/, "lens"], [/^material_3_16$/, "amber"], [/^material_7_16$/, "red"], [/^material_1_16$/, "chrome"]], plate: ["vieja", 0.62, 0.56] },
-  uno: { L: 3.69, yaw: 0, codeWheels: { style: "taza", rim: 0.66 }, arch: { r: 0.36, rear: 0.322 }, paint: /^material$/, clean: true, tall: 1.12,
-    mats: [[/^Lights$/, "lens", "adelante"], [/^Lights$/, "tail", "atras"], [/^Bumpers$/, "plastic"], [/^Hoodcap$/, "hubcap"], [/^Mirror$/, "chrome"]], plate: ["vieja", 0.66, 0.42] },
   ka: { L: 3.62, yaw: 0, lift: 0.116, wheels: { front: 0.756, wb: 2.302, track: 1.39, r: 0.291, look: { style: "doble", rim: 0.7 } }, arch: { r: 0.36 }, paint: /^fh_paint$/, notGlass: /light|trim/,
     // El glb viene sin color en las molduras y las ópticas de atrás (salían blancas).
     mats: [[/blacktrim|windowtrim|fh_black/, "black"], [/taillight|glass_red|foglight_red|chmsl/, "red"], [/^fh_(light_glass|headlight|lowhigh|foglight)/, "lens"],
@@ -82,6 +88,7 @@ export const MODELS = {
     // máximo, y0, y1, qué es]: el frente entero, chapa (la franja lo cortaba en diagonal), y la pollera de abajo del paragolpes, plástico.
     rotulos: { luces: [[0.7, 1.07, 0.605, 0.825, 1], [0.92, 1.075, 0.72, 1.23, -1]] }, zonas: [[5.3, 6, 1.06, 0.84, 1.22, "chapa"], [5.2, 6, 1.3, 0, 0.42, "plastic"]] },
 };
+suma(MODELS, "modelo", { yaw: 0, paint: /^chapa$/, mats: DENSO });
 
 // Lado del atlas: 2048 para el auto propio (el modelo completo, a un metro de la cámara) y 1024 para los
 // livianos del tránsito y los estacionados. Con 2048 en todos, los ~15 atlas de autos y motos eran
@@ -149,7 +156,8 @@ const PATENTE = Math.fround(0.46);
 const REMATES = `
   if (vFaro < 0.5) {
     if (paintK > 0.5 && vRm.x < 0.36) diffuseColor.rgb *= mix(0.72, 1.1, saturate(dot(normal, normalize(vViewPosition))));
-    else if (vRm.y > 0.9) roughnessFactor = min(roughnessFactor, 0.09);
+    // (0,9 justo es el cromo de los modelos con mapa: comparado con 0,9 cada píxel caía de un lado o del otro, y salía a puntitos).
+    else if (vRm.y > 0.88) roughnessFactor = min(roughnessFactor, 0.09);
     else if (abs(vRm.x - 0.46) < 0.001) {
       float hR = 0.0016 * dot(texel.rgb, vec3(0.33)), dxR = dFdx(hR), dyR = dFdy(hR);
       vec3 sxR = dFdx(-vViewPosition), syR = dFdy(-vViewPosition), r1R = cross(syR, normal), r2R = cross(normal, sxR);
@@ -364,7 +372,10 @@ export function prepare(name, gltf, cfg = MODELS[name], atlasSize = ATLAS, livia
       const zc = (p[3 * i + 2] + p[3 * i + 5] + p[3 * i + 8]) / 3,
         yc = (p[3 * i + 1] + p[3 * i + 4] + p[3 * i + 7]) / 3;
       const out = Math.abs(p[3 * i] + p[3 * i + 3] + p[3 * i + 6]) / 3;
-      const zona = cfg.zonas?.find((q) => zc > q[0] && zc < q[1] && out < q[2] && yc > q[3] && yc < q[4])?.[5];
+      // El vidrio de los espejos que el modelo trae del color de la carcasa: lo que mira para atrás adentro de ella ([z0, z1, |x| mínimo, y mínimo]).
+      const E = cfg.espejo,
+        espejo = E && zc > E[0] && zc < E[1] && out > E[2] && yc > E[3] && mira(p, i) < -0.78,
+        zona = espejo ? "chrome" : cfg.zonas?.find((q) => zc > q[0] && zc < q[1] && out < q[2] && yc > q[3] && yc < q[4])?.[5];
       if (zona) (tri = flat = zona === "chapa" ? 1 : 0), (scale = 1), (dark = false);
       const part = zona && !tri ? PARTS[zona] : tri ? null : low ? (zc < cfg.L / 2 - 0.35 ? PARTS.hubcap : yc > 0.48 && out > 0.27 * W ? PARTS.lens : PARTS.chrome) : rule(zc, yc);
       if (part) dark = false;
@@ -670,7 +681,7 @@ export function soloRueda(piezas, juego = 0.04) {
   if (piezas.length < 2) return piezas;
   const alto = (c) => c.hi[1] - c.lo[1],
     cubierta = piezas.reduce((a, c) => (alto(c) > alto(a) + 1e-3 || (Math.abs(alto(c) - alto(a)) <= 1e-3 && c.hi[2] - c.lo[2] > a.hi[2] - a.lo[2]) ? c : a));
-  return piezas.filter((c) => c.lo[2] > cubierta.lo[2] - juego && c.hi[2] < cubierta.hi[2] + juego);
+  return piezas.filter((c) => c.lo[2] > cubierta.lo[2] - juego && c.hi[2] < cubierta.hi[2] + juego && c.hi[1] < cubierta.hi[1] + juego / 2); // más alto que la cubierta es el arco del pasarruedas
 }
 function splitWheels(model, cfg) {
   const g = model.geometry,
@@ -734,6 +745,9 @@ function splitWheels(model, cfg) {
         for (const t of c.tris) wheelTris.add(t);
       }
       model.wheels.push({ x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: (hi[1] - lo[1]) / 2, tris: list.flatMap((c) => c.tris) });
+      // ejes: cuando la cubierta viene pegada a otra pieza y la medida sale corrida (en los livianos de Argo y Spazio, 10 a 19 cm).
+      const w = model.wheels.at(-1);
+      if (cfg.ejes) (w.z = w.z > 0 ? cfg.ejes[0] : cfg.ejes[1]), (w.y = w.r = cfg.ejes[2]);
     }
   }
   // Geometrías: cuerpo sin ruedas y cada rueda centrada en su eje.
@@ -790,6 +804,8 @@ function splitWheels(model, cfg) {
   if (cfg.trocha) for (const w of model.wheels) w.x = Math.sign(w.x) * cfg.trocha;
   if (cfg.arch && model.wheels.length) model.body = roundArches(model, cfg.arch);
   if (cfg.panel) model.body = recorta(model.body, cfg.panel);
+  // butaca: metros de la base del parabrisas a la butaca (cabinaDe la deduce del largo de los vidrios, y una luneta larga la manda para atrás).
+  if (cfg.butaca) model.body.userData.butaca = cfg.butaca;
   if (cfg.tall && model.wheels.length) {
     const pos = model.body.attributes.position,
       y0 = model.wheels[0].y;
@@ -800,11 +816,12 @@ function splitWheels(model, cfg) {
 // Pasarruedas redondos (cfg.arch): varios modelos los traen de cinco o seis lados. Se recorta la chapa del costado
 // con un círculo alrededor de cada eje (`r` m) y se pone adentro un guardabarros negro que llega justo hasta el
 // borde. trim: radio de afuera del borde plástico negro (el 208), que también queda redondo: lo negro de más afuera
-// (hasta `trim` + 0,1) pasa a chapa.
+// (hasta `trim` + 0,1) pasa a chapa. forro: el modelo ya trae el arco bien hecho y le falta el guardabarros: no se recorta nada, y el tambor (con
+// `r` apenas más grande que el arco) queda atrás de la chapa. Lo suelto que haya adentro del tambor se saca.
 const ARCH_SIDES = 40;
 // Exportada para las pruebas.
 const JUNTA = Math.fround(0.93); // La aspereza de las juntas de survey/autos-pulir.mjs: es negra pero no es el plástico del pasarruedas.
-export function roundArches(model, { r, rear = r, trim = 0, depth = 0.24, fill = 0 }) {
+export function roundArches(model, { r, rear = r, trim = 0, depth = 0.24, fill = 0, forro = false }) {
   const names = Object.keys(model.body.attributes),
     size = names.map((n) => model.body.attributes[n].itemSize),
     src = names.map((n) => model.body.attributes[n].array),
@@ -880,6 +897,11 @@ export function roundArches(model, { r, rear = r, trim = 0, depth = 0.24, fill =
   };
   // Un triángulo grande puede tocar dos ruedas: lo que deja la primera pasa a la siguiente.
   const carveAll = (tri, from) => {
+    if (forro) {
+      const c = tri.some((v) => v[at.tint] > 1.5) ? null : arcs.find((c) => tri.every((v) => v[P] * c.s > Math.abs(c.w.x) - depth && v[P] * c.s < 0.03 + Math.abs(c.w.x) && Math.hypot(v[P + 2] - c.w.z, v[P + 1] - c.w.y) < c.R - 0.03));
+      if (!c) out.push(...tri);
+      return;
+    }
     const q = arcs.findIndex((c, k) => k >= from && tri.some((v) => v[P] * c.s > Math.abs(c.w.x) - depth) && near(tri, c) < (trim ? trim + 0.1 : c.cut || c.R));
     if (q < 0) return void out.push(...tri);
     const arc = arcs[q];
@@ -910,7 +932,13 @@ export function roundArches(model, { r, rear = r, trim = 0, depth = 0.24, fill =
     else carveAll(tri, q + 1);
   };
   const n = src[0].length / size[0];
-  for (let i = 0; i < n; i += 3) carveAll([0, 1, 2].map((k) => src.flatMap((a, j) => Array.from(a.subarray((i + k) * size[j], (i + k + 1) * size[j])))), 0);
+  // Un vértice, con todo lo suyo en fila. A mano: con flatMap, Array.from y subarray eran 1,5 a 2,7 s de la carga.
+  const vertice = (i) => {
+    const v = [];
+    for (let j = 0; j < src.length; j++) for (let k = i * size[j], z = k + size[j]; k < z; k++) v.push(src[j][k]);
+    return v;
+  };
+  for (let i = 0; i < n; i += 3) carveAll([vertice(i), vertice(i + 1), vertice(i + 2)], 0);
   // fill: el pasarruedas de adelante del 504 es un pentágono bastante más grande que un círculo de `r`: la chapa se
   // recorta en `fill` y se completa con una corona hasta `r`, a la misma hondura.
   const skin = (z, y, s) => {
@@ -927,6 +955,12 @@ export function roundArches(model, { r, rear = r, trim = 0, depth = 0.24, fill =
     }
     return best;
   };
+  if (forro)
+    for (const c of arcs)
+      for (let k = 0; k < sides; k++) {
+        const a = ((k + 0.5) / sides) * 2 * Math.PI, x = Math.sin(a) > -0.3 ? skin(c.w.z + c.R * Math.cos(a), c.w.y + c.R * Math.sin(a), c.s) : 0;
+        if (x > Math.abs(c.w.x) - 0.1) c.edge[k] = x - 0.012;
+      }
   // El guardabarros de adentro: medio tambor negro y su fondo.
   const base = (x, y, z, nx, ny, nz) => {
     const v = new Array(width).fill(0);
@@ -998,10 +1032,12 @@ export function roundArches(model, { r, rear = r, trim = 0, depth = 0.24, fill =
     // De la altura del eje para abajo, paredes derechas hasta el piso del auto.
     const borde = (d) => edge.reduce((m, e, k) => (Math.abs(Math.sin(((k + 0.5) / sides) * 2 * Math.PI)) < 0.45 && Math.cos(((k + 0.5) / sides) * 2 * Math.PI) * d > 0 ? Math.max(m, e) : m), 0) || Math.abs(w.x);
     const abajo = suelo - 0.02;
+    // Con la chapa sana (forro) las paredes no bajan más que ella: donde el guardabarros termina alto colgaban como un barrero.
+    const hasta = (d) => { let y = w.y; if (forro) while (y > abajo && skin(w.z + d * R, y - 0.02, s) > 0.3) y -= 0.02; return forro ? y : abajo; };
     if (abajo < w.y) for (const d of [1, -1]) {
       const e = borde(d) - 0.06, // más afuera colgaba, de punta, abajo del paragolpes
         q = (x, y) => base(s * x, y, w.z + d * R, 0, 0, -d),
-        [A, B, C, D] = [q(inner, w.y), q(e, w.y), q(e, abajo), q(inner, abajo)];
+        [A, B, C, D] = [q(inner, w.y), q(e, w.y), q(e, hasta(d)), q(inner, hasta(d))];
       face(A, B, C);
       face(A, C, D);
     }
@@ -1018,8 +1054,10 @@ export function roundArches(model, { r, rear = r, trim = 0, depth = 0.24, fill =
       // Donde no hay chapa, tampoco tambor (colgaba como un barrero).
       const e = edge[k] || 9;
       if (e === 9) continue;
-      const q = (a, x) => base(s * x, w.y + R * Math.sin(a), w.z + R * Math.cos(a), 0, -Math.sin(a), -Math.cos(a)),
-        [A, B, C, D] = [q(a0, inner), q(a0, e - 0.002), q(a1, e - 0.002), q(a1, inner)];
+      // En cada arista, el borde del gajo que menos sale: con el de cada gajo el canto del tambor asomaba en escalera, como un serrucho.
+      const canto = (j) => Math.min(e, edge[(j + sides) % sides] || 9) - 0.002,
+        q = (a, x) => base(s * x, w.y + R * Math.sin(a), w.z + R * Math.cos(a), 0, -Math.sin(a), -Math.cos(a)),
+        [A, B, C, D] = [q(a0, inner), q(a0, canto(k - 1)), q(a1, canto(k + 1)), q(a1, inner)];
       face(A, B, C);
       face(A, C, D);
       const m = base(s * inner, w.y, w.z, s, 0, 0);
@@ -1178,6 +1216,12 @@ function cutAt(g, h) {
   }
   return out;
 }
+/** Para dónde mira el triángulo que empieza en el vértice i: la z de su normal, sin el suavizado de los vértices. */
+function mira(p, i) {
+  const [ax, ay, az, bx, by, bz] = [3, 4, 5, 6, 7, 8].map((k) => p[3 * i + k] - p[3 * i + (k % 3)]),
+    n = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+  return n[2] / (Math.hypot(...n) || 1);
+}
 // Chapa gastada (el Uno trae raspones claros en cada canto y manchas): gris parejo de su mediana, con las
 // juntas de las puertas, que son lo mucho más oscuro.
 function cleanPaint(ctx, where, cell) {
@@ -1275,14 +1319,23 @@ export function fullGeometry(model) {
 // los materiales de modelos. Lo mueve quien maneja la hora del día (main.js / gráficos):
 // `NIGHT.value = x`.
 export const NIGHT = { value: 0 };
+const SIN_GOMA = { value: new T.Vector2() };
 
 // Una rueda del tránsito: gira lo que anduvo el auto y dobla la de adelante. eje: el centro de la rueda y qué es (1 nada, 2 gira, 3 gira y dobla);
 // brake.y: metros andados; brake.z: el ángulo. brake.w en 2: esta instancia la dibuja la malla de cerca (fleet.js).
+// 4: el tambor del hormigonero, sobre su eje inclinado (camiones-obra.js TAMBOR_EJE); gira siempre que haya alguien al volante (brake.x > 0). TAMBOR: el ángulo.
+export const TAMBOR = { value: 0 };
 export const RODAR = `
 attribute vec4 brake;
 attribute vec4 eje;
+uniform float tambor;
 vec3 rodar(vec3 p){
   if (eje.w < 1.5) return p;
+  if (eje.w > 3.5) {
+    vec3 k = vec3(0.0, 0.21823, 0.97590);
+    float g = tambor * step(0.005, brake.x), cg = cos(g);
+    return p * cg + cross(k, p) * sin(g) + k * dot(k, p) * (1.0 - cg);
+  }
   float a = -brake.y / max(eje.y, 0.1), c = cos(a), s = sin(a);
   p.yz = vec2(c * p.y - s * p.z, s * p.y + c * p.z);
   if (eje.w > 2.5) { c = cos(brake.z); s = sin(brake.z); p.xz = vec2(c * p.x + s * p.z, c * p.z - s * p.x); }
@@ -1293,8 +1346,8 @@ float pieAbajo(){ return clamp((brake.w - 1.0) * 2.5, 0.0, 1.0) * step(brake.w, 
 #define brake brake.x
 `;
 /** vidrio: el de los vidrios del auto propio, transparente (se ve el interior, interior.js). */
-export function modelMaterial(model, { vidrio = false } = {}) {
-  const cual = vidrio ? "vidrio" : "material";
+export function modelMaterial(model, { vidrio = false, pieza = 0 } = {}) {
+  const cual = (vidrio ? "vidrio" : "material") + (pieza || "");
   if (model[cual]) {
     // Compilado con el otro perfil y fuera de la escena cuando se cambió (un auto del garaje que vuelve).
     if ((model[cual].userData.cineV ?? cine.v) !== cine.v) model[cual].needsUpdate = true;
@@ -1316,6 +1369,8 @@ export function modelMaterial(model, { vidrio = false } = {}) {
   if (loaded.get(model.name) === model) m.defines.DORSO = 1;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.night = NIGHT;
+    shader.uniforms.tambor = TAMBOR;
+    shader.uniforms.goma = model.goma || SIN_GOMA;
     const propio = m.defines.DORSO; // con las ópticas de opticas.js
     Object.assign(shader.uniforms, propio ? OPTICA : (model.opticas ||= opticasLejos(model.truck ? "camion" : model.rueda ? "" : MODELS[model.name]?.file || model.name)));
     shader.vertexShader = shader.vertexShader
@@ -1361,30 +1416,32 @@ export function modelMaterial(model, { vidrio = false } = {}) {
       .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
   objectNormal = rodar(objectNormal);
   if (dentW > 0.0) objectNormal = normalize(objectNormal + dentW * 0.8 * vec3(sin(position.z * 19.0 + position.y * 13.0), sin(position.x * 23.0 + position.z * 9.0), sin(position.y * 21.0 - position.x * 17.0)));`)
-      .replace("varying float vHead;", propio ? "#define conO 0.0\nvarying float vHead, vFaro;\n" + OPTICA_VERT.pars : "uniform float conO;\nvarying float vHead, vFaro, vLamp;\nvarying vec4 vAdO;\n" + OPTICA_VERT.pars)
-      .replace("#include <project_vertex>", propio ? "#include <project_vertex>\n  vFaro = head;\n" + OPTICA_VERT.main : "#include <project_vertex>\n" + OPTICA_LEJOS_VERT)
+      .replace("varying float vHead;", propio ? "#define conO 0.0\nvarying float vHead, vFaro;\n" + OPTICA_VERT.pars : "uniform float conO;\nvarying float vHead, vFaro, vLamp;\nvarying vec2 vMugre;\nvarying vec4 vAdO;\n" + OPTICA_VERT.pars)
+      .replace("#include <project_vertex>", propio ? "#include <project_vertex>\n  vFaro = head;\n" + OPTICA_VERT.main : "#include <project_vertex>\n" + OPTICA_LEJOS_VERT + MUGRE_VERT)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
   if (eje.w > 1.5) transformed = rodar(position - eje.xyz) + eje.xyz;
   if (escondida()) transformed = vec3(0.0, -1e4, 0.0);
   if (dentW > 0.0) transformed.xz += vec2(cos(dent.w), sin(dent.w)) * dent.z * dentW * (1.0 + 0.16 * sin(position.x * 23.0 + position.y * 11.0) + 0.14 * sin(position.z * 19.0 - position.y * 17.0));`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vRm;\nvarying float vTint;\nvarying float vBrake;\nvarying float vHead;\nvarying float vDent;\nvarying float vGiro;\n" + (propio ? "#define conO 0.0\nuniform mat3 normalMatrix;\nvarying float vFaro;\n" + OPTICA_PARS + (vidrio ? ASTILLAS : "") : "uniform float conO, night;\nvarying float vFaro, vLamp;\nvarying vec4 vAdO;\n" + OPTICA_PARS + CAMION_PARS))
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + (propio ? OPTICA_CHAPA + REMATES : OPTICA_LEJOS + CAMION))
+      .replace("#include <common>", "#include <common>\nvarying vec2 vRm;\nvarying float vTint;\nvarying float vBrake;\nvarying float vHead;\nvarying float vDent;\nvarying float vGiro;\n" + (propio ? "#define conO 0.0\nuniform vec4 cabinaO;\nuniform mat3 normalMatrix;\nvarying float vFaro;\n" + OPTICA_PARS + (vidrio ? ASTILLAS : "") : "uniform float conO, night;\nvarying float vFaro, vLamp;\nvarying vec2 vMugre;\nvarying vec4 vAdO;\n" + OPTICA_PARS + CAMION_PARS) + GOMA_PARS)
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + (propio ? OPTICA_CHAPA + REMATES : OPTICA_LEJOS + CAMION) + GOMA_NORMAL)
       .replace(
         "#include <emissivemap_fragment>",
         "#include <emissivemap_fragment>\n  if (conO < 0.5) totalEmissiveRadiance += vec3(2.4, 0.08, 0.06) * vBrake * (1.0 - vGiro) + vec3(2.6, 2.4, 2.0) * vHead * (1.0 - vGiro) + vec3(3.0, 1.05, 0.06) * vGiro;\n  totalEmissiveRadiance += vec3(2.6, 2.4, 2.0) * vHead * (lampO - 1.0 + max(conO, 0.0));",
       )
       .replace(
         "#include <map_fragment>",
-        `vec4 texel = texture2D(map, vMapUv);
+        `// Los cromados pintados en la textura llevan el color muy subido y se veía el grano de la compresión: un par de niveles más borrosos.
+  vec4 texel = texture2D(map, vMapUv, vTint > 1.5 && vRm.y > 0.8 ? 3.0 : 0.0);
   // tint 2: la chapa la dice el texel (azul o celeste en el modelo original).
   bool byTexel = vTint > 1.5;
-  float paintK = byTexel ? smoothstep(0.12, 0.4, (texel.b - texel.r) / (max(texel.b, max(texel.r, texel.g)) + 0.004)) : vTint;
+  // (el cromado nunca es chapa pintada: el grano celeste de la compresión pasaba el umbral de a píxeles, y cada uno tomaba el barniz: puntitos).
+  float paintK = byTexel ? step(vRm.y, 0.8) * smoothstep(0.12, 0.4, (texel.b - texel.r) / (max(texel.b, max(texel.r, texel.g)) + 0.004)) : vTint;
   vec3 paintColor = mix(texel.rgb, vec3(dot(texel.rgb, vec3(0.299, 0.587, 0.114))), paintK);
   diffuseColor.rgb *= byTexel ? mix(texel.rgb, paintColor * vColor.rgb, paintK) : paintColor * vColor.rgb;`,
       )
-      .replace("#include <color_fragment>", "")
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vRm.x;")
+      .replace("#include <color_fragment>", GOMA_COLOR + (propio ? "" : MUGRE_COLOR))
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vRm.x;" + (propio ? "" : MUGRE_RM))
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vRm.y;")
       // Vidrio de verdad: no difunde, refleja lo suyo según el ángulo y el resto deja ver adentro, apenas tonalizado.
       .replace(
@@ -1399,7 +1456,11 @@ export function modelMaterial(model, { vidrio = false } = {}) {
       // bloom lo volvía un resplandor en el piso, a pleno día.
       .replace("#include <opaque_fragment>", `if (vRm.x > 0.97) outgoingLight *= 0.3;
 #ifdef DORSO
-  if (!gl_FrontFacing) outgoingLight = vec3(dot(outgoingLight, vec3(0.3, 0.5, 0.2))) * 0.2;
+  // Varios modelos traen triángulos dados vuelta en los parantes y el techo: mirando desde adentro asomaban pintados
+  // entre los oscuros. Con los ojos en la cabina, toda la chapa que la rodea se ve de atrás (menos los espejos, más afuera).
+  // Se arma sólo con la luz difusa: con el barniz, los triángulos pintados del parante del Corolla salían grises y los negros mate, negros. Y casi sin sol
+  // directo, que se colaba en astillas blancas por donde la sombra de la propia chapa queda corta (furgón).
+  if (dorsoO) outgoingLight = min(vec3(dot(1.15 * reflectedLight.indirectDiffuse + 0.2 * reflectedLight.directDiffuse, vec3(0.3, 0.5, 0.2))), 0.6) * vec3(0.98, 0.96, 0.92) * (cabinaO.x > 0.0 ? 0.85 * mix(0.3, 1.0, smoothstep(cabinaO.y - 0.3, cabinaO.y + 0.02, vPo.y)) : 0.35);
 #endif
 outgoingLight = vRm.x < 0.06 ? 0.22 * outgoingLight / (outgoingLight + 0.22) : min(outgoingLight, totalEmissiveRadiance + vec3(4.0));
 #ifdef VIDRIO
@@ -1431,7 +1492,20 @@ outgoingLight = vRm.x < 0.06 ? 0.22 * outgoingLight / (outgoingLight + 0.22) : m
   }
 #endif
 #include <opaque_fragment>`)
-      .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n  material.clearcoat *= step(0.5, paintK) * step(vRm.x, 0.36) * (1.0 - min(1.0, vDent * 2.0));" + "\n  if (capaO > 0.5) material.clearcoat = 1.0;");
+      .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
+#ifdef DORSO
+  // El revés de la chapa se ve forrado, parejo: con el color de cada pieza de afuera, desde adentro se dibujaban en negro los pies de los espejos,
+  // las manijas y los guiños del costado (furgón).
+  bool dorsoO = !gl_FrontFacing || (vRm.x >= 0.06 && vPo.y > cabinaO.y - 0.35 && abs(vPo.x) < cabinaO.x && vPo.z > cabinaO.z - (abs(vPo.x) > cabinaO.x - 0.17 ? 0.1 : 0.0) && vPo.z < cabinaO.w);
+  // (la luz difusa sale de diffuseContribution: con diffuseColor solo seguía cada uno con su color)
+  if (dorsoO) { material.diffuseColor = material.diffuseContribution = vec3(0.24); material.specularColor = vec3(0.02); material.specularColorBlended = vec3(0.02); material.roughness = 0.9;
+    // Iluminado para el lado de quien mira. Desde adentro, todo igual: las chapas dobles y dadas vuelta del parante (Corolla) y del burlete del
+    // parabrisas (R12) se dibujaban en dientes, cada triángulo con su luz.
+    if (cabinaO.x > 0.0) normal = normalize(vViewPosition);
+    else if (dot(normal, vViewPosition) < 0.0) normal = -normal;
+  }
+#endif
+` + "  material.clearcoat *= step(0.5, paintK) * step(vRm.x, 0.36) * (1.0 - min(1.0, vDent * 2.0));" + "\n  if (capaO > 0.5) material.clearcoat = 1.0;" + (propio ? "" : MUGRE_CAPA));
   };
   m.customProgramCacheKey = () => "model-atlas";
   autoCine(m, model, { propio: !!model.rueda || loaded.get(model.name) === model, rueda: model.rueda || 0 });
@@ -1439,9 +1513,9 @@ outgoingLight = vRm.x < 0.06 ? 0.22 * outgoingLight / (outgoingLight + 0.22) : m
   model[cual] = m;
   return m;
 }
-/** El de las ruedas sueltas del auto propio: el mismo programa, con el radio (el dibujo de la cubierta, sólo en Ultra). */
-export function wheelMaterial(model, r) {
-  return modelMaterial((model.deRueda ||= { name: model.name, atlas: model.atlas, rueda: r }));
+/** El de las ruedas sueltas del auto propio: el mismo programa, con el radio y el medio ancho (el dibujo de la cubierta, cubierta.js). */
+export function wheelMaterial(model, r, ancho = 0.19) {
+  return modelMaterial((model.deRueda ||= { name: model.name, atlas: model.atlas, rueda: r, goma: { value: new T.Vector2(r, ancho / 2) } }));
 }
 
 // Luces de freno del tránsito: una copia de la geometría con el atributo por instancia `brake` (RUNNING o 1),
@@ -1494,7 +1568,9 @@ export function dentParked(mesh, n, local) {
 export const loaded = new Map();
 export const loadedLod = new Map();
 const pending = new Map();
-export function loadModels({ lod = false, names = Object.keys(MODELS), base = "/autos/" } = {}) {
+/** Los que se bajan al arrancar: los de garaje.js, no (cada uno viene cuando hace falta: pide). */
+export const DEL_ARRANQUE = Object.keys(MODELS).filter((n) => !NUEVOS[n]);
+export function loadModels({ lod = false, names = lod ? DEL_ARRANQUE : Object.keys(MODELS), base = "/autos/" } = {}) {
   const key = (lod ? "lod:" : "") + names.join(",");
   if (pending.has(key)) return pending.get(key);
   const loader = new GLTFLoader();
@@ -1519,24 +1595,46 @@ export function loadModels({ lod = false, names = Object.keys(MODELS), base = "/
 // cuenta: la mezcla del parque automotor sigue saliendo de ahí). Sin modelo (furgón, colectivo) o
 // sin cargar todavía, null: queda el de vehicles.js.
 // Repetir un nombre le da más peso (el Gol fue el más vendido por años).
-const FOR_KIND = {
-  hatch: ["gol", "p208", "gol", "uno", "ka"],
+export const FOR_KIND = {
+  hatch: ["gol", "p208", "gol", "ka"],
   sedan: ["corolla", "r12"],
   suv: ["p208"],
   pickup: ["hilux"],
-  old: ["r12", "p504", "uno"],
+  old: ["r12", "p504"],
   van: ["furgon"],
-  bus: ["o405"],
+  // Los urbanos: el O 405 y los dos de urbanos.js (piso bajo y corto), con dos libreas cada uno.
+  bus: ["urbano-bajo", "o405", "urbano-corto", "urbano-bajo-liso", "o405", "urbano-corto-faja"],
   // Camiones (trucks.js, agente "camiones"): armados por código, no se cargan; modelFor los arma la
   // primera vez. Mismos atributos que estos modelos (modelMaterial, fullGeometry, brakeGeometry y
   // parkedMeshes andan igual). Los semis y el acoplado traen además model.tractor / model.trailer.
   ...TRUCK_KINDS,
 };
+for (const [id, { calle = [] }] of Object.entries(NUEVOS)) for (const tipo of calle) FOR_KIND[tipo].push(id);
 export function modelFor(kind, seed) {
   const list = FOR_KIND[kind];
   if (!list) return null;
-  const name = list[Math.abs(Math.round(seed)) % list.length];
-  return loadedLod.get(name) || truckModel(name, { lod: 1 }) || null;
+  const i = Math.abs(Math.round(seed)), name = list[i % list.length], m = loadedLod.get(name) || truckModel(name, { lod: 1 });
+  // Mientras baja, uno de los de siempre.
+  return m || (pide(name) && loadedLod.get(list[i % list.findIndex((n) => NUEVOS[n])])) || null;
+}
+/**
+ * El liviano de un auto de garaje.js, la primera vez que hace falta: de a uno, con el juego ya andando y en un rato libre (bajarlo son 0,2 MB;
+ * armarlo, unas décimas). Devuelve si hay que esperarlo; el que ya salió a la calle con otro modelo se queda con ese.
+ */
+const cola = [];
+export function pide(name) {
+  if (!NUEVOS[name] || loadedLod.has(name)) return false;
+  if (cola.includes(name) || typeof document === "undefined") return true;
+  // Con el primero vienen los de los rivales de las picadas (el Tano anda en Uno).
+  if (!cola.length) for (const [n, { rival }] of Object.entries(NUEVOS)) if (rival && n !== name) cola.push(n);
+  cola.push(name);
+  if (!cola.anda) (cola.anda = true), setTimeout(baja, 4000, cola.hechos || 0);
+  return true;
+}
+function baja(i) {
+  if (i >= cola.length) return (cola.anda = false), (cola.hechos = i);
+  const sigue = () => (globalThis.requestIdleCallback || setTimeout)(() => baja(i + 1));
+  loadModels({ lod: true, names: [cola[i]] }).then(sigue, sigue);
 }
 
 // Autos quietos instanciados: [{P: [x, y, z], fx, fz (hacia dónde mira la trompa), kind, color}] →
@@ -1608,7 +1706,7 @@ export function parkedMeshes(cars) {
       // pendiente el auto no flote de una punta.
       if (car.up) q.premultiply(tilt.setFromUnitVectors(up, normal.fromArray(car.up)));
       mesh.setMatrixAt(n, m.compose(at.fromArray(car.P), q, one));
-      mesh.setColorAt(n, col.set(car.color));
+      mesh.setColorAt(n, matiz(col.set(car.color), senaDe(car.P[0], car.P[2])));
     });
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.parked = list.length;

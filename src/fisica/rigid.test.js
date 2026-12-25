@@ -5,6 +5,7 @@ import { drive, place, attitude, pose, body, marcha } from "./rigid.js";
 import { GOMAS, agarre, calentar, gomas, gomasNuevas } from "./gomas.js";
 import { rebufo } from "./aire.js";
 import { resolve, flat as flatBody, contact } from "./collide.js";
+import { NUEVOS, PROPIOS } from "../vehiculos/garaje.js";
 
 // El auto propio como cuerpo rígido con cuatro ruedas (rigid.js).
 const H = 1 / 120,
@@ -29,9 +30,10 @@ function run(p, keys, t, ground = flat, each) {
 const finite = (p) => [...p.rb.P, ...p.rb.V, ...p.rb.W, ...p.rb.Q].every(Number.isFinite);
 
 // Fichas (las mismas de physics.test.js): 0-100 en s y 100-0 en m, ±12 %.
-const FICHAS = { gol: [11.0, 42], p208: [10.5, 41], r12: [15.5, 52], uno: [14.5, 50], corolla: [10.5, 41], hilux: [10.8, 45], p504: [13.0, 49], furgon: [14.0, 43] };
+const FICHAS = { gol: [11.0, 42], p208: [10.5, 41], r12: [15.5, 52], corolla: [10.5, 41], hilux: [10.8, 45], p504: [13.0, 49], furgon: [14.0, 43] };
 // Rolido a 0,7 g: firmes el 208 y el Corolla, blandos el R12, el 504 y la Hilux.
-const ROLIDO = { p208: [2.8, 3.6], corolla: [3, 4], gol: [3.3, 4.3], uno: [4, 5.2], furgon: [4.3, 5.5], hilux: [4.6, 6], r12: [5, 6], p504: [5, 6] };
+const ROLIDO = { p208: [2.8, 3.6], corolla: [3, 4], gol: [3.3, 4.3], furgon: [4.3, 5.5], hilux: [4.6, 6], r12: [5, 6], p504: [5, 6] };
+for (const [n, { mide }] of Object.entries(NUEVOS)) (FICHAS[n] = [mide.t100, mide.freno]), (ROLIDO[n] = mide.rolido);
 
 for (const [name, [t100, d100]] of Object.entries(FICHAS))
   test(`rígido ${name}: reposo, 0-100, 100-0 y rolido`, () => {
@@ -43,7 +45,7 @@ for (const [name, [t100, d100]] of Object.entries(FICHAS))
     p = car(name);
     let t = 0,
       s = 0;
-    run(p, { KeyW: true }, 25, flat, (q) => {
+    run(p, { KeyW: true }, Math.max(25, 1.3 * t100), flat, (q) => {
       s += H;
       if (!t && speed(q) >= 100 / 3.6) t = s;
     });
@@ -331,7 +333,7 @@ test("p.rueda: una de adelante pinchada baja esa punta y tira para ese lado; san
 });
 
 test("caja automática: no cambia con toques de pedal, a fondo rebaja y derrapando aguanta", () => {
-  for (const n of ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"]) {
+  for (const n of PROPIOS) {
     const C = specFor(n),
       p = car(n, flat, 70);
     run(p, { KeyW: true }, 1.5);

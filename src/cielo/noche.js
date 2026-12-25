@@ -2,27 +2,25 @@
 // sigue a la cámara. Las luces de una ciudad apagan las débiles y la Vía Láctea; las nubes tapan. De día sólo se dibuja la luna.
 import * as T from "three";
 import { dias, fase, girar, giro, lunaEcuatorial, solEcuatorial } from "./astros.js";
-import { NUBES_GLSL, nubesClaras } from "./nubes.js";
-import { cine } from "../graficos/cine.js";
+import { NUBES_GLSL, nubesUniforms } from "./nubes-volumen.js";
 
 const R = 1990;
-// Lo que dejan pasar las nubes hacia n. En Ultra las nubes se pintan después, en su propio pase.
-const TAPA = `uniform float claras, cubierto;
- float pasa(vec3 n){ return (1.-cubierto)*(claras>0.&&n.y>.015?1.-cumulosEn(n,n.y,vec3(0.,-1.,0.)).w*claras:1.)*smoothstep(.0,.14,n.y); }`;
-const NUBES_V = NUBES_GLSL.replace("gl_FragCoord.xy", "vec2(7.,3.)"); // en el sombreador de vértices no hay píxel
+// Lo que dejan pasar las nubes hacia n.
+const TAPA = `${NUBES_GLSL} uniform float cubierto;
+ float pasa(vec3 n){ return (1.-cubierto)*(1.-nubesHacia(n).a)*smoothstep(.0,.14,n.y); }`;
 const FIN = "#include <tonemapping_fragment>\n #include <colorspace_fragment>";
 
 export class Noche {
   constructor(sky) {
-    const u = (this.u = { ...nubesClaras, claras: { value: 1 }, cubierto: { value: 0 }, noche: { value: 0 }, ciudad: { value: 0 }, giro: { value: new T.Matrix3() }, reloj: { value: 0 }, pix: { value: 1 }, luna: { value: new T.Vector3() }, sol: { value: new T.Vector3() } });
+    const u = (this.u = { ...nubesUniforms, ruidoN: { value: null }, cubierto: { value: 0 }, noche: { value: 0 }, ciudad: { value: 0 }, giro: { value: new T.Matrix3() }, reloj: { value: 0 }, pix: { value: 1 }, luna: { value: new T.Vector3() }, sol: { value: new T.Vector3() } });
     const material = (o) => new T.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending, uniforms: u, ...o });
     this.grupo = new T.Group();
     // Vía Láctea: una esfera con la banda galáctica, el bulbo hacia Sagitario y la grieta oscura del medio.
     const via = (this.via = new T.Mesh(new T.SphereGeometry(R + 20, 24, 16), material({
       side: T.BackSide,
       vertexShader: "varying vec3 ray; void main(){ ray=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
-      fragmentShader: `${NUBES_GLSL} ${TAPA}
- uniform mat3 giro; uniform float noche, ciudad; varying vec3 ray;
+      fragmentShader: `${TAPA}
+ uniform sampler2D ruidoN; uniform mat3 giro; uniform float noche, ciudad; varying vec3 ray;
  void main(){
   vec3 n=normalize(ray); if(n.y<0.) discard;
   vec3 e=n*giro; // la traspuesta: del lugar a ecuatorial
@@ -41,7 +39,7 @@ export class Noche {
     // La luna: un disco que se sombrea como esfera con el sol de verdad. Algo más grande que la real (0,8° en vez de 0,5), como en las películas.
     const luna = (this.luna = new T.Mesh(new T.PlaneGeometry(2, 2), material({
       side: T.DoubleSide,
-      vertexShader: `uniform vec3 luna; varying vec2 q; varying vec3 A,B; varying float ve; ${NUBES_V} ${TAPA}
+      vertexShader: `uniform vec3 luna; varying vec2 q; varying vec3 A,B; varying float ve; ${TAPA}
  void main(){ q=position.xy*5.; A=normalize(cross(vec3(0.,1.,0.),luna)); B=cross(luna,A); ve=pasa(luna);
   gl_Position=projectionMatrix*modelViewMatrix*vec4((luna+(A*position.x+B*position.y)*.035)*${R}.,1.); }`,
       fragmentShader: `uniform vec3 sol,luna; uniform sampler2D ruidoN; uniform float noche; varying vec2 q; varying vec3 A,B; varying float ve;
@@ -68,6 +66,13 @@ export class Noche {
   }
   async traer() {
     this.pedida = true;
+    // El polvo de la Vía Láctea.
+    if (typeof document !== "undefined")
+      new T.TextureLoader().load("/tex/nubes.png", (t) => {
+        t.wrapS = t.wrapT = T.RepeatWrapping;
+        t.colorSpace = T.NoColorSpace;
+        this.u.ruidoN.value = t;
+      });
     const r = await fetch("/cielo/estrellas.bin").catch(() => null);
     if (!r?.ok) return;
     const b = new DataView(await r.arrayBuffer()), n = b.byteLength >> 3, P = new Float32Array(n * 3), M = new Float32Array(n * 2);
@@ -78,7 +83,7 @@ export class Noche {
     }
     const g = new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(P, 3)).setAttribute("mag", new T.BufferAttribute(M, 2));
     const e = (this.estrellas = new T.Points(g, this.material({
-      vertexShader: `uniform mat3 giro; uniform float noche,ciudad,reloj,pix; attribute vec2 mag; varying vec3 col; ${NUBES_V} ${TAPA}
+      vertexShader: `uniform mat3 giro; uniform float noche,ciudad,reloj,pix; attribute vec2 mag; varying vec3 col; ${TAPA}
  void main(){
   vec3 n=giro*position;
   // En la ciudad se ven hasta la magnitud 2,5; en el campo, todas.
@@ -99,12 +104,12 @@ export class Noche {
   }
   /** lugar: { lat, lon, mes }; ciudad: 0 a 1; clouds: el uniform del cielo; alto: píxeles de alto del dibujo. */
   cuadro(dt, { lugar, hora, night, ciudad, clouds, niebla = 0, alto = 1080 }) {
-    const u = this.u, cubre = Math.min(1, Math.max(0, (clouds - 0.3) / 0.4));
+    const u = this.u, cubre = Math.min(1, Math.max(0, (clouds - 0.6) / 0.3)); // entre las nubes de un cielo a medias se ven
     u.reloj.value = (u.reloj.value + dt) % 1000;
     u.noche.value = night;
     u.ciudad.value += (ciudad - u.ciudad.value) * Math.min(1, dt * 0.5);
     u.cubierto.value = Math.min(1, cubre + niebla * 1.5);
-    u.claras.value = cine.on ? 0 : 1 - cubre;
+
     u.pix.value = alto / 1080;
     if (night > 0.15 && !this.pedida) this.traer();
     this.via.visible = night > 0.3 && u.ciudad.value < 0.95 && u.cubierto.value < 0.95;

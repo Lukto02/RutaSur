@@ -4,9 +4,10 @@
 import "./turno-gpu.mjs";
 import { chromium } from "playwright";
 import fs from "node:fs";
+import { PROPIOS } from "../src/vehiculos/garaje.js";
 const [salida, crudo] = process.argv.slice(2),
   E = process.env,
-  OCHO = ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"];
+  OCHO = PROPIOS;
 const tomas = JSON.parse(crudo.startsWith("[") ? crudo : fs.readFileSync(crudo, "utf8")).flatMap((t) => (t.auto === "*" ? OCHO.map((auto) => ({ ...t, auto })) : [t]));
 const b = await chromium.launch(E.GPU ? { headless: false, args: ["--headless=new", "--use-angle=d3d11", "--ignore-gpu-blocklist"] } : { args: ["--enable-unsafe-swiftshader"] });
 try {

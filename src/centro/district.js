@@ -1,4 +1,5 @@
 import * as T from "three";
+import { soltar } from "../graficos/soltar.js";
 import { materialCentro } from "./centro-muros.js";
 import { closest } from "../fisica/physics";
 import { buildZone, relativo } from "./district-zone";
@@ -71,7 +72,8 @@ export class District {
       });
     const rows = await dataset;
     if (!horizonMap.value) {
-      const tex = new T.TextureLoader().load("/nueve/horizon.png");
+      // Sin pérdida: son alturas, no una foto (los mismos píxeles que el .png, con un tercio menos para bajar).
+      const tex = new T.TextureLoader().load("/nueve/horizon.webp");
       tex.flipY = false;
       horizonMap.value = tex;
     }
@@ -106,6 +108,7 @@ export class District {
       mesh.name = "Centro · " + id + " · LOD " + lod;
       mesh.castShadow = lod >= 3;
       mesh.receiveShadow = lod > 1;
+      soltar(mesh);
       this.root.add(mesh);
       this.parts.set(id, { mesh, edges });
     };

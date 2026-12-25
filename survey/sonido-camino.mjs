@@ -38,7 +38,26 @@ try {
         return +(20 * Math.log10(Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length) + 1e-9)).toFixed(1);
       };
       const e = { auto: "gol", v: 0, corte: 6300, voces: [] };
-      return { nodo: o.nodo.constructor.name, cargado: await cargado, ralenti: await medir({ ...e, rpm: 850, carga: 0 }), fondo: await medir({ ...e, rpm: 4500, carga: 1 }) };
+      // Los estampidos: el pico de los 170 ms de cada uno contra el del motor soltando, y cuántas muestras tocan el tope.
+      const pops = async () => {
+        const st = { ...e, rpm: 4500, carga: 0, escape: 1, v: 20, marcha: 3 }, pico = () => (an.getFloatTimeDomainData(x), x.reduce((a, v) => Math.max(a, Math.abs(v)), 0));
+        o.nodo.port.postMessage({ estado: st });
+        await new Promise((r) => setTimeout(r, 1500));
+        const base = [], l = [];
+        let tope = 0;
+        for (let i = 0; i < 6; i++) (await new Promise((r) => setTimeout(r, 180)), base.push(pico()));
+        for (const f of [0.2, 0.4, 0.6, 0.8, 1, 0.2, 0.4, 0.6, 0.8, 1]) {
+          o.nodo.port.postMessage({ estado: st, eventos: [{ t: "golpe", tipo: "estampido", f, en: 0 }] });
+          await new Promise((r) => setTimeout(r, 150));
+          const p = pico();
+          for (const v of x) tope += Math.abs(v) >= 0.999;
+          l.push(+p.toFixed(2));
+          await new Promise((r) => setTimeout(r, 700));
+        }
+        base.sort((a, b) => a - b);
+        return { motor: +base[3].toFixed(3), fuerzas: "0,2 0,4 0,6 0,8 1 (dos vueltas)", picos: l, tope };
+      };
+      return { nodo: o.nodo.constructor.name, cargado: await cargado, ralenti: await medir({ ...e, rpm: 850, carga: 0 }), fondo: await medir({ ...e, rpm: 4500, carga: 1 }), pops: await pops(), pedidos: performance.getEntriesByType("resource").filter((q) => /\.bin/.test(q.name)).map((q) => q.name.split("/").pop() + " " + q.decodedBodySize) };
     });
     console.log(sin ? "sin AudioWorklet" : "con AudioWorklet", JSON.stringify(r));
     if (!r.cargado || !(r.fondo > r.ralenti + 6)) mal = 1;

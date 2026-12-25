@@ -5,6 +5,9 @@ import { conCine } from "../graficos/cine.js";
 import { conViento } from "../cielo/viento.js";
 import { hojasCine, cortezaCine } from "../graficos/cine-arboles.js"; // Ultra
 import { regional } from "../barrios/regional.js"; // arbolado de vereda por ciudad
+import { mesDelJuego } from "../campo/cultivos.js";
+import { ESPECIES, HOJA, LEJOS, PORTES, techoDe, temporada } from "./especies.js";
+import { CASILLAS, RAMAS, SILUETAS, dibujaHojas, dibujaSiluetas } from "./hojas-textura.js";
 // Luz que pasa a través de las hojas y rebota adentro de la copa. Una copa a la sombra de un
 // edificio sólo recibía el cielo (un cuarto del sol) sobre un verde oscuro y salía negra (co1);
 // las fotos muestran las copas a la sombra verde oscuro, no negras.
@@ -103,54 +106,13 @@ normal = normalize(normal * .45 + normalize((viewMatrix * vec4(0., 1., 0., 0.)).
   return leaf;
 }
 let leafState = 977;
-const tinted = canopy(
-  () => (leafState = (1664525 * leafState + 1013904223) >>> 0) / 4294967296,
-  true,
-);
-// Compartido entre teselas: destroy() no lo libera.
-tinted.userData.local = false;
-// Copas con volumen (calidad de "árbol de vereda" argentino: plátanos, fresnos, tipas, paraísos).
-// Antes cada copa eran tres planos cruzados con una mancha de hojas en estrella: de cerca se veían
-// las rayas de los planos y la copa entera tenía la misma luz, sin lado al sol ni panza a la sombra.
-// Ahora cada copa son cuatro matas (tres alrededor y una arriba) y cada mata son 11 tarjetas de
-// hojas dentro de una esfera, con la normal que sale del centro de la mata: la luz cae como en
-// una bola de follaje (arriba y del lado del sol, clara; abajo y adentro, oscura) y el contorno
-// queda irregular. El color por vértice guarda la oclusión de adentro de la mata.
-function leafTexture(rand) {
-  const S = 256,
-    ctx = document.createElement("canvas").getContext("2d");
-  ctx.canvas.width = ctx.canvas.height = S;
-  for (let i = 0; i < 1500; i++) {
-    const t = rand() * Math.PI * 2,
-      // Más hojas en el centro y un borde ralo y recortado.
-      r = 120 * Math.pow(rand(), 0.75) * (0.86 + 0.14 * Math.cos(t * 5 + rand()));
-    const x = S / 2 + r * Math.cos(t),
-      y = S / 2 + r * Math.sin(t);
-    if (r > 112 && rand() < 0.5) continue;
-    const L = 5 + rand() * 6,
-      W = L * (0.38 + 0.22 * rand());
-    // Gris verdoso claro: el color de cada árbol lo pone la instancia (medido en la ortofoto).
-    const light = 52 + rand() * 30 + (S / 2 - y) * 0.07;
-    ctx.fillStyle = `hsl(${78 + rand() * 26}, ${10 + rand() * 18}%, ${light}%)`;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rand() * Math.PI * 2);
-    ctx.beginPath();
-    ctx.moveTo(-L, 0);
-    ctx.quadraticCurveTo(0, -W, L, 0);
-    ctx.quadraticCurveTo(0, W, -L, 0);
-    ctx.fill();
-    // Nervadura: la mitad de las hojas con la cara de abajo más clara.
-    if (rand() < 0.5) {
-      ctx.fillStyle = "rgba(255,255,240,.18)";
-      ctx.beginPath();
-      ctx.moveTo(-L, 0);
-      ctx.quadraticCurveTo(0, W, L, 0);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-  const tex = new T.CanvasTexture(ctx.canvas);
+// Las copas de cerca. Primero fueron tres planos cruzados; después, cuatro matas de ocho tarjetas con un solo dibujo de hoja para las
+// cuarenta especies: todos los árboles eran el mismo, macizos y oscuros. Ahora cada especie tiene su hoja (hojas-textura.js) y su porte
+// (PORTES, especies.js), son seis matas de siete tarjetas y la hoja deja pasar el sol en todos los perfiles, no sólo en Ultra.
+const CASILLA = 384, // puntos por clase de hoja
+  dibujo = dibujaHojas(CASILLA).color;
+function hojasTexture() {
+  const tex = new T.CanvasTexture(dibujo);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
@@ -207,66 +169,73 @@ function clumpGeometry(rand, cards = 11) {
   g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
   return g;
 }
-// Tronco con cuatro ramas que suben abiertas hasta la copa (unidad: alto 1, centrado como el
-// cilindro de antes; la instancia lo estira al alto del tronco más un tercio de la copa).
+// Tronco con cuatro ramas que suben abiertas hasta la copa y se abren en dos (unidad: alto 1, centrado; la instancia lo estira al alto del
+// tronco más la parte de la copa a la que llega el eje). El pie se ensancha en las raíces: antes era un caño clavado en la vereda.
+const LADOS = 7,
+  TRAMOS = 4;
 function trunkGeometry(rand) {
-  const parts = [new T.CylinderGeometry(0.075, 0.16, 1, 7, 2)];
+  const tronco = new T.CylinderGeometry(0.075, 0.13, 1, LADOS, TRAMOS),
+    q = tronco.attributes.position;
+  for (let i = 0; i < q.count; i++) {
+    const y = q.getY(i),
+      a = Math.atan2(q.getZ(i), q.getX(i));
+    // Los tramos no son parejos: el de abajo es el pie.
+    const h = y < -0.4 ? -0.5 : y < -0.2 ? -0.43 : y < 0.1 ? -0.1 : y < 0.3 ? 0.18 : 0.5,
+      k = h === -0.5 ? 1.55 + 0.22 * Math.cos(a * 3) : h === -0.43 ? 1.12 : h === 0.5 ? 0.45 : 1;
+    q.setXYZ(i, q.getX(i) * k + (h > -0.4 ? 0.03 * Math.sin(h * 9) : 0), h, q.getZ(i) * k + (h > -0.4 ? 0.025 * Math.cos(h * 7) : 0));
+  }
+  tronco.computeVertexNormals();
+  const parts = [tronco],
+    rama = (from, to, r0, r1, lados) => {
+      const d = to.clone().sub(from),
+        b = new T.CylinderGeometry(r1, r0, d.length(), lados, 1, true);
+      b.translate(0, d.length() / 2, 0);
+      b.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()));
+      b.translate(from.x, from.y, from.z);
+      parts.push(b);
+    };
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2 + rand() * 0.8,
-      from = new T.Vector3(0, 0.12 + 0.12 * rand(), 0),
-      to = new T.Vector3(Math.cos(a) * (0.9 + 0.5 * rand()), 0.62 + 0.25 * rand(), Math.sin(a) * (0.9 + 0.5 * rand()));
-    const d = to.clone().sub(from),
-      b = new T.CylinderGeometry(0.025, 0.06, d.length(), 5, 1);
-    b.translate(0, d.length() / 2, 0);
-    b.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()));
-    b.translate(from.x, from.y, from.z);
-    parts.push(b);
+      afuera = 0.55 + 0.3 * rand(),
+      from = new T.Vector3(0, 0.02 + 0.16 * rand(), 0),
+      codo = new T.Vector3(Math.cos(a) * afuera, 0.34 + 0.1 * rand(), Math.sin(a) * afuera);
+    rama(from, codo, 0.05, 0.036, 5);
+    for (const g of [-0.45, 0.5]) {
+      const l = 0.95 + 0.55 * rand();
+      rama(codo, new T.Vector3(Math.cos(a + g) * l, 0.56 + 0.3 * rand(), Math.sin(a + g) * l), 0.031, 0.013, 3);
+    }
   }
   return mergeGeometries(parts.map((g) => g.toNonIndexed()));
 }
 
-// Árbol pelado (`bare`): viaja en el color de instancia, +4 en el rojo (son floats, no se
-// recortan). El vértice lo saca del color y deja un tercio de las tarjetas: quedan las ramas y el
-// cielo atrás, como los plátanos de invierno de co1. También en la sombra.
-const BARE_VERTEX = (s) =>
+// Lo de cada árbol viaja en un elemento de la matriz de instancia que siempre es 0 (el [11]): la clase de hoja y cuántas tarjetas le
+// faltan, en octavos (raleo del otoño; el pelado usa la casilla de ramitas). Como el [3] (palmera) y el [7] (corteza), va multiplicado
+// por un número muy chico: pesa en la w de la posición y con más se correrían las copas lejos del origen.
+const MARCA = 1e-7;
+const marca = (casilla, faltan = 0) => (casilla + 8 * faltan) * MARCA;
+const HOJA_VERTEX = (s) =>
   s
-    .replace("#include <common>", "#include <common>\nvarying float vBare;")
+    .replace("#include <common>", "#include <common>\nflat varying vec2 vCasilla;")
     .replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
-#ifdef USE_INSTANCING_COLOR
-  vBare = step(3.5, instanceColor.r);
-  // Palmera (marca en la matriz, abajo): los brazos del penacho caen hacia la punta.
+vCasilla = vec2(0.);
+#ifdef USE_INSTANCING
+  // Palmera: los brazos del penacho caen hacia la punta.
   if (instanceMatrix[0].w > 0.) transformed.y -= 1.5 * dot(transformed.xz, transformed.xz);
-  // Pelado: quedan un tercio de las tarjetas, enteras (gl_VertexID / 6 es la tarjeta: la mata no
-  // tiene índice). Las otras se achican a un punto. Antes se recortaban celdas de 1/9 de la
-  // textura y de cerca se veían cuadrados oscuros sueltos (sierras de Córdoba, copina).
-  if (vBare > .5 && fract(sin(float(gl_VertexID / 6) * 12.9898 + float(gl_InstanceID) * 78.233) * 43758.5453) > .33)
-    transformed = vec3(0.);
-#else
-  vBare = 0.;
-#endif`,
-    )
-    // En Lambert el color (color_vertex) va antes que la posición (begin_vertex): el flag se lee
-    // en los dos lugares (el material de sombra no tiene color_vertex).
-    .replace(
-      "#include <color_vertex>",
-      `#include <color_vertex>
-#ifdef USE_INSTANCING_COLOR
-  vBare = step(3.5, instanceColor.r);
-#endif
-#if defined(USE_INSTANCING_COLOR) && defined(USE_COLOR)
-  vColor.x -= 4. * vBare * color.x;
+  { int cod = int(instanceMatrix[2].w * ${(1 / MARCA).toFixed(1)} + .5), cas = cod % 8;
+    vCasilla = vec2(float(cas % ${CASILLAS[0]}), float(cas / ${CASILLAS[0]}));
+    // Las tarjetas que faltan se achican a un punto, enteras (gl_VertexID / 6 es la tarjeta: la mata no tiene índice).
+    if (cod > 7 && fract(sin(float(gl_VertexID / 6) * 12.9898 + float(gl_InstanceID) * 78.233) * 43758.5453) < float(cod / 8) / 8.) transformed = vec3(0.); }
 #endif`,
     );
-const BARE_FRAGMENT = (s) =>
-  s.replace("#include <common>", "#include <common>\nvarying float vBare;").replace(
-    "#include <alphatest_fragment>",
-    `#include <alphatest_fragment>`,
-  );
+const HOJA_FRAGMENT = (s) => s.replace("#include <common>", "#include <common>\nflat varying vec2 vCasilla;");
+const LEE_HOJA = (mapa) => `vec4 sampledDiffuseColor = texture2D(${mapa}, (vMapUv + vCasilla) / vec2(${CASILLAS.map((n) => n.toFixed(1)).join()}));
+diffuseColor *= sampledDiffuseColor;`;
+const NIVEL = `max(0., log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * ${CASILLA}.))`;
 const leafRand = () => (leafState = (1664525 * leafState + 1013904223) >>> 0) / 4294967296;
 const leaves = new T.MeshLambertMaterial({
-  map: leafTexture(leafRand),
+  map: hojasTexture(),
   vertexColors: true,
   side: T.DoubleSide,
   alphaTest: 0.5,
@@ -274,13 +243,20 @@ const leaves = new T.MeshLambertMaterial({
   alphaToCoverage: true,
 });
 leaves.userData.local = false;
+// La luz que atraviesa la hoja: del lado de atrás se ve amarilla verdosa, más mirando hacia el sol. Una parte no mira la sombra: adentro de la
+// copa siempre se cuela sol. Estaba sólo en Ultra y en Alta la mitad de cada copa era casi negra.
+const CONTRALUZ = `${LEAF_GLOW}
+#if NUM_SUN_LIGHTS > 0
+{ vec3 L = sunLights[0].direction; float k = max(dot(-normalize(vViewPosition), L), 0.), atras = max(-dot(normal, L), 0.);
+  reflectedLight.directDiffuse += (directLight.color * (.42 * atras + .8 * k * k * k) + sunLights[0].color * .055) * RECIPROCAL_PI * diffuseColor.rgb * vec3(1.14, 1.24, .45); }
+#endif`;
 leaves.onBeforeCompile = (shader) => {
   withNight(shader);
-  shader.vertexShader = BARE_VERTEX(shader.vertexShader);
-  shader.fragmentShader = BARE_FRAGMENT(shader.fragmentShader)
+  shader.vertexShader = HOJA_VERTEX(shader.vertexShader);
+  shader.fragmentShader = HOJA_FRAGMENT(shader.fragmentShader)
     // La normal de la mata no se da vuelta en la cara de atrás de cada tarjeta: si no, la mitad
     // de las tarjetas quedaba con la luz al revés.
-    .replace("#include <lights_fragment_end>", LEAF_GLOW)
+    .replace("#include <lights_fragment_end>", CONTRALUZ)
     .replace(
       "#include <normal_fragment_begin>",
       `float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
@@ -289,11 +265,8 @@ vec3 nonPerturbedNormal = normal;`,
     )
     // Lejos, el mipmap promedia hojas con huecos y el alfa cae bajo el corte: la copa se
     // deshilachaba. Se compensa según el nivel de mip.
-    .replace(
-      "#include <map_fragment>",
-      `#include <map_fragment>
-diffuseColor.a *= 1. + .4 * max(0., log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 256.));`,
-    )
+    .replace("#include <map_fragment>", `${LEE_HOJA("map")}
+diffuseColor.a *= 1. + .4 * ${NIVEL};`)
     // Las tarjetas que la cámara ve de canto se desvanecen, como en canopy(): bajando el alfa de la
     // textura (se van primero los bordes de cada hoja). Era un tramado por píxel de pantalla y en las
     // tarjetas de canto contra el cielo quedaba una grilla de puntitos (escobar, tanda 5).
@@ -304,38 +277,37 @@ diffuseColor.a *= 1. + .4 * max(0., log2(max(length(dFdx(vMapUv)), length(dFdy(v
 #include <alphatest_fragment>`,
     );
 };
-leaves.customProgramCacheKey = () => "matas-palma";
+leaves.customProgramCacheKey = () => "matas-especie";
 conCine(conViento(leaves, "copa"), hojasCine, "hojas");
 // Sombra de las matas. La de three corta el alfa sin compensar el mipmap: desde la cámara de la
 // sombra (5 cm por texel) la textura se lee en un mip alto, el alfa promedio queda bajo 0,5 y las
-// copas no hacían sombra en la calle (c38: sólo las de los autos). Mismo refuerzo que arriba y
-// casi el doble de alfa: una copa real deja pasar poco sol y la sombra salía a medias (gris).
+// copas no hacían sombra en la calle (c38: sólo las de los autos).
 const leafDepth = new T.MeshDepthMaterial({ map: leaves.map, alphaTest: 0.5, side: T.DoubleSide });
 leafDepth.onBeforeCompile = (shader) => {
-  shader.vertexShader = BARE_VERTEX(shader.vertexShader);
-  shader.fragmentShader = BARE_FRAGMENT(shader.fragmentShader).replace(
-    "#include <map_fragment>",
-    `#include <map_fragment>
-diffuseColor.a *= min(2.3, 1.1 + .4 * max(0., log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 256.)));`,
-  // (Gráficos, tanda 4) El refuerzo de cerca bajó de 1,8 a 1,1: en la cascada cercana ya llegaba al
-  // tope y toda la mata pasaba el corte, una mancha pareja. Con el corte al azar de abajo da moteado.
-  // min(2,3) (datos): en la cascada lejana un texel de sombra cubre media tarjeta, el refuerzo crecía
-  // sin tope y cada tarjeta hacía sombra entera: el suelo de Misiones salía casi negro en manchas
-  // grandes (brillo 16 contra 40 sin sombra de las matas; survey/suelo-pixel.mjs + survey/brillo.mjs).
-  ).replace(
-    "#include <alphatest_fragment>",
-    // Corte con umbral al azar por texel de la hoja (fijo en la textura: no titila) en vez de 0,5: la
-    // sombra deja pasar sol en proporción al alfa. Con el corte fijo y el refuerzo, cada mata daba una
-    // sombra ovalada pareja, como un charco oscuro suelto en la calle (Mendoza, tanda 4); ahora es
-    // moteada y con el borde ralo, como la de una copa.
-    `float leafCut = fract(sin(dot(floor(vMapUv * 384.), vec2(12.9898, 78.233))) * 43758.5453);
+  shader.vertexShader = HOJA_VERTEX(shader.vertexShader);
+  shader.fragmentShader = HOJA_FRAGMENT(shader.fragmentShader)
+    // El refuerzo con tope (2,3): en la cascada lejana un texel de sombra cubre media tarjeta, el refuerzo crecía sin tope y cada tarjeta
+    // hacía sombra entera: el suelo de Misiones salía casi negro en manchas grandes.
+    .replace("#include <map_fragment>", `${LEE_HOJA("map")}
+diffuseColor.a *= min(2.3, 1.1 + .4 * ${NIVEL});`)
+    .replace(
+      "#include <alphatest_fragment>",
+      // Corte con umbral al azar por texel de la hoja (fijo en la textura: no titila) en vez de 0,5: la
+      // sombra deja pasar sol en proporción al alfa. Con el corte fijo y el refuerzo, cada mata daba una
+      // sombra ovalada pareja, como un charco oscuro suelto en la calle (Mendoza, tanda 4); ahora es
+      // moteada y con el borde ralo, como la de una copa.
+      `float leafCut = fract(sin(dot(floor(vMapUv * 384.), vec2(12.9898, 78.233))) * 43758.5453);
 if (diffuseColor.a < mix(.35, .98, leafCut)) discard;`,
-  );
+    );
 };
-leafDepth.customProgramCacheKey = () => "matas-sombra-moteada-palma";
+leafDepth.customProgramCacheKey = () => "matas-sombra-especie";
 // 8 tarjetas por mata (eran 11): un 27 % menos de triángulos en las copas, que son la mayor parte
 // de los de la escena; con la tarjeta un poco más grande la mata no se ve más rala.
-const clump = clumpGeometry(leafRand, 8);
+const clump = clumpGeometry(leafRand, 8); // los arbustos y las hileras de campo.js y rural.js
+// La mata de los árboles: son seis por copa en vez de cuatro, con menos tarjetas y más grandes (42 por árbol contra 32).
+const MATAS = 6,
+  LLENA = 1.55, // las hojas de una mata llegan a 0,7 de su radio
+  mata = clumpGeometry(leafRand, 7);
 const barkMap = new T.TextureLoader().load("/tex/corteza.jpg");
 barkMap.colorSpace = T.SRGBColorSpace;
 barkMap.wrapS = barkMap.wrapT = T.RepeatWrapping;
@@ -344,9 +316,8 @@ const bark = new T.MeshLambertMaterial({ map: barkMap, color: 0xffffff });
 // Tono de la corteza: [r, g, b sobre la de siempre, cuánto de placas (plátano: manchones claros y oscuros de la corteza que se cae)].
 // El plátano y el eucalipto son casi blancos, el álamo gris claro, el palo borracho verdoso, el lapacho y la tipa oscuros.
 const CORTEZA = [[1, 1, 1, 0], [1.75, 1.75, 1.6, 0.6], [1.9, 1.8, 1.65, 0.35], [1.45, 1.5, 1.35, 0.1], [1.05, 1.25, 0.85, 0], [0.7, 0.68, 0.66, 0], [1.1, 0.88, 0.76, 0]];
-const TONO = { platano: 1, pelado: 1, eucalipto: 2, alamo: 3, lenga: 3, serbal: 3, coihue: 3, borracho: 4, lapacho: 5, lapachoRosa: 5, tipa: 5, algarrobo: 5, quebracho: 5, pino: 6, araucaria: 6, molle: 6 };
-// Puntas del tronco de trunkGeometry (cilindro de 7 lados y 2 tramos con sus tapas, sin índice).
-const FUSTE = 7 * 2 * 6 + 7 * 2 * 3;
+// Puntas del tronco de trunkGeometry (el cilindro con sus tapas, sin índice).
+const FUSTE = LADOS * TRAMOS * 6 + LADOS * 2 * 3;
 // Corteza gris parda (tanda 16): la textura es de un marrón rojizo oscuro y en todas las comparaciones los troncos de la
 // calle (plátano, fresno, tilo) son grises y bastante más claros. Queda el dibujo de la textura con otro color.
 // Las ramas de adentro de la copa, a la sombra de las hojas: con la corteza clara asomaban como palos blancos.
@@ -384,18 +355,102 @@ const pole = (() => {
   return mergeGeometries(parts.map((g) => g.toNonIndexed()));
 })();
 // La copa de lejos y una tira de tronco que baja hasta enterrarse: sin ella un árbol solo en el campo era una copa en el aire (RP 11).
-// El tronco toma el medio de la textura, que es todo hoja, y su color va por vértice.
+// La silueta es la del porte de cada especie, pintada con las mismas matas que la de cerca: antes era una sola mancha para todas, tan ancha
+// como alta, y a media distancia el monte era una fila de pelotas iguales. AL y AN: cuánto más grande que la copa es la casilla.
+const AN = 1.18,
+  AL = 1.2;
+const siluetas = new T.CanvasTexture(
+  dibujaSiluetas(
+    256,
+    LEJOS,
+    (n) => {
+      const q = [];
+      // La palmera: brazos que salen de la punta y caen. El pelado: la copa redonda, de ramitas.
+      // Desde arriba: una ronda de matas y las del medio, más altas; la palmera, una estrella de hojas.
+      if (n === "techo") {
+        for (let k = 0; k < 7; k++) q.push([0.5 + (0.25 + 0.03 * (k % 2)) * Math.cos(k * 0.9), 0.5 + (0.25 + 0.03 * (k % 3)) * Math.sin(k * 0.9), 0.3, 0.28, 0.25]);
+        q.push([0.44, 0.55, 0.32, 0.3, 0.7], [0.57, 0.46, 0.26, 0.28, 1]);
+      } else if (n === "techoPalma") for (let k = 0; k < 11; k++) for (const d of [0.11, 0.25, 0.36]) q.push([0.5 + d * Math.cos(k * 0.571), 0.5 + d * Math.sin(k * 0.571), 0.13, 0.13, 0.9 - 1.6 * d]);
+      else if (n === "palma") for (let k = 0; k < 9; k++) q.push([0.5 + 0.27 * Math.cos((k / 8) * Math.PI), 0.52 + 0.2 * Math.sin((k / 8) * Math.PI), 0.24, 0.11]);
+      else (PORTES[n] || PORTES.copon).matas.forEach(([d, y, w, h], k) => q.push([0.5 + (d * Math.cos(k * 2.4 + 0.4)) / 2 / AN, 0.5 + y / 2 / AL, w / 2 / AN, h / 2 / AL]));
+      return q;
+    },
+    (n) => ({ cono: HOJA.aguja, pisos: HOJA.menuda, caida: HOJA.larga, manojos: HOJA.larga, sombrilla: HOJA.fina, palma: HOJA.larga, techoPalma: HOJA.larga, pelado: RAMAS })[n] ?? HOJA.ancha,
+    dibujo,
+    CASILLA,
+  ),
+);
+siluetas.colorSpace = T.SRGBColorSpace;
+siluetas.anisotropy = 4;
+const lejos = new T.MeshLambertMaterial({ map: siluetas, side: T.DoubleSide, alphaTest: 0.42, vertexColors: true });
+lejos.userData.local = false; // compartido entre teselas: destroy() no lo libera
+lejos.onBeforeCompile = (shader) => {
+  withNight(shader);
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nflat varying vec2 vCasilla;\nvarying float vEdge;\nflat varying float vTecho;\nvarying float vPicada;\nvarying vec3 vBola;")
+    .replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+vTecho = 0.;
+#ifdef USE_INSTANCING
+// La copa vista desde arriba: una carpa baja que lleva uno solo de los dos planos parados. El ancho en z es el de la copa (la matriz de
+// un plano parado trae 1), y con la cámara baja se junta en un punto: a la altura del auto no pinta nada.
+{ vec3 pie = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz, mira = cameraPosition - pie;
+  vPicada = abs(mira.y) / length(mira);
+  if (normal.y > .5) { vTecho = 1.; transformed.z *= length(instanceMatrix[0].xyz); if (vPicada < .3 || mira.y < 0. || (gl_InstanceID & 1) == 1) transformed = vec3(0.); } }
+#endif`,
+    )
+    .replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+vEdge = abs(dot(normalize(transformedNormal), normalize(mvPosition.xyz)));
+vCasilla = vec2(0.);
+// El tronco, medio metro atrás del plano de la copa: en el mismo plano se le dibujaba encima.
+if (vMapUv.x > 1.5) gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1. + .5 / length(mvPosition.xyz)), 1.);
+#ifdef USE_INSTANCING
+{ int cas = int(instanceMatrix[2].w * ${(1 / MARCA).toFixed(1)} + .5); cas = vTecho > .5 ? cas / 16 : cas % 16;
+if (vTecho > .5) vBola = (viewMatrix * vec4(mat3(instanceMatrix) * vec3(position.x / length(instanceMatrix[0].xyz), 0., position.z) * 1.7 + vec3(0., .62, 0.), 0.)).xyz;
+vCasilla = vec2(float(cas % ${SILUETAS[0]}), float(cas / ${SILUETAS[0]})); }
+#endif`,
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nflat varying vec2 vCasilla;\nvarying float vEdge;\nflat varying float vTecho;\nvarying float vPicada;\nvarying vec3 vBola;")
+    // La tira del tronco lleva la u pasada de 1: no mira el dibujo.
+    .replace(
+      "#include <map_fragment>",
+      `bool palo = vMapUv.x > 1.5;
+vec4 sampledDiffuseColor = texture2D(map, (clamp(vMapUv, .004, .996) + vCasilla) / vec2(${SILUETAS.map((n) => n.toFixed(1)).join()}));
+if (!palo) { diffuseColor *= sampledDiffuseColor; if (vTecho > .5) diffuseColor.rgb *= .7; diffuseColor.a *= 1. + .3 * max(0., log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 256.)); }`,
+    )
+    .replace("#include <color_fragment>", "if (palo) diffuseColor = vec4(.1, .086, .07, 1.); else {\n#include <color_fragment>\n}")
+    // Luz de bola y no de plano: la normal sale de la posición en la silueta (de costado, arriba o de frente a la cámara), así un lado de la
+    // copa queda al sol y el otro a la sombra, como de cerca.
+    .replace(
+      "#include <normal_fragment_begin>",
+      `float faceDirection = 1.;
+vec3 normal; { vec2 q = palo ? vec2(0.) : vMapUv * 2. - 1.; vec3 arriba = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
+normal = normalize(vec3((dFdx(vMapUv.x) < 0. ? -1. : 1.) * q.x * .8, 0., .62) + arriba * (q.y * .7 + .3)); }
+if (vTecho > .5) normal = normalize(vBola);
+vec3 nonPerturbedNormal = normal;`,
+    )
+    .replace("#include <lights_fragment_end>", CONTRALUZ)
+    // El plano que la cámara ve de canto se achica por las hojas: se veía como una raya vertical en el medio de la copa.
+    .replace("#include <alphatest_fragment>", "diffuseColor.a *= palo ? 1. : vTecho > .5 ? smoothstep(.28, .5, vPicada) : smoothstep(.1, .32, vEdge) * (1. - smoothstep(.45, .75, vPicada));\n#include <alphatest_fragment>");
+};
+lejos.customProgramCacheKey = () => "copa-lejos-techo";
 const card = new T.BufferGeometry();
 {
-  const w = 0.026,
+  const w = 0.017,
     quad = (x, y0, y1, u0, u1, v0, v1) => [[-x, y0, u0, v0], [x, y0, u1, v0], [x, y1, u1, v1], [-x, y1, u0, v1]],
-    v = [...quad(0.5, -0.5, 0.5, 0, 1, 0, 1), ...quad(w, -1.3, -0.15, 0.48, 0.52, 0.48, 0.52)];
-  card.setAttribute("position", new T.Float32BufferAttribute(v.flatMap(([x, y]) => [x, y, 0]), 3));
-  card.setAttribute("normal", new T.Float32BufferAttribute(v.flatMap(() => [0, 0, 1]), 3));
+    v = [...quad(w, -1.3, 0.05, 2, 2, 0.5, 0.5), ...quad(0.5, -0.5, 0.5, 0, 1, 0, 1)];
+  // La carpa (los cinco últimos), con la normal para arriba: así la reconoce el sombreador. Un plano acostado, a 45° se veía como un plato
+  // clavado en el pino.
+  v.push([0, 0.4, 0.5, 0.5, 0], ...[[-0.5, 0.5, 0, 0], [0.5, 0.5, 1, 0], [0.5, -0.5, 1, 1], [-0.5, -0.5, 0, 1]].map(([x, z, a, b]) => [x, -0.3, a, b, z]));
+  card.setAttribute("position", new T.Float32BufferAttribute(v.flatMap(([x, y, , , z = 0]) => [x, y, z]), 3));
+  card.setAttribute("normal", new T.Float32BufferAttribute(v.flatMap((q) => (q.length > 4 ? [0, 1, 0] : [0, 0, 1])), 3));
   card.setAttribute("uv", new T.Float32BufferAttribute(v.flatMap(([, , a, b]) => [a, b]), 2));
-  card.setAttribute("color", new T.Float32BufferAttribute(v.flatMap((_, i) => (i < 4 ? [1, 1, 1] : [0.95, 0.5, 0.95])), 3));
-  card.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
-  tinted.vertexColors = true;
+  card.setAttribute("color", new T.Float32BufferAttribute(v.flatMap(() => [1, 1, 1]), 3));
+  card.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11, 8, 11, 12, 8, 12, 9]);
 }
 
 /**
@@ -406,72 +461,6 @@ const card = new T.BufferGeometry();
  * World.cull elija cuál mostrar.
  */
 export const TREE_NEAR = 380;
-const fresno = new T.Color(0.07, 0.115, 0.035);
-// Especies por región. Antes todos los árboles eran el mismo, verde saturado; en las fotos de co1
-// (Córdoba, septiembre) son plátanos casi pelados y en c38 (Escobar) fresnos verde oliva. Cada
-// árbol sortea una especie de la mezcla de su región: tono (en el mismo espacio que el color
-// medido ×2,1), tamaño, forma y si está pelado (pocas hojas, sólo las ramas: `bare`).
-// La estación no se simula: la mezcla ya trae una parte de caducos pelados donde las fotos los
-// muestran así (Córdoba, Cuyo).
-// flor: por encima de 1 a propósito: lo multiplican la textura de la hoja (0,3) y la sombra de la mata (0,7). Con el color real de la flor
-// los jacarandás salían casi negros.
-const SPECIES = {
-  fresno: { color: [0.07, 0.115, 0.035] },
-  platano: { color: [0.11, 0.15, 0.05], size: 1.1 },
-  pelado: { color: [0.2, 0.17, 0.13], bare: 1, size: 1.1 },
-  tipa: { color: [0.05, 0.085, 0.03], size: 1.2, flat: 0.25 },
-  jacaranda: { color: [0.065, 0.105, 0.07], flor: [0.84, 0.5, 1.6] },
-  paraiso: { color: [0.085, 0.12, 0.04], size: 0.85 },
-  morera: { color: [0.09, 0.14, 0.035], size: 0.95 },
-  alamo: { color: [0.1, 0.13, 0.04], narrow: 1, size: 1.15 },
-  lapacho: { color: [0.05, 0.1, 0.03], size: 1.05 },
-  lapachoRosa: { color: [0.05, 0.1, 0.03], size: 1.05, flor: [1.3, 0.4, 0.85] }, // con [0,3 0,09 0,16] la copa entera salía marrón (Posadas)
-  naranjo: { color: [0.035, 0.07, 0.025], size: 0.6 },
-  borracho: { color: [0.06, 0.11, 0.035], size: 1.1, flat: 0.3 },
-  sauce: { color: [0.12, 0.16, 0.045], size: 1.1, flat: 0.2 },
-  // Especies de campo y monte por bioma (las elige biomes.js/campo.js con `t.species`). `trunk`
-  // multiplica el alto del tronco: el eucalipto de los montes de estancia pasa los 20 m, el caldén y
-  // el algarrobo son chatos y bajos.
-  eucalipto: { color: [0.07, 0.1, 0.065], size: 1.35, trunk: 1.9 },
-  // Pino de plantación (taeda, elliotti) y de la costa (biomas): `conifer`, tronco recto y único hasta arriba,
-  // copa alta y angosta en pisos que se achican, y las ramas del tronco (las bajas, secas) dentro de la copa.
-  pino: { color: [0.03, 0.06, 0.03], size: 1.1, conifer: 1, trunk: 2.4 },
-  acacia: { color: [0.06, 0.1, 0.03], size: 0.9 },
-  calden: { color: [0.07, 0.1, 0.035], size: 1, flat: 0.35, trunk: 0.6 },
-  algarrobo: { color: [0.08, 0.11, 0.04], size: 0.85, flat: 0.3, trunk: 0.6 },
-  chanar: { color: [0.09, 0.11, 0.05], size: 0.6, trunk: 0.7 },
-  tala: { color: [0.05, 0.08, 0.03], size: 0.65, flat: 0.2, trunk: 0.6 },
-  quebracho: { color: [0.06, 0.09, 0.035], size: 1.05, trunk: 1.1 },
-  palo_santo: { color: [0.09, 0.13, 0.05], size: 0.8 },
-  mistol: { color: [0.06, 0.09, 0.03], size: 0.7 },
-  timbo: { color: [0.05, 0.1, 0.03], size: 1.5, flat: 0.35 },
-  selva: { color: [0.035, 0.08, 0.025], size: 1.3, trunk: 1.4 },
-  cebil: { color: [0.05, 0.09, 0.03], size: 1.2, flat: 0.3 },
-  laurel: { color: [0.03, 0.07, 0.025], size: 1.1 },
-  aliso: { color: [0.06, 0.1, 0.04], size: 0.9, narrow: 1 },
-  araucaria: { color: [0.03, 0.06, 0.025], size: 1.2, flat: 0.45, trunk: 2.2 },
-  coihue: { color: [0.03, 0.065, 0.025], size: 1.45, flat: 0.25, trunk: 1.4 },
-  lenga: { color: [0.05, 0.09, 0.03], size: 1.1 },
-  // Coihue joven: en el borde de la ruta 40 de los Siete Lagos (foto) es una pared cónica, en pisos y con ramas casi desde el suelo.
-  renuevo: { color: [0.045, 0.085, 0.03], size: 0.95, conifer: 1, trunk: 0.75 },
-  nire: { color: [0.06, 0.09, 0.035], size: 0.7, trunk: 0.6 },
-  cipres: { color: [0.03, 0.06, 0.03], size: 1, narrow: 1, trunk: 0.8 },
-  ceibo: { color: [0.07, 0.11, 0.04], size: 0.75, flat: 0.2 },
-  tamarisco: { color: [0.09, 0.12, 0.07], size: 0.7, trunk: 0.5 },
-  queñoa: { color: [0.06, 0.08, 0.04], size: 0.55, trunk: 0.5 },
-  molle: { color: [0.05, 0.085, 0.03], size: 0.75, flat: 0.2, trunk: 0.6 },
-  coco: { color: [0.05, 0.08, 0.03], size: 0.8, trunk: 0.8 },
-  // Arbolado de vereda por ciudad (regional.js). `palm`: fuste solo y penacho de hojas largas.
-  pindo: { color: [0.07, 0.12, 0.04], palm: 1 },
-  chivato: { color: [0.075, 0.13, 0.035], size: 1.1, flat: 0.42, trunk: 0.8, flor: [1.12, 0.17, 0.05] },
-  ficus: { color: [0.028, 0.06, 0.022], size: 0.9, trunk: 0.8 },
-  siempreverde: { color: [0.04, 0.075, 0.025], size: 0.75, trunk: 0.8 },
-  olmo: { color: [0.06, 0.105, 0.03], size: 0.95 },
-  serbal: { color: [0.075, 0.115, 0.045], size: 0.6, trunk: 0.85, flor: [0.56, 0.25, 0.10] },
-  // Ciruelo de hoja púrpura (Prunus cerasifera), el árbol de vereda de los pueblos de la cordillera: siempre colorado oscuro.
-  ciruelo: { color: [0.05, 0.03, 0.03], size: 0.72, trunk: 0.8, flor: [0.34, 0.075, 0.13], siempre: 1 },
-  espinillo_arbol: { color: [0.08, 0.11, 0.04], size: 0.6, flat: 0.3, trunk: 0.5 },
-};
 // [especie, peso]. La vereda de cada ciudad sale de `regional(lat, lon).arbolado`: antes eran cinco regiones por
 // latitud y Corrientes, Posadas y Resistencia llevaban naranjos y palos borrachos de Salta. Acá quedan la mezcla
 // sin lugar (pruebas) y la costa de los pinares.
@@ -481,20 +470,22 @@ const MIX = {
   // acacias (biomas); el plátano y el fresno de vereda casi no están.
   costa: [["pino", 65], ["acacia", 20], ["tamarisco", 15]],
 };
-for (const [k, t] of Object.entries(TONO)) SPECIES[k].tono = t;
 /** Mezcla de especies de vereda de un lugar: [[especie, peso], ...]. */
 export function streetMix(lat, lon) {
   if (lat < -36.9 && lat > -37.45 && lon > -57.15 && lon < -56.6) return MIX.costa;
-  const mix = regional(lat, lon).arbolado.filter(([name]) => SPECIES[name]);
+  const mix = regional(lat, lon).arbolado.filter(([name]) => ESPECIES[name]);
   return mix.length ? mix : MIX.pampa;
 }
 function pickSpecies(mix, rand) {
   let x = rand() * mix.reduce((s, [, w]) => s + w, 0);
-  for (const [name, w] of mix) if ((x -= w) < 0) return SPECIES[name];
-  return SPECIES.fresno;
+  for (const [name, w] of mix) if ((x -= w) < 0) return ESPECIES[name];
+  return ESPECIES.fresno;
 }
-// `ll(x, z)` da [lat, lon] (World.ll) para elegir la mezcla de especies de la región.
-export function measuredTrees(group, trees, height, rand, ll) {
+// El color medido en la foto aérea es de cuando pasó el avión (muchas veces invierno): se queda con una parte y el resto lo pone la especie.
+const FOTO = 0.3;
+const PELADO = [0.34, 0.3, 0.25]; // ramitas
+// `ll(x, z)` da [lat, lon] (World.ll) para elegir la mezcla de especies de la región. mes: de 1 a 12,99.
+export function measuredTrees(group, trees, height, rand, ll, mes = mesDelJuego() + 1) {
   const cells = new Map();
   for (const t of trees) {
     const key = Math.floor(t.x / 256) + "," + Math.floor(t.z / 256);
@@ -504,22 +495,27 @@ export function measuredTrees(group, trees, height, rand, ll) {
   const o = new T.Object3D(),
     c = new T.Color(),
     tone = new T.Color(),
-    flag = new T.Color(),
+    c2 = new T.Color(),
     out = [];
   for (const [key, list] of cells) {
     const [ca, cb] = key.split(",").map(Number),
-      mix = ll ? streetMix(...ll(ca * 256 + 128, cb * 256 + 128)) : MIX.pampa;
-    const crowns = new T.InstancedMesh(clump, leaves, list.length * 3);
-    const tops = new T.InstancedMesh(clump, leaves, list.length);
-    const far = new T.InstancedMesh(card, tinted, list.length * 2);
+      lugar = ll ? ll(ca * 256 + 128, cb * 256 + 128) : null,
+      mix = lugar ? streetMix(...lugar) : MIX.pampa,
+      lat = lugar ? lugar[0] : -34;
+    const crowns = new T.InstancedMesh(mata, leaves, list.length * (MATAS - 1));
+    const tops = new T.InstancedMesh(mata, leaves, list.length);
+    const far = new T.InstancedMesh(card, lejos, list.length * 2);
     const trunks = new T.InstancedMesh(stem, bark, list.length);
     // Fustes rectos (pinos, plantaciones): su propia malla, sólo si en la celda hay alguno.
-    const straight = mix === MIX.costa || list.some((t) => t.plant || SPECIES[t.species]?.conifer);
+    const straight = mix === MIX.costa || list.some((t) => t.plant || ESPECIES[t.species]?.porte === "cono");
     const poles = straight ? new T.InstancedMesh(pole, bark, list.length) : null;
     list.forEach((t, i) => {
-      let sp = SPECIES[t.species] || (t.forest > 0.6 ? SPECIES.fresno : pickSpecies(mix, rand));
-      // Sin la malla de fustes en la celda, la conífera y la palmera usan el tronco común con las ramas plegadas (bark).
-      const solo = sp.palm || (sp.conifer && !poles);
+      const sp = ESPECIES[t.species] || (t.forest > 0.6 ? ESPECIES.fresno : pickSpecies(mix, rand)),
+        P = PORTES[sp.porte],
+        cono = sp.porte === "cono",
+        // Sin la malla de fustes en la celda, la conífera y la palmera usan el tronco común con las ramas plegadas (bark).
+        solo = sp.palm || P.recto,
+        recto = cono || P.recto;
       const r = t.radius * (0.92 + 0.16 * rand()) * (sp.size || 1),
         y = height(t.x, t.z);
       // Copa algo más alta que ancha en el monte. Los sueltos de vereda eran de ~6 m y en las
@@ -529,13 +525,13 @@ export function measuredTrees(group, trees, height, rand, ll) {
       // Los grandes sueltos (plátanos, fresnos, moreras de vereda) son paraguas: más anchos que
       // altos, con la copa que cubre la calle. Salían como óvalos altos de álamo (me1 de Mendoza,
       // s3 de Escobar); el monte sigue alto y apretado.
-      const broad = t.forest > 0.6 || sp.conifer ? 0 : Math.min(1, Math.max(0, (r - 2.5) / 2)),
-        wide = sp.conifer ? 2.5 : (2.25 + 0.45 * broad + (sp.flat || 0)) * (sp.narrow ? 0.55 : 1);
+      const broad = t.forest > 0.6 || cono ? 0 : Math.min(1, Math.max(0, (r - 2.5) / 2)),
+        wide = (cono ? 2.5 : 2.25 + 0.45 * broad) * P.ancho * (0.94 + 0.12 * rand());
       const palma = sp.palm ? 1.5 + 0.5 * Math.min(1, t.radius / 4) : 0;
       let trunk = sp.palm ? 4.2 + 1.1 * Math.min(4, t.radius) * (0.7 + 0.6 * rand()) : (2.2 + r * (0.4 + 0.3 * rand())) * (sp.trunk || 1),
-        crownH = sp.palm ? 1.6 * palma : sp.conifer ? r * 2.2 : r * (t.forest > 0.6 ? 1.9 : 1.7 - 0.35 * broad) * (sp.narrow ? 1.5 : 1 - (sp.flat || 0));
+        crownH = sp.palm ? 1.6 * palma : r * (t.forest > 0.6 || cono ? 1.8 : 1.7 - 0.35 * broad) * P.alto * (0.92 + 0.16 * rand());
       // Los de vereda están podados: la mata más baja (cuelga 0,13 de la copa por debajo del tronco) a 2,6 m, arriba de un auto.
-      if (!sp.palm && !sp.conifer && (t.forest <= 0.6 || t.poda)) trunk = Math.max(trunk, 2.6 + 0.13 * crownH);
+      if (!sp.palm && !cono && (t.forest <= 0.6 || t.poda)) trunk = Math.max(trunk, 2.6 + 0.13 * crownH);
       const cy = y + trunk + crownH * (sp.palm ? 0 : 0.45);
       // Copa corrida hacia la calle (ortho.worker.js): el tronco se inclina hacia ella.
       const [lx, lz] = t.lean || [0, 0],
@@ -545,88 +541,89 @@ export function measuredTrees(group, trees, height, rand, ll) {
       t.cy = cy;
       t.low = y + trunk;
       t.at = i;
-      const stemH = trunk + crownH * (sp.palm ? 0 : sp.conifer ? 0.85 : 0.3);
+      // Las ramas llegan a 1,36 veces el alto del tronco: no asoman por arriba de la copa.
+      const stemH = sp.palm ? trunk : recto ? trunk + crownH * P.eje : Math.min(trunk + crownH * P.eje, (trunk + crownH * 0.74) / 1.36),
+        grueso = 0.6 + r * 0.18;
       o.position.set(t.x + lx * 0.5, y + stemH / 2, t.z + lz * 0.5);
-      o.rotation.set(0, 0, 0);
-      if (lx || lz)
-        o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(lx, stemH, lz).normalize());
-      o.scale.set(0.6 + r * 0.18, Math.hypot(stemH, lx, lz), 0.6 + r * 0.18);
+      // Cada tronco girado a su manera: las cuatro ramas miraban para el mismo lado en toda la cuadra.
+      o.rotation.set(0, rand() * Math.PI * 2, 0);
+      if (lx || lz) o.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(lx, stemH, lz).normalize()));
+      o.scale.set(grueso * (sp.fuste || 1), Math.hypot(stemH, lx, lz), grueso * (sp.fuste || 1));
       if (sp.palm) o.scale.x = o.scale.z = 0.85;
       o.updateMatrix();
       if (solo) o.matrix.elements[3] = 1e-5;
       o.matrix.elements[7] = (sp.tono || 0) * 1e-6;
-      if (poles && (t.plant || sp.conifer)) {
+      if (poles && (t.plant || cono)) {
         poles.setMatrixAt(i, o.matrix);
         trunks.setMatrixAt(i, zeroM);
       } else {
         trunks.setMatrixAt(i, o.matrix);
         if (poles) poles.setMatrixAt(i, zeroM);
       }
+      const est = temporada(sp, mes, lat, rand()),
+        pelado = !est.hoja,
+        flor = t.tinte || est.flor; // tinte: el color de la copa en una foto (hitos.js)
       c.setRGB(...t.color, T.SRGBColorSpace).multiplyScalar(2.1);
-      // Piso de color: entre edificios altos (Córdoba co1) la copa se mide en la sombra de la
-      // ortofoto y salía casi negra; con la luz nueva (sombra propia de la mata + oclusión) los
-      // árboles quedaban como siluetas negras. Se levanta al brillo mínimo de una copa y, si no
-      // tiene verde, se acerca al verde de un fresno.
-      const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-      if (lum < 0.12) c.multiplyScalar(Math.min(5, 0.12 / Math.max(lum, 0.004)));
-      if (c.g < 1.12 * Math.max(c.r, c.b)) c.lerp(fresno, 0.55);
-      // Tono de la especie (60 %) sobre el medido, y algo de variación propia de cada árbol.
-      // Uno de cada tres jacarandás y chivatos, florecido (fines de primavera); el serbal, con sus frutos.
-      const flor = t.tinte || (sp.flor && (sp.siempre || rand() < 0.34) ? sp.flor : null); // tinte: el color de la copa en una foto (hitos.js)
-      c.lerp(tone.setRGB(...(flor || sp.color)), flor ? 0.8 : 0.6).multiplyScalar(0.85 + 0.3 * rand());
-      const bare = sp.bare ? 4 : 0;
-      const spin = rand() * Math.PI * 2;
-      // Medio ancho y medio alto de la copa (los planos de antes medían wide·r por 1,35·crownH y
-      // la mancha llegaba al 92 % del plano).
+      // Entre edificios altos (Córdoba co1) la copa se mide en la sombra de la ortofoto y salía casi negra: se levanta al brillo de la
+      // especie. Y si el avión la vio pelada o seca, sin verde, no vale como color.
+      tone.setRGB(...sp.color);
+      const lum = (q) => 0.2126 * q.r + 0.7152 * q.g + 0.0722 * q.b,
+        l = lum(c),
+        piso = lum(tone);
+      if (l < piso) c.multiplyScalar(Math.min(6, piso / Math.max(l, 0.004)));
+      const verde = c.g > 1.12 * Math.max(c.r, c.b);
+      c.lerp(tone, verde ? 1 - FOTO : 1 - FOTO * 0.4);
+      if (est.tono) c.lerp(c2.setRGB(...est.tono), est.seca);
+      if (flor) c.lerp(c2.setRGB(...flor), 0.8);
+      if (pelado) c.setRGB(...PELADO);
+      // Un poco menos saturada y más clara que el color de la hoja sola: en la copa se ve también el brillo del cielo en la cutícula.
+      c.lerp(c2.setScalar(lum(c)), 0.14).multiplyScalar((flor || pelado ? 0.92 : 1.18) * (0.88 + 0.28 * rand()));
+      const capa = pelado ? RAMAS : sp.palm ? HOJA.larga : flor && est.flor?.[0] > 0.6 && sp.hoja !== "fina" ? HOJA.ancha : sp.capa,
+        faltan = pelado ? 2 : Math.min(6, Math.round((1 - est.hoja) * 8)),
+        spin = rand() * Math.PI * 2;
+      // Medio ancho y medio alto de la copa.
       const Rw = sp.palm ? 1.35 * palma : 0.5 * wide * r,
         Hh = 0.62 * crownH;
-      for (let k = 0; k < 4; k++) {
-        const up = k < 3;
-        // Tres matas alrededor del eje, algo más abajo, y una más chica arriba: el contorno sale
-        // abollado y distinto en cada árbol.
-        const a = spin + (k * Math.PI * 2) / 3 + (rand() - 0.5) * 0.9,
-          out = up ? (0.36 + 0.14 * rand()) * Rw : 0.15 * rand() * Rw,
-          s = (up ? 0.66 : 0.6) * (0.88 + 0.24 * rand());
-        o.position.set(
-          px + Math.cos(a) * out,
-          cy + (up ? (rand() - 0.65) * 0.3 * Hh : 0.36 * Hh),
-          pz + Math.sin(a) * out,
-        );
-        o.rotation.set((rand() - 0.5) * 0.6, rand() * Math.PI * 2, (rand() - 0.5) * 0.6);
-        o.scale.set(s * Rw, s * Hh * (up ? 1.12 : 0.95), s * Rw);
-        if (sp.conifer) {
-          // Conífera: cuatro pisos en el eje, de abajo arriba cada vez más angostos (cono).
-          const f = [1, 0.74, 0.5, 0.28][k],
-            j = 0.9 + 0.2 * rand();
-          o.position.set(px + Math.cos(a) * 0.06 * Rw, cy + [-0.42, 0.02, 0.42, 0.78][k] * Hh, pz + Math.sin(a) * 0.06 * Rw);
-          o.rotation.set((rand() - 0.5) * 0.2, rand() * Math.PI * 2, (rand() - 0.5) * 0.2);
-          o.scale.set(f * j * 0.92 * Rw, (k < 3 ? 0.5 : 0.34) * Hh, f * j * 0.92 * Rw);
-        }
+      for (let k = 0; k < MATAS; k++) {
+        const [d, h, w, a] = P.matas[k],
+          up = k < MATAS - 1,
+          g = spin + k * 2.4 + (rand() - 0.5) * 0.7,
+          // Las coníferas y los álamos son parejos; las demás copas, cada una con sus bultos.
+          s = cono ? 0.93 + 0.14 * rand() : 0.86 + 0.3 * rand(),
+          aparta = d * Rw * (0.85 + 0.3 * rand()),
+          vuelca = cono || sp.porte === "pisos" ? 0.2 : 0.6;
+        o.position.set(px + Math.cos(g) * aparta, cy + (h + (rand() - 0.5) * 0.14) * Hh, pz + Math.sin(g) * aparta);
+        o.rotation.set((rand() - 0.5) * vuelca, rand() * Math.PI * 2, (rand() - 0.5) * vuelca);
+        o.scale.set(LLENA * s * w * Rw, LLENA * s * a * Hh, LLENA * s * w * Rw);
         if (sp.palm) {
-          // Penacho: cuatro matas largas y finas que se cruzan en la punta del fuste (ocho brazos), tres horizontales
-          // y una más corta y parada.
+          // Penacho: matas largas y finas que se cruzan en la punta del fuste (diez brazos), y una más corta y parada.
           o.position.set(px, cy + (up ? 0.3 : 0.55) * palma, pz);
-          o.rotation.set(0, spin + (k * Math.PI) / 3 + 0.5 * (k > 2), up ? 0.12 * (k - 1) : 0);
+          o.rotation.set(0, spin + (k * Math.PI) / 5, up ? 0.12 * ((k % 3) - 1) : 0);
           o.scale.set((up ? 1.7 : 1.15) * palma, (up ? 0.5 : 0.7) * palma, 0.36 * palma);
         }
         o.updateMatrix();
         if (sp.palm) o.matrix.elements[3] = 1e-6;
+        o.matrix.elements[11] = marca(capa, faltan);
+        // Las matas de arriba, al sol, son hojas más nuevas y claras que las de la panza.
+        c2.copy(c).multiplyScalar(0.92 + 0.16 * h);
         if (up) {
-          crowns.setMatrixAt(3 * i + k, o.matrix);
-          crowns.setColorAt(3 * i + k, flag.copy(c).setRGB(c.r + bare, c.g, c.b));
+          crowns.setMatrixAt((MATAS - 1) * i + k, o.matrix);
+          crowns.setColorAt((MATAS - 1) * i + k, c2);
         } else {
           tops.setMatrixAt(i, o.matrix);
-          flag.copy(c).multiplyScalar(1.1);
-          tops.setColorAt(i, flag.setRGB(flag.r + bare, flag.g, flag.b));
+          tops.setColorAt(i, c2);
         }
-        if (k < 2) {
-          o.position.set(px, cy, pz);
-          o.rotation.set(0, spin + (k * Math.PI) / 2, 0);
-          o.scale.set(sp.palm ? 2.3 * palma : wide * r, (sp.palm ? 0.7 : 1.35) * crownH, 1);
-          o.updateMatrix();
-          far.setMatrixAt(2 * i + k, o.matrix);
-          far.setColorAt(2 * i + k, c);
-        }
+      }
+      const silueta = LEJOS.indexOf(sp.palm ? "palma" : pelado ? "pelado" : sp.porte);
+      for (let k = 0; k < 2; k++) {
+        o.position.set(px, cy + (sp.palm ? 0.2 * palma : 0), pz);
+        o.rotation.set(0, spin + (k * Math.PI) / 2, 0);
+        // Uno de los dos planos, espejado: no se repite la misma silueta.
+        o.scale.set(2 * AN * (sp.palm ? 1.7 * palma : Rw) * (rand() < 0.5 ? -1 : 1), 2 * AL * (sp.palm ? 1.2 * palma : Hh), 1);
+        o.updateMatrix();
+        o.matrix.elements[11] = marca(silueta + 16 * techoDe(silueta));
+        far.setMatrixAt(2 * i + k, o.matrix);
+        far.setColorAt(2 * i + k, c);
       }
     });
     for (const m of [crowns, tops, far, trunks]) m.computeBoundingSphere();
@@ -636,13 +633,13 @@ export function measuredTrees(group, trees, height, rand, ll) {
       poles.castShadow = true;
     }
     crowns.customDepthMaterial = tops.customDepthMaterial = leafDepth;
-    const [a, b] = key.split(",").map(Number);
     const cell = {
-      x: a * 256 + 128,
-      z: b * 256 + 128,
+      x: ca * 256 + 128,
+      z: cb * 256 + 128,
       near: poles ? [crowns, tops, trunks, poles] : [crowns, tops, trunks],
       far: [far],
-      parts: poles ? { crowns, tops, trunks, far, poles } : { crowns, tops, trunks, far },
+      // matas: cuántas instancias de crowns lleva cada árbol (hideTree, panorama.js).
+      parts: poles ? { crowns, tops, trunks, far, poles, matas: MATAS - 1 } : { crowns, tops, trunks, far, matas: MATAS - 1 },
     };
     for (const t of list) t.cell = cell;
     far.visible = false;
@@ -653,9 +650,24 @@ export function measuredTrees(group, trees, height, rand, ll) {
   return out;
 }
 
-
 // Piezas compartidas para las plantas de campo.js (arbustos y viñedos con las mismas hojas).
-export const plantParts = { leaves, leafDepth, clump, bark, stem };
+// marca(HOJA.x): la clase de hoja de una mata suelta, para `zoned` (campo.js).
+export const plantParts = { leaves, leafDepth, clump, bark, stem, marca };
+
+/** Luz de suelo para franjas de yuyos paradas (barrio.js): con la normal del plano, la que da la espalda al sol salía negra en la zanja. */
+export function luzDeSuelo(material) {
+  const antes = material.onBeforeCompile,
+    fabrica = T.Material.prototype.customProgramCacheKey,
+    propia = material.customProgramCacheKey,
+    // La de fábrica es el texto de onBeforeCompile: envuelto sería igual para todos y se mezclarían los programas.
+    clave = propia === fabrica ? () => String(antes) : propia.bind(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    antes?.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n normal = normalize(normal * .25 + (viewMatrix * vec4(0., 1., 0., 0.)).xyz);");
+  };
+  material.customProgramCacheKey = () => clave() + "|suelo";
+  return material;
+}
 
 // Planos de pasto o de hojas con las normales hacia arriba (matas, palmeras de campo.js) y DoubleSide:
 // three da vuelta la normal en la cara de atrás (faceDirection) y esa cara quedaba mirando al piso,

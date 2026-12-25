@@ -1,10 +1,10 @@
 // La plaza de un pueblo: senderos (los de OpenStreetMap o, si no están, diagonales, cruz y anillo), el monumento del medio, faroles,
 // bancos, canteros, palmeras, fuente, glorieta, juegos y las letras con el nombre. Sin navegador: lo usan las pruebas.
 import { MAT } from "./pueblos-kit.js";
-import { farol } from "./pueblos-edificios.js";
+import { CIUDAD, farol } from "./pueblos-edificios.js";
 import { pick } from "../barrios/regional.js";
 
-const { piedra: PIE, tabla: TAB, chapa: CHA, luz: LUZ, verde: VER, vidrio: VID, revoque: REV } = MAT;
+const { piedra: PIE, tabla: TAB, chapa: CHA, luz: LUZ, verde: VER, vidrio: VID, revoque: REV, baldosa: BAL } = MAT;
 const de = (seed, sal, lista) => lista[pick(seed, sal, lista.length)];
 const BRONCE = 0x4d5a45;
 
@@ -61,14 +61,32 @@ export function trazado(ring, c, R) {
   return out;
 }
 
+/** ¿La plaza principal de una ciudad? Es un paseo embaldosado (La Rioja, Paraná, San Juan), no el césped con sendas de un pueblo. */
+export const civica = (p) => !!p.principal && (p.poblacion || 0) > CIUDAD;
+/** Los senderos de la plaza de una ciudad: los que haya, de 4,5 m, las diagonales si el mapa trae pocos y el paseo que la bordea. */
+export function paseos(p, c, medio, R) {
+  const largo = p.sendas.reduce((s, { p: q }) => s + q.reduce((t, b, k) => t + (k ? Math.hypot(b[0] - q[k - 1][0], b[1] - q[k - 1][1]) : 0), 0), 0),
+    dentro = (q, m) => {
+      const L = Math.hypot(q[0] - c.x, q[1] - c.z) || 1;
+      return [c.x + (q[0] - c.x) * Math.max(0.5, 1 - m / L), c.z + (q[1] - c.z) * Math.max(0.5, 1 - m / L)];
+    };
+  return [
+    ...p.sendas.map((s) => ({ w: Math.max(s.w, largo > 14 * Math.sqrt(c.area) ? s.w : 4.5), p: s.p })), // muchas: ya son el trazado fino de los canteros
+    ...(largo < 4 * Math.sqrt(c.area) ? trazado(p.ring, medio, R).map((s) => ({ ...s, w: s.w + 1.5 })) : []),
+    { w: 4.4, p: [...p.ring, p.ring[0]].map((q) => dentro(q, 3.4)) },
+  ];
+}
+
 /** El medio (donde está el monumento de OSM si cae cerca), el radio de la rotonda y los senderos: los del mapa o los de siempre. */
 export function centro(p) {
   const c = medida(p.ring),
     mon = p.detalles.filter((d) => d[0] <= 4 || d[0] === 8 || d[0] === 5).sort((a, b) => Math.hypot(a[1] - c.x, a[2] - c.z) - Math.hypot(b[1] - c.x, b[2] - c.z))[0],
     enMedio = mon && Math.hypot(mon[1] - c.x, mon[2] - c.z) < Math.sqrt(c.area) * 0.2,
     [mx, mz] = enMedio ? [mon[1], mon[2]] : [c.x, c.z],
-    R = Math.min(11, Math.max(4.5, Math.sqrt(c.area) * 0.11));
-  return { c, mon, enMedio, mx, mz, R, sendas: p.sendas.length ? p.sendas : trazado(p.ring, { ...c, x: mx, z: mz }, R) };
+    ciudad = civica(p) && c.area > 2500,
+    R = ciudad ? Math.min(16, Math.max(6, Math.sqrt(c.area) * 0.15)) : Math.min(11, Math.max(4.5, Math.sqrt(c.area) * 0.11)),
+    medio = { ...c, x: mx, z: mz };
+  return { c, mon, enMedio, mx, mz, R, ciudad, sendas: ciudad ? paseos(p, c, medio, R) : p.sendas.length ? p.sendas : trazado(p.ring, medio, R) };
 }
 /**
  * Dónde van los árboles de la plaza: [[x, z], ...], en damero corrido, lejos de los senderos, del medio y de lo que marca OSM. Los planta
@@ -227,7 +245,7 @@ export function juegos(k, seed) {
  * principal, pueblo, poblacion, estilo, seed, suelo(x, z), libre(x, z, r), cartel }. En pasos. Deja p.choques = [{ x, z, r }].
  */
 export function* plaza(k, l, p) {
-  const { c, mon, enMedio, mx, mz, R, sendas } = centro(p),
+  const { c, mon, enMedio, mx, mz, R, sendas, ciudad } = centro(p),
     { seed, suelo, estilo, principal } = p,
     e = esquinas(p.ring, c),
     rumbo = e.length ? Math.atan2(e[0][0] - c.x, -(e[0][1] - c.z)) + Math.PI / 4 : 0,
@@ -242,10 +260,29 @@ export function* plaza(k, l, p) {
   }
   const col = { quebrada: [0xb59a78, 0xa8937a], noa: [0xb98a68, 0xb5a78f], cuyo: [0xb4704f, 0xbdb3a2], patagonia: [0xb0aba0, 0xa39c90], andino: [0x9d968a, 0xa8937a], nea: [0xa9583c, 0xb98a68] }[estilo] || [0xb87355, 0xc0b8a7, 0xc9b48c, 0xb5694a],
     piso = de(seed, 62, col),
-    matPiso = estilo === "quebrada" || estilo === "andino" ? PIE : 0;
+    matPiso = ciudad ? BAL : estilo === "quebrada" || estilo === "andino" ? PIE : 0,
+    // En la de una ciudad, más de todo: es donde la gente se sienta.
+    topes = ciudad ? { faroles: 60, bancos: 72 } : { faroles: 34, bancos: 40 };
   // Senderos: tiras de 2 m (y al medio, las anchas) que siguen el suelo. Con las de 4 m el pasto asomaba entre punta y punta.
   k.en(0, 0, 0, 0);
   l.en(0, 0, 0, 0);
+  // En la ciudad los canteros son de césped regado: entre los senderos quedaba la foto satelital borrosa (Paraná), aun donde el mapa base trae
+  // pasto. En paños de 3,4 m: el borde dentado queda debajo del paseo.
+  if (ciudad) {
+    const u = 3.4,
+      x0 = Math.min(...p.ring.map((q) => q[0])),
+      x1 = Math.max(...p.ring.map((q) => q[0])),
+      z0 = Math.min(...p.ring.map((q) => q[1])),
+      z1 = Math.max(...p.ring.map((q) => q[1])),
+      entra = (x, z) => adentro(p.ring, x, z) && p.ring.every((a, i) => dist(x, z, a, p.ring[(i + 1) % p.ring.length]) > 1.4),
+      P = (x, z) => [x, suelo(x, z) + 0.03, z];
+    for (let x = x0; x < x1; x += u) {
+      for (let z = z0; z < z1; z += u)
+        if (entra(x, z) && entra(x + u, z) && entra(x, z + u) && entra(x + u, z + u)) k.cara([P(x, z + u), P(x + u, z + u), P(x + u, z), P(x, z)], 0x66753f, { mat: VER });
+      yield;
+    }
+  }
+  const sobre0 = ciudad ? 0.075 : 0.055;
   for (const { w, p: q } of sendas) {
     for (let i = 1; i < q.length; i++) {
       const [a, b] = q[i - 1],
@@ -259,7 +296,7 @@ export function* plaza(k, l, p) {
         P = (t, v) => {
           const x = a + ux * t - uz * v,
             z = b + uz * t + ux * v;
-          return [x, suelo(x, z) + 0.055, z];
+          return [x, suelo(x, z) + sobre0, z];
         };
       for (let m = 0; m < n; m++) {
         const t0 = (m * L) / n - (m ? 0 : 0.4),
@@ -274,12 +311,13 @@ export function* plaza(k, l, p) {
     N = 20,
     aro = (r, h) => Array.from({ length: N }, (_, i) => [mx + r * Math.cos((-i / N) * 2 * Math.PI), suelo(mx + r * Math.cos((-i / N) * 2 * Math.PI), mz + r * Math.sin((-i / N) * 2 * Math.PI)) + h, mz + r * Math.sin((-i / N) * 2 * Math.PI)]);
   if (!chica || tipo !== 5) {
-    const borde = aro(R, 0.075);
-    const medio = aro(R / 2, 0.075);
+    // Un aro cada 4 m: con dos, en la rotonda de 16 m el pasto asomaba en la mitad.
+    const n = Math.max(2, Math.ceil(R / 5)),
+      aros = Array.from({ length: n }, (_, i) => aro((R * (i + 1)) / n, sobre0 + 0.02));
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N;
-      k.cara([[mx, y0 + 0.075, mz], medio[i], medio[j]], piso, { mat: matPiso });
-      k.cara([medio[i], borde[i], borde[j], medio[j]], piso, { mat: matPiso });
+      k.cara([[mx, y0 + sobre0 + 0.02, mz], aros[0][i], aros[0][j]], piso, { mat: matPiso });
+      for (let m = 1; m < n; m++) k.cara([aros[m - 1][i], aros[m][i], aros[m][j], aros[m - 1][j]], piso, { mat: matPiso });
     }
   }
   yield;
@@ -332,12 +370,12 @@ export function* plaza(k, l, p) {
           v = lado * (w / 2 + 0.55),
           x = a + ux * resto - uz * v,
           z = b + uz * resto + ux * v;
-        if (n % 4 === 1 && faroles < 34 && entra(x, z, 3)) {
+        if (n % 4 === 1 && faroles < topes.faroles && entra(x, z, 3)) {
           farol(k, x, z, suelo(x, z), seed, estilo);
           puestos.push([x, z]);
           choca(x, z, 0.12);
           faroles++;
-        } else if (n % 4 !== 1 && bancos < 40 && entra(x, z, 3)) {
+        } else if (n % 4 !== 1 && bancos < topes.bancos && entra(x, z, 3)) {
           // De espaldas al pasto.
           banco(k, x, suelo(x, z), z, (Math.atan2(uz * lado, ux * lado) * 180) / Math.PI, mad);
           puestos.push([x, z]);
@@ -360,7 +398,8 @@ export function* plaza(k, l, p) {
       if ([[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([u, v]) => adentro(p.ring, x + u, z + v)) && !sobre(x, z, r * 0.8) && puestos.every((q) => Math.hypot(q[0] - x, q[1] - z) > r + 0.6) && (p.arboles || []).every((q) => Math.hypot(q[0] - x, q[1] - z) > r)) return [x, z];
     }
   };
-  if (!hay.has(6) && !chica && pick(seed, 66, 5)) {
+  // Los juegos, en la plaza de un pueblo; en la principal de una ciudad, sólo si el mapa los tiene.
+  if (!hay.has(6) && !chica && !ciudad && pick(seed, 66, 5)) {
     const q = libreEn(6.3, 200);
     if (q) extra.push([6, ...q]);
   }

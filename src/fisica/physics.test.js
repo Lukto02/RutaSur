@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { closest, step, vehicle, curbHit, suspend, torque, SEDAN, specFor } from "./physics.js";
+import { NUEVOS } from "../vehiculos/garaje.js";
 const H = 1 / 120;
 function run(p, keys, time, road = true, slope = 0) {
   for (let i = 0; i < time * 120; i++) step(p, keys, H, road, slope);
@@ -195,12 +196,12 @@ const FICHAS = {
   gol: [11.0, 42],
   p208: [10.5, 41],
   r12: [15.5, 52],
-  uno: [14.5, 50],
   corolla: [10.5, 41],
   hilux: [10.8, 45],
   p504: [13.0, 49],
   furgon: [14.0, 43],
 };
+for (const [n, { mide }] of Object.entries(NUEVOS)) FICHAS[n] = [mide.t100, mide.freno];
 function moving2(C, v) {
   const p = vehicle(0, 0, 0, false, C);
   p.vz = -v;

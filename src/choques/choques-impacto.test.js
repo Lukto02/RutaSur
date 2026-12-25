@@ -6,12 +6,13 @@ import { readFileSync } from "node:fs";
 import * as T from "three";
 import { Chapa, segun, tesela } from "./chapa.js";
 import { carShape, contact, pair, segments } from "../fisica/collide.js";
-import { chocados, esconde, push, tick } from "../vehiculos/parked.js";
+import { chocados, esconde, push, tick, vuelven } from "../vehiculos/parked.js";
 import { specFor } from "../fisica/physics.js";
 import { attitude } from "../fisica/rigid.js";
 import { escena } from "../../survey/choques-multiples.mjs";
+import { PROPIOS } from "../vehiculos/garaje.js";
 
-const AUTOS = ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"];
+const AUTOS = PROPIOS;
 const azar = (s = 7) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const caja = () => {
   const q = new T.BoxGeometry(1.6, 0.9, 4).translate(0, 0.75, 0).toNonIndexed();
@@ -156,6 +157,37 @@ test("un estacionado se hunde donde le pegan, aunque ya tuviera otro golpe, y vu
   assert.ok(car.mv.m1.elements[12] > 0.02);
   esconde(car, false, 0, 0);
   assert.ok(Math.abs(mesh.userData.lod.matrices[12] - car.mv.m1.elements[12]) < 1e-5);
+  chocados.clear();
+});
+
+test("el estacionado chocado sigue corrido y abollado cuando la celda del barrio se rearma", () => {
+  const celda = () => {
+    const mesh = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshPhysicalMaterial(), 1),
+      far = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 1);
+    for (const m of [mesh, far]) m.setColorAt(0, new T.Color(1, 1, 1));
+    const grupo = new T.Group().add(mesh, far),
+      lod = (mesh.userData.lod = { near: mesh, far, matrices: Float32Array.from(new T.Matrix4().makeTranslation(50, 0, 7).elements), colors: new Float32Array(3).fill(1), xz: Float32Array.of(50, 7), side: new Int8Array(1).fill(1) }),
+      car = { kind: "sedan", P: [50, 0, 7], fx: 0, fz: 1, slot: [mesh, 0] },
+      o = [50, 5.7, 50, 8.3, 0.88, car];
+    return { grupo, mesh, lod, car, o };
+  };
+  const a = celda();
+  push(a.o).hit({ x: 50, z: 9.2, nx: 0, nz: 1 }, 14);
+  a.car.mv.vx = 4;
+  a.car.mv.huecos.push({ vivo: 0 }); // resolve anota acá lo que se hundió
+  for (let i = 0; i < 120; i++) tick(1 / 60, { obstacles: () => [a.o] }, 50, 7);
+  const x = a.car.mv.x;
+  assert.ok(x > 50.5, `se corrió a ${x.toFixed(2)}`);
+  a.mesh.removeFromParent();
+  const b = celda(),
+    otro = { kind: "sedan", P: [60, 0, 7], fx: 0, fz: 1, slot: null };
+  vuelven([b.car, otro], [b.o, [60, 5.7, 60, 8.3, 0.88, otro]]);
+  assert.ok(Math.abs((b.o[0] + b.o[2]) / 2 - x) < 1e-6, "la cápsula, donde quedó");
+  assert.ok(Math.abs(b.lod.matrices[12] - x) < 1e-3 && Math.abs(b.lod.xz[0] - x) < 1e-3, "y el dibujo");
+  assert.ok(b.lod.dents[2] > 0.1, "abollado");
+  assert.equal(otro.mv, undefined, "al que nadie tocó, no le pasa nada");
+  tick(1 / 60, { obstacles: () => [b.o] }, 50, 7);
+  assert.ok(chocados.has(b.car) && !chocados.has(a.car), `nuevo ${chocados.has(b.car)}, viejo ${chocados.has(a.car)}`);
   chocados.clear();
 });
 

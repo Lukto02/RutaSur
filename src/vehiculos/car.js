@@ -2,12 +2,17 @@ import * as T from "three";
 import { painted, vehicleGeometry, vehicleMaterial, wheelGeometry } from "./vehicles.js";
 import { loadModels, RUNNING, wheelMaterial } from "./models.js";
 import { cabinaDe, opticaCine } from "../graficos/cine-autos.js";
-import { Interior } from "./interior.js";
-import { ahumable, chapaPropia, reposo } from "../taller/pintura.js";
-import { esteticaDe, ponEstetica } from "../taller/estetica.js";
-import { Vestidor } from "../taller/vestidor.js";
+import { espejoDe, Interior, restosDe } from "./interior.js";
+import { escobillasDe } from "./limpiaparabrisas.js";
+import { mira, PARABRISAS } from "./parabrisas.js";
+import { ahumable, chapaPropia, marcaCano, reposo } from "../taller/pintura.js";
+import { ESCAPES } from "./escapes.js";
+import { GARAGE } from "./garaje.js";
+import { sombraContacto } from "./sombra-contacto.js";
+import { esteticaDe, gustoDe, ponEstetica } from "../taller/estetica.js";
+import { deFabrica, Vestidor } from "../taller/vestidor.js";
 import { tuneOf } from "../taller/tune.js";
-import { Luces, OPTICAS, opticasDe, opticaTrasera } from "./opticas.js";
+import { Luces, OPTICA, OPTICAS, opticasDe, opticaTrasera, rodeaCabina } from "./opticas.js";
 
 // El auto propio: un Gol (el auto más vendido del país por años) amarillo, el modelo de Sketchfab de
 // models.js con sus propias ruedas separadas para que giren y doblen. Mientras se baja, el sedán de
@@ -16,16 +21,7 @@ import { Luces, OPTICAS, opticasDe, opticaTrasera } from "./opticas.js";
 export const OWN = { model: "gol", color: 0xffae06 };
 // Los que se pueden manejar (tecla G, garaje): los que tienen las ruedas separadas o puestas por código,
 // cada uno con un color típico. El Ka y el colectivo las traen fundidas a la carrocería y no girarían.
-export const GARAGE = [
-  ["gol", 0xffae06, "Volkswagen Gol"],
-  ["p208", 0xb3272d, "Peugeot 208"],
-  ["r12", 0x6f8fa8, "Renault 12"],
-  ["uno", 0xe9ebec, "Fiat Uno"],
-  ["corolla", 0x2b2f36, "Toyota Corolla"],
-  ["hilux", 0xd9dadb, "Toyota Hilux"],
-  ["p504", 0x1f3a63, "Peugeot 504"],
-  ["furgon", 0xe9ebec, "Furgón"],
-];
+export { GARAGE };
 try {
   const [m, c] = (localStorage.getItem("auto") || "").split(":");
   if (GARAGE.some(([n]) => n === m)) Object.assign(OWN, { model: m, color: Number(c) || OWN.color });
@@ -89,19 +85,7 @@ export function makeCar() {
   plate.position.set(0, plateY, -plates[1] + 0.003);
   car.add(plate);
   // Sombra de contacto suave debajo (la del sol la da el shadow map).
-  const shadow = document.createElement("canvas").getContext("2d");
-  shadow.canvas.width = shadow.canvas.height = 128;
-  const grad = shadow.createRadialGradient(64, 64, 24, 64, 64, 64);
-  grad.addColorStop(0, "#000c");
-  grad.addColorStop(1, "#0000");
-  shadow.fillStyle = grad;
-  shadow.fillRect(0, 0, 128, 128);
-  const blob = new T.Mesh(
-    new T.PlaneGeometry(3.3, 6.6),
-    new T.MeshBasicMaterial({ map: new T.CanvasTexture(shadow.canvas), transparent: true, depthWrite: false }),
-  );
-  blob.rotation.x = -Math.PI / 2;
-  blob.position.y = 0.068;
+  const blob = sombraContacto(wheels);
   car.add(blob);
   car.userData.sombra = blob; // garage.js: queda en el piso con el auto en el elevador
   car.userData.lights = red;
@@ -109,27 +93,39 @@ export function makeCar() {
   // el mismo arreglo `wheels`). `choose` lo cambia por otro del garaje (lo que había se saca entero).
   let current = temporary,
     asked = 0,
-    interior = null;
+    interior = null,
+    obra = null; // el interior a medio armar
+  // Las balizas se prenden solas en una frenada de emergencia y con un golpe que deja el auto parado, y se apagan al volver a andar.
+  const emergencia = { frena: 0, sola: false };
   const pose = {},
     luces = new Luces(),
     // El tuneo estético del taller.
     vestidor = (car.userData.vestidor = new Vestidor(car, wheels));
   /** Una vez por cuadro, con el auto ya puesto (main.js): lo que se dibuja distinto de la física. Las ruedas, detrás de la chapa. */
-  car.userData.acomoda = (p, dt, { solo = false, transparente = true, lejos = 0, noche = 0, atras = p.gear < 0, guino = null, mano = false } = {}) => {
+  car.userData.acomoda = (p, dt, { solo = false, transparente = true, lejos = 0, noche = 0, atras = p.gear < 0, guino = null, mano = false, adentro = false, lluvia = 0 } = {}) => {
     // Lo que va de costado, en m/s.
     const deLado = Math.abs((p.vx || 0) * Math.cos(p.h || 0) + (p.vz || 0) * Math.sin(p.h || 0));
-    luces.anda(dt, { giro: p.steer / (p.spec?.steer || 0.6), v: Math.hypot(p.vx || 0, p.vz || 0), patina: mano || !!p.drift || deLado > 1.8, atras, noche, guino });
+    const v = Math.hypot(p.vx || 0, p.vz || 0),
+      E = emergencia;
+    E.frena = (p.ax || 0) < -7 && v > 8 ? E.frena + dt : 0;
+    if (E.frena > 0.35 || (v < 2 && !solo && car.userData.chapa?.sueltas?.size > 1 && !(p.throttle > 0.05))) E.sola = true;
+    else if ((p.throttle || 0) > 0.05 || solo) E.sola = false;
+    luces.anda(dt, { balizas: (car.userData.balizas || E.sola) && !solo, giro: p.steer / (p.spec?.steer || 0.6), v: Math.hypot(p.vx || 0, p.vz || 0), patina: mano || !!p.drift || deLado > 1.8, atras, noche, guino });
     const chapa = car.userData.body;
+    if (!adentro) PARABRISAS.vidrioB.value.w = 0;
+    OPTICA.cabinaO.value.fromArray(rodeaCabina(adentro && vestidor.model?.cabina));
+    // El interior se arma de a pedazos, unos milisegundos por cuadro, y sólo si el perfil lo dibuja; el de antes queda hasta que esté.
+    if (obra?.pasos && transparente && chapa) adelanta(car.userData.apuro ? 1e9 : 5);
     if (interior && chapa) {
       // El vidrio de verdad, con lo de adentro, en Alta y Ultra; en los otros perfiles, el opaco de siempre.
       const V = chapa.userData.vidrios,
         cual = transparente ? V.claro : V.opaco;
       if (chapa.material[1] !== cual) chapa.material[1] = cual;
       const m = interior.malla;
-      if ((m.visible = transparente && lejos < 45)) interior.sigue(chapa), interior.anda(p, dt, { conductor: !solo });
+      if ((m.visible = transparente && lejos < 45)) interior.detalle(adentro ? 0 : lejos), interior.sigue(chapa), interior.puertas(vestidor.aberturas, dt), interior.anda(p, dt, { conductor: !solo, luces: luces.k, sinCabeza: adentro });
     }
     if (!vestidor.model || !chapa) return;
-    vestidor.anda(noche, blob);
+    vestidor.anda(noche, blob, { prep: tuneOf(OWN.model).motor, dt, lejos, v, lluvia: solo ? 0 : lluvia });
     const holgura = vestidor.calce;
     if (!holgura) return;
     for (const w of wheels) {
@@ -147,6 +143,24 @@ export function makeCar() {
       apoyo.rotation.set(0, q.giro - pivot.rotation.y, s * q.caida, "YXZ");
     }
   };
+  /** Pone la cámara en los ojos del que maneja. gira: lo que se dio vuelta la cabeza (rad). La carrocería la lleva: cabecea y rola con ella. */
+  const ojo = { p: new T.Vector3(), q: new T.Quaternion(), e: new T.Euler(0, 0, 0, "YXZ"), r: new T.Vector3(), g: 0 };
+  car.userData.ojos = (camera, gira, dt) => {
+    const chapa = car.userData.body;
+    if (!interior || !chapa) return;
+    chapa.updateWorldMatrix(true, false);
+    ojo.g += (gira - ojo.g) * (1 - Math.exp(-dt * 12));
+    interior.ojos(ojo.p);
+    // Al darse vuelta, la cabeza se asoma para el lado que mira.
+    ojo.p.x += 0.1 * Math.sin(Math.max(-1.6, Math.min(1.6, ojo.g)));
+    ojo.r.copy(ojo.p).applyMatrix4(chapa.matrixWorld);
+    camera.position.copy(ojo.r);
+    chapa.getWorldQuaternion(ojo.q);
+    camera.quaternion.copy(ojo.q).multiply(new T.Quaternion().setFromEuler(ojo.e.set(-0.105, -ojo.g - 0.35 * interior.mira * (Math.abs(ojo.g) < 0.1 ? 1 : 0), 0)));
+    // Las gotas del parabrisas, en el vidrio de este auto.
+    const L = vestidor.limpia;
+    if (L) camera.updateMatrixWorld(), mira(L.W, camera, chapa, L.motor);
+  };
   /**
    * Cambia algo del tuneo estético del auto puesto y lo guarda: `cambio`, claves de estetica.js; sin nada, vuelve a mirar la puesta a punto (el
    * alerón). Devuelve lo que se rehizo. barre: la pintura nueva entra de la trompa a la cola (garage.js la mueve).
@@ -156,7 +170,53 @@ export function makeCar() {
     const e = cambio ? ponEstetica(OWN.model, cambio) : esteticaDe(OWN.model);
     if (e.color !== null) OWN.color = e.color;
     recuerda();
-    return vestidor.viste(e, OWN.color, tuneOf(OWN.model).aleron, o);
+    const hechos = vestidor.viste(e, OWN.color, tuneOf(OWN.model).aleron, o);
+    if (ponInterior(e)) hechos.push("interior");
+    return hechos;
+  }
+  /** El interior, con lo elegido: se arma de nuevo sólo si cambió algo de adentro. */
+  function ponInterior(e) {
+    const real = car.userData.body,
+      { model } = vestidor,
+      cual = model.name + JSON.stringify(gustoDe(e));
+    if (!real?.userData.vidrios || (obra ? obra.cual : interior?.cual) === cual) return false;
+    // De la chapa sana; `sigue` lo acomoda a la abollada. Cuelga de ella: baja con la suspensión y sube al elevador.
+    let sana = real.geometry;
+    if (real.userData.orig) {
+      const r = sana.attributes.reposo.array,
+        q = new Float32Array((r.length / 4) * 3);
+      for (let i = 0; i < r.length / 4; i++) (q[3 * i] = r[4 * i]), (q[3 * i + 1] = r[4 * i + 1]), (q[3 * i + 2] = r[4 * i + 2]);
+      sana = sana.clone().setAttribute("position", new T.BufferAttribute(q, 3));
+    }
+    obra = { cual, real, sana, pasos: Interior.arma(model.name, model.cabina, sana, gustoDe(e)) };
+    // Cambiar una butaca en el taller se ve en el momento.
+    if (interior && obra.pasos) adelanta(1e9);
+    return true;
+  }
+  /** Sigue con el interior que se está armando, hasta `ms`. */
+  function adelanta(ms) {
+    const fin = performance.now() + ms, O = obra;
+    let r;
+    do r = O.pasos.next();
+    while (!r.done && performance.now() < fin);
+    if (!r.done) return;
+    if (O.sana !== O.real.geometry) O.sana.dispose();
+    const nuevo = r.value,
+      pone = () => {
+        // Mientras se compilaba se pidió otro.
+        if (obra !== O) return nuevo.dispose();
+        obra = null;
+        interior?.dispose();
+        interior = nuevo;
+        interior.cual = O.cual;
+        O.real.add(interior.malla);
+        car.userData.interior = interior;
+        car.userData.espejos?.auto(O.real, interior, vestidor.model.cabina);
+      };
+    O.pasos = null;
+    // La primera vez se compila antes de colgarlo (main.js): si no, el cuadro en que aparece se clavaba.
+    if (interior || car.userData.apuro || !car.userData.precompila) pone();
+    else Promise.resolve(car.userData.precompila(nuevo.malla)).then(pone, pone);
   }
   const recuerda = () => {
     try {
@@ -178,7 +238,7 @@ export function makeCar() {
       for (const o of current) {
         car.remove(o);
         // Las geometrías son copias propias; el material del atlas es del modelo y se comparte.
-        o.traverse?.((m) => m.geometry?.dispose());
+        o.traverse?.((m) => m.userData.compartida || m.geometry?.dispose());
       }
       current = [];
       wheels.length = 0;
@@ -186,13 +246,9 @@ export function makeCar() {
       const { body: real, lamps } = ownBody(model);
       car.add(real);
       interior?.dispose();
-      interior = null;
-      if (real.userData.vidrios) {
-        // De la chapa: baja con la suspensión y sube al elevador con ella.
-        interior = new Interior(model.name, model.cabina, real.geometry);
-        real.add(interior.malla);
-      }
-      car.userData.interior = interior;
+      car.userData.espejos?.suelta();
+      obra = null;
+      car.userData.interior = interior = null; // lo arma `viste`, con lo elegido en el taller
       // La chapa, para las abolladuras (damage.js, física): geometría propia, sin índice.
       car.userData.body = real;
       car.userData.lamps = null;
@@ -219,7 +275,7 @@ export function makeCar() {
           wheel = new T.Group();
         pivot.add(apoyo);
         apoyo.add(wheel);
-        const mesh = new T.Mesh(w.geometry.clone().rotateY(Math.PI), wheelMaterial(model, w.r));
+        const mesh = new T.Mesh(w.geometry.clone().rotateY(Math.PI), wheelMaterial(model, w.r, deFabrica(w).ancho));
         mesh.castShadow = true;
         wheel.add(mesh);
         wheels.push({ wheel, pivot, z: -w.z, r: w.r, apoyo, y: w.y, n: apoyos.push(apoyo) - 1 });
@@ -232,6 +288,8 @@ export function makeCar() {
       Object.assign(OWN, { model: name, color: e.color ?? color });
       vestidor.auto(model, real);
       viste();
+      vestidor.ponPanza();
+      vestidor.ponLimpia();
       globalThis.__ownModel = model.name;
       return model;
     });
@@ -277,7 +335,10 @@ function ownBody(model) {
         y = medio(t, 1);
       return medio(t, 2) > 1.9 && x > suma[0] && x < suma[1] && y > suma[2] && y < suma[3];
     };
-  for (let t = 0; t < lamp.length / 3; t++) (lamp[3 * t] > 0.5 || (suma && deOptica(t)) ? lit : esVidrio(t) ? vidrios : keep).push(t);
+  // Los limpiaparabrisas del modelo están pegados: van los nuestros, que barren.
+  const fijas = escobillasDe(model.name, g);
+  if (cabina) for (const t of [...espejoDe(g, cabina), ...restosDe(g, cabina)]) fijas.add(t);
+  for (let t = 0; t < lamp.length / 3; t++) if (!fijas.has(t)) (lamp[3 * t] > 0.5 || (suma && deOptica(t)) ? lit : esVidrio(t) ? vidrios : keep).push(t);
   const pick = (tris) => {
     const out = new T.BufferGeometry();
     for (const [name, attr] of Object.entries(g.attributes)) {
@@ -290,6 +351,7 @@ function ownBody(model) {
   };
   // La chapa y los vidrios en una sola geometría (damage.js abolla las dos cosas), con dos materiales.
   const body = new T.Mesh(reposo(pick([...keep, ...vidrios])), chapaPropia(model));
+  if (ESCAPES[model.name]?.caja) marcaCano(body.geometry, ESCAPES[model.name].caja);
   if (vidrios.length) {
     const G = body.geometry,
       nChapa = 3 * keep.length;

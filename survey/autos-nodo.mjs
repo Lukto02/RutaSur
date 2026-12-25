@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import * as T from "three";
 import sharp from "sharp";
+import { PROPIOS } from "../src/vehiculos/garaje.js";
 
 class Lienzo {
   #w = 1;
@@ -136,4 +137,4 @@ export function auto(nombre, { lod = false, base = process.env.AUTOS || "public/
     );
   return listos.get(k);
 }
-export const GARAJE = ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"];
+export const GARAJE = PROPIOS;

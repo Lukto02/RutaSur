@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { flatNormals } from "./instancing.js";
+import { Cercanas, flatNormals, zonedInstances } from "./instancing.js";
 
 test("flatNormals da los mismos bytes que three, también con triángulos sin área", () => {
   let seed = 7;
@@ -36,4 +36,50 @@ test("flatNormals en enteros: la misma dirección, con menos memoria", () => {
     assert.equal(n.array.byteLength, n.count * bytes);
     for (let i = 0; i < f.count; i++) assert.ok(Math.abs(n.getX(i) - f.getX(i)) < error && Math.abs(n.getY(i) - f.getY(i)) < error && Math.abs(n.getZ(i) - f.getZ(i)) < error);
   }
+});
+
+// Una zona de `n` postes en fila, cada 10 m, y un World.cull de mentira.
+const fila = (n, x0 = 0) => {
+  const group = new T.Group(),
+    cerca = new T.BoxGeometry(0.1, 1, 0.1, 1, 4),
+    lejos = (fila.lejos ??= new T.BoxGeometry(0.1, 1, 0.1)),
+    [zona] = zonedInstances(group, cerca, new T.MeshBasicMaterial(), Array.from({ length: n }, (_, k) => new T.Matrix4().setPosition(x0 + k * 10, 3, 0)), { lejos });
+  return { group, zona, cerca, lejos };
+};
+const dibujadas = (scene, zonas) => {
+  const out = [];
+  for (const m of [...scene.children, ...zonas]) if (m.visible) for (let k = 0; k < m.count; k++) out.push([m.instanceMatrix.array[k * 16 + 12], m.geometry.index.count / 3]);
+  return out.sort((a, b) => a[0] - b[0]);
+};
+const mira = (c, zonas, x) => {
+  for (const z of zonas) (z.visible = true), c.mira(z, x, 0);
+  c.fin(x, 0);
+};
+test("Cercanas: cada pieza se dibuja una sola vez, con todas sus caras cerca y con pocas lejos", () => {
+  const scene = new T.Scene(), c = new Cercanas(scene), { zona, cerca, lejos } = fila(60);
+  for (const x of [0, 3, 150, 300, 590, 1500]) {
+    mira(c, [zona], x);
+    const v = dibujadas(scene, [zona]);
+    assert.deepEqual(v.map((q) => q[0]), Array.from({ length: 60 }, (_, k) => k * 10), "en x = " + x);
+    // Se rehace cada 6 m: en esa franja puede quedar de cualquiera de las dos.
+    for (const [px, n] of v) if (Math.abs(Math.abs(px - x) - 80) > 6) assert.equal(n, (Math.abs(px - x) < 80 ? cerca : lejos).index.count / 3, `la de ${px} desde ${x}`);
+  }
+  assert.ok(zona.visible, "lejos de todo, la zona se dibuja sola");
+});
+test("Cercanas: dos zonas cercanas entran en las mismas dos mallas, y el poste que se cae se mueve también ahí", () => {
+  const scene = new T.Scene(), c = new Cercanas(scene), a = fila(20), b = fila(20, 1000);
+  mira(c, [a.zona, b.zona], 0);
+  assert.equal(scene.children.length, 2);
+  mira(c, [a.zona, b.zona], 600); // ninguna: las dos con su malla
+  assert.ok(a.zona.visible && b.zona.visible && scene.children.every((m) => !m.visible));
+  mira(c, [a.zona, b.zona], 0);
+  a.zona.setMatrixAt(2, new T.Matrix4().setPosition(20, 0.1, 0));
+  a.zona.instanceMatrix.needsUpdate = true;
+  mira(c, [a.zona, b.zona], 0);
+  const m = scene.children.find((q) => q.geometry !== a.lejos);
+  assert.ok(Array.from({ length: m.count }, (_, k) => m.instanceMatrix.array.slice(k * 16 + 12, k * 16 + 14)).some(([x, y]) => x === 20 && Math.abs(y - 0.1) < 1e-6));
+  mira(c, [], 0); // la tesela se fue
+  assert.ok(scene.children.every((q) => !q.visible));
+  c.dispose();
+  assert.equal(scene.children.length, 0);
 });

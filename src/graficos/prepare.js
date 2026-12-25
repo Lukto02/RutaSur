@@ -5,6 +5,8 @@
 // `compile` es renderer.compileAsync (main.js). La malla espera con las capas en cero y no con `visible`,
 // que ya la manejan World.cull, parkedLod y el barrio: cada uno la pisaba en el cuadro siguiente.
 
+import { soltar } from "./soltar.js";
+
 // Lo que cambia el programa de un mismo material según la malla (three, WebGLPrograms.getParameters).
 export function variant(mesh) {
   const a = mesh.geometry?.attributes || {};
@@ -24,14 +26,15 @@ export function variant(mesh) {
 const OTHER = { 0: 1, 1: 0, 2: 2 }; // three dibuja en la sombra la cara de atrás
 export class Shadows {
   seen = new Set();
-  proxies(root, make) {
+  // `luces`: con qué luces se compila (día, noche, perfil). Cambian la clave: sin esto, la segunda pasada no preparaba ninguna sombra.
+  proxies(root, make, luces = "") {
     const out = [];
     root.traverse((o) => {
       if (!o.isMesh || !o.castShadow || !o.material) return;
       for (const m of [].concat(o.material)) {
         const cut = m.alphaTest > 0 && (m.map || m.alphaMap),
           own = o.customDepthMaterial,
-          key = [variant(o), own?.uuid, m.side, m.shadowSide, m.alphaTest > 0, m.map && (m.map.channel || 0) + m.map.colorSpace, !!m.alphaMap, !!cut].join();
+          key = [luces, variant(o), own?.uuid, m.side, m.shadowSide, m.alphaTest > 0, m.map && (m.map.channel || 0) + m.map.colorSpace, !!m.alphaMap, !!cut].join();
         if (this.seen.has(key)) continue;
         this.seen.add(key);
         const d = own || make();
@@ -46,6 +49,8 @@ export class Shadows {
     return out;
   }
 }
+/** La escena como la ve el mapa de sombras de three: las mismas luces, sin niebla ni entorno (WebGLRenderer, _emptyScene). */
+export const sinNiebla = (scene) => ({ isScene: true, fog: null, environment: null, background: null, overrideMaterial: null, traverseVisible: (f) => scene.traverseVisible(f) });
 // compileAsync mira sólo el último programa de cada material: si lo usan mallas de dos variantes (con y sin
 // instancias), la otra quedaba a medio compilar y trababa el cuadro en que se dibujaba. Se esperan todos.
 // Y se les piden ya los uniforms (con el servidor de desarrollo, además el registro de errores): three lo hace en el
@@ -109,26 +114,32 @@ export function newTextures(root, sent) {
   });
   return out;
 }
+/** Por acá pasa todo lo que se agrega a la escena: es donde se avisa que sus arreglos se suelten al subirlos (soltar.js). */
 export class Gate {
   // material → Map(variante → true si está listo, o la promesa que lo compila)
   known = new WeakMap();
   pending = new Set();
+  ocultas = new WeakSet();
   states(mesh) {
-    const key = variant(mesh);
+    // La sombra tiene su programa (Shadows): la malla "gente sombra" comparte material y variante con la que se ve, y sin esto su
+    // material de sombra se compilaba al dibujarla.
+    const key = variant(mesh) + (mesh.castShadow ? "s" + (mesh.customDepthMaterial?.uuid || "") : "");
     return [].concat(mesh.material || []).map((m) => {
       if (!this.known.has(m)) this.known.set(m, new Map());
       return [this.known.get(m), key];
     });
   }
   // Ya compilado por otro lado (la tesela entera, en World.stream).
-  mark(root) {
+  mark(root, suelta = true) {
+    if (suelta) soltar(root);
     root.traverse((o) => {
       if (o.material) for (const [map, key] of this.states(o)) map.set(key, true);
     });
   }
   // Esconde lo que todavía no tiene programa, lo compila y lo muestra. Si falla se muestra igual
   // (three lo compila al dibujar, como antes).
-  hold(roots, compile) {
+  hold(roots, compile, suelta = true) {
+    if (suelta) roots.forEach(soltar);
     if (!compile) return;
     const fresh = [],
       waiting = [];
@@ -157,9 +168,15 @@ export class Gate {
       this.pending.add(job);
     }
     for (const [o, states] of waiting) {
+      // Ya escondida por otro aviso: con un segundo, las capas "de antes" eran cero y no aparecía nunca más.
+      if (this.ocultas.has(o)) continue;
+      this.ocultas.add(o);
       const mask = o.layers.mask;
       o.layers.mask = 0;
-      Promise.all(states.map(([map, key]) => map.get(key))).then(() => (o.layers.mask = mask));
+      Promise.all(states.map(([map, key]) => map.get(key))).then(() => {
+        this.ocultas.delete(o);
+        o.layers.mask = mask;
+      });
     }
   }
   // Al viajar: nada queda escondido cuando se saca el cartel de carga. `last`: lo que además tiene que estar
@@ -175,18 +192,68 @@ export class Gate {
 // fotos de fachada (panorama.js) aparecen segundos después de viajar y sus dos shaders se compilaban al dibujar el
 // primero, 0,5 a 0,9 s con el auto en marcha. Espera el primero de cada clase; si ya hay otro vivo igual, el programa
 // existe y se muestra al momento (una foto recalibrada reemplaza a la anterior sin parpadear).
+const MAPAS = ["map", "alphaMap", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "bumpMap", "envMap", "lightMap"];
+// Lo que decide el programa de un material en una malla. De menos es un tirón (se dibuja sin compilar); de más, una espera de unos cuadros.
+const clase = (m, o) =>
+  [
+    m.type,
+    variant(o),
+    MAPAS.map((k) => (m[k] ? 1 : 0)).join(""),
+    m.side,
+    m.fog,
+    m.vertexColors,
+    m.alphaTest > 0,
+    m.flatShading,
+    m.transparent,
+    o.castShadow && (o.customDepthMaterial?.customProgramCacheKey() ?? "s"),
+    m.defines ? JSON.stringify(m.defines) : "",
+    m.isShaderMaterial ? m.vertexShader.length + "/" + m.fragmentShader.length + m.name : "",
+    m.customProgramCacheKey(),
+  ].join();
 export class Arrivals {
   live = new Map();
   ready = new Set();
-  add(root, gate, compile) {
+  contados = new WeakMap(); // material → sus claves ya anotadas: el mismo en cada auto que aparece no suma otro aviso
+  seguidos = new WeakSet();
+  /**
+   * La regla para todo lo que llega con el juego andando: cualquier malla que se cuelgue de `scene`, a cualquier profundidad, espera su
+   * programa y el de su sombra. Mirar sólo los hijos directos dejaba afuera a los grupos que entran vacíos y se llenan después: la gente
+   * se compilaba al dibujar la primera persona, 11 s con el juego congelado (Cuesta de Miranda).
+   * mundo(): { gate, compile, tiles } o nada; las teselas no van, World.stream ya las compiló. salvo(o): lo que se maneja solo (el auto propio).
+   */
+  vigila(scene, mundo, salvo = () => false) {
+    const tesela = (w, o) => [...(w?.tiles?.values() || [])].some((t) => t.group === o),
+      sigue = (root) =>
+        root.traverse((o) => {
+          if (this.seguidos.has(o)) return;
+          this.seguidos.add(o);
+          o.addEventListener("childadded", llega);
+        }),
+      llega = ({ child, target }) => {
+        const w = mundo();
+        if (salvo(child) || tesela(w, child)) return;
+        sigue(child);
+        // Lo colgado de un grupo puede cambiar sus vértices más adelante: ahí no se sueltan los arreglos (soltar.js).
+        if (w?.compile) this.add(child, w.gate, w.compile, target === scene);
+      };
+    this.seguidos.add(scene);
+    scene.addEventListener("childadded", llega);
+    for (const o of scene.children) if (!salvo(o)) sigue(o);
+  }
+  add(root, gate, compile, suelta = true) {
     const keys = [];
     root.traverse((o) => {
       for (const m of [].concat(o.material || [])) {
-        const key = [m.type, variant(o), !!m.map, m.side, m.fog, m.vertexColors, m.customProgramCacheKey()].join();
+        const key = clase(m, o);
         keys.push(key);
+        if (!this.contados.has(m)) this.contados.set(m, new Set());
+        const suyas = this.contados.get(m);
+        if (suyas.has(key)) continue;
+        suyas.add(key);
         this.live.set(key, (this.live.get(key) || 0) + 1);
         const gone = () => {
           m.removeEventListener("dispose", gone);
+          suyas.delete(key);
           this.live.set(key, this.live.get(key) - 1);
           // Sin ninguno vivo, three suelta el programa.
           if (!this.live.get(key)) this.ready.delete(key);
@@ -194,11 +261,15 @@ export class Arrivals {
         m.addEventListener("dispose", gone);
       }
     });
-    if (keys.every((key) => this.ready.has(key))) return gate.mark(root);
-    gate.hold([root], async (batch) => {
-      await compile(batch);
-      for (const key of keys) if (this.live.get(key)) this.ready.add(key);
-    });
+    if (keys.every((key) => this.ready.has(key))) return gate.mark(root, suelta);
+    gate.hold(
+      [root],
+      async (batch) => {
+        await compile(batch);
+        for (const key of keys) if (this.live.get(key)) this.ready.add(key);
+      },
+      suelta,
+    );
   }
 }
 

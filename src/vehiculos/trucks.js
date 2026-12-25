@@ -19,6 +19,9 @@
 // (sin espejos), alto hasta 4,1 m.
 //
 // Sin DOM: se puede importar desde node (trucks.test.js).
+import { buildCisternaChica, buildHormigonero } from "./camiones-obra.js";
+import { buildMicro } from "./micros.js";
+import { buildUrbano } from "./urbanos.js";
 import * as T from "three";
 
 import { cab, trompudo } from "./cabinas.js";
@@ -331,6 +334,7 @@ function bodyTolva(b, L, fy) {
 
 // Jaula ganadera de doble piso: marco del color de la instancia y laterales de aluminio con hileras de
 // ranuras (ventilación), techo de aluminio y portón trasero.
+const PELAJES = [0x3a2418, 0x15130f, 0x5a3520, 0x6b4528, 0x1c1814, 0xb5a78e].map((c) => mat(c, 0, 0.95));
 function bodyJaula(b, L, fy) {
   const W = 2.5,
     top = 4.08,
@@ -354,6 +358,20 @@ function bodyJaula(b, L, fy) {
         for (let r = 0; r < rows; r++) {
           const h = (yb - ya) / rows;
           decalX(b, GRILLE, x, za, zb, ya + r * h + 0.05, ya + (r + 1) * h - 0.06, s);
+          // La hacienda, por las ranuras: lomos y panzas en las dos de abajo, alguna cabeza en la de arriba.
+          const piso = ya > mid ? 1 : 0;
+          let z = -0.3 - 0.4 * piso - (s > 0 ? 0.7 : 0);
+          for (let v = 0; z > -L + 1.6; v++) {
+            const u = (Math.sin((v + 1) * 12.9898 + piso * 78.233 + s * 37.7) * 43758.5453) % 1,
+              q = Math.abs(u),
+              largo = 1.35 + 0.4 * q,
+              pelo = PELAJES[Math.floor(q * 97) % PELAJES.length],
+              [a, c] = r === 2 ? (q > 0.45 ? [z - 0.05, z - 0.42] : [0, 0]) : [z, z - largo],
+              z1 = Math.min(a, za - 0.02),
+              z2 = Math.max(c, zb + 0.02);
+            if (z1 - z2 > 0.06) decalX(b, pelo, x + s * 0.002, z1, z2, ya + r * h + (r ? 0.055 : 0.5 * h), ya + (r + 1) * h - 0.065, s);
+            z -= largo + 0.12 + 0.3 * q;
+          }
         }
       }
     }
@@ -823,6 +841,16 @@ const RIGIDS = {
   "reparto-viejo": (b) => buildReparto(b, { viejo: true }),
   recolector: buildRecolector,
   volcador: buildVolcador,
+  hormigonero: (b) => buildHormigonero(b, rigid, RIGID_CAB),
+  "cisterna-chica": (b) => buildCisternaChica(b, rigid, RIGID_CAB),
+  "micro-largo": (b) => buildMicro(b, { librea: 0 }),
+  "micro-largo-oscuro": (b) => buildMicro(b, { librea: 1 }),
+  "micro-dos-pisos": (b) => buildMicro(b, { dos: true, librea: 1 }),
+  "micro-dos-pisos-liso": (b) => buildMicro(b, { dos: true, librea: 2 }),
+  "urbano-bajo": (b) => buildUrbano(b, { tipo: "bajo", librea: 0 }),
+  "urbano-bajo-liso": (b) => buildUrbano(b, { tipo: "bajo", librea: 2 }),
+  "urbano-corto": (b) => buildUrbano(b, { tipo: "corto", librea: 0 }),
+  "urbano-corto-faja": (b) => buildUrbano(b, { tipo: "corto", librea: 1 }),
 };
 export const TRUCK_NAMES = [...Object.keys(SEMIS), "acoplado", "acoplado-viejo", ...Object.keys(RIGIDS)];
 
@@ -879,8 +907,11 @@ function build(name, lod) {
   const f = RIGIDS[name];
   if (!f) return null;
   const b = new Builder(lod);
-  const r = f(b);
-  return toModel(name, b, { W: r.W });
+  const r = f(b),
+    m = toModel(name, b, { W: r.W });
+  // Las puertas del colectivo, en los ejes del tránsito (la trompa a -z, la puerta del lado +x).
+  if (r.urbano) Object.assign(m, { urbano: true, vanos: r.vanos.map((v) => ({ z0: -(v.a + m.dz), z1: -(v.b + m.dz), y0: v.y0, y1: v.y1 })) });
+  return m;
 }
 
 // Modelo de un camión (lod 0: el completo, para verlo de cerca; 1: el liviano, para el tránsito y los
@@ -897,13 +928,15 @@ export async function loadTrucks() {}
 
 // Qué camión va en cada tipo (models.js FOR_KIND usa los mismos nombres): repetir le da más peso.
 export const TRUCK_KINDS = {
-  // Reparto con caja: el de 8,5 m y el chico (Delivery, Accelo).
-  truck: ["reparto", "reparto-viejo", "reparto-chico", "reparto", "reparto-chico"],
+  // Reparto con caja: el de 8,5 m y el chico (Delivery, Accelo). Y los de obra: el volcador, el hormigonero y el cisterna.
+  truck: ["reparto", "reparto-viejo", "reparto-chico", "volcador", "reparto", "hormigonero", "reparto-chico", "cisterna-chica"],
   // Semis de ruta: tolva cerealera la más vista, después furgón, jaula, cisterna, playo, contenedor.
   semi: ["semi-tolva", "semi-furgon", "semi-tolva-alta", "semi-jaula", "semi-cisterna", "semi-tolva", "semi-playo", "semi-termico", "semi-contenedor", "semi-sider"],
   acoplado: ["acoplado", "acoplado-viejo", "acoplado"],
   recolector: ["recolector"],
   volcador: ["volcador"],
+  // Los de larga distancia: los colectivos de la ruta (fleet.js).
+  micro: ["micro-dos-pisos", "micro-largo", "micro-dos-pisos-liso", "micro-largo-oscuro", "micro-dos-pisos"],
 };
 export function truckFor(kind, seed, { lod = 1 } = {}) {
   const list = TRUCK_KINDS[kind];
@@ -926,10 +959,13 @@ const TRUCK_COLORS = [
   [0x3c8fc8, 3],
 ];
 const CONTAINER_COLORS = [0x2a72b8, 0xb6402c, 0x5e6b73, 0xa79066, 0x2f6150, 0xc7c7c2, 0x8a2a2a, 0xd08a2a];
+const MICRO_COLORS = [0x1f4f9a, 0xb3221e, 0x2c6e3f, 0xd8731c, 0xe8e8e4, 0x5a2d6e, 0x1d7f8c, 0xc9a227, 0x8a939b];
 const GARBAGE_COLORS = [0x2c8a46, 0xeeeeec, 0xe07a1c, 0x1f5fa8, 0x8bbf2a];
 export function truckColor(name, seed) {
   const k = Math.abs(Math.round(seed * 7919));
+  if (name.startsWith("urbano")) return null; // el de la línea (city.js LINES)
   if (name === "semi-contenedor") return CONTAINER_COLORS[k % CONTAINER_COLORS.length];
+  if (name.startsWith("micro")) return MICRO_COLORS[k % MICRO_COLORS.length];
   if (name === "recolector") return GARBAGE_COLORS[k % GARBAGE_COLORS.length];
   const total = TRUCK_COLORS.reduce((s, c) => s + c[1], 0);
   let v = k % total;

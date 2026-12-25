@@ -14,6 +14,8 @@
 import * as T from "three";
 import { nightUniforms, LAMPS, SODIUM, LED } from "../cielo/daylight.js";
 import { rainUniforms } from "../cielo/rain.js";
+import { aguaUniforms, REFLEJO_AGUA_GLSL } from "../terreno/agua-reflejo.js";
+import { SANO_GLSL } from "./sano.js";
 
 const RUIDO = "float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }\n";
 // Del píxel y la distancia al punto en la cámara (con corrimiento de vista, por los paneles).
@@ -44,7 +46,7 @@ const colShader = `
 uniform sampler2D tColor;
 uniform vec2 texel;
 varying vec2 vUv;
-vec3 toma(vec2 o){ return min(max(texture2D(tColor,vUv+o*texel).rgb,vec3(0.)),vec3(12.)); }
+${SANO_GLSL}vec3 toma(vec2 o){ return min(max(sano(texture2D(tColor,vUv+o*texel).rgb),vec3(0.)),vec3(12.)); }
 void main(){ gl_FragColor=vec4((toma(vec2(-.5,-.5))+toma(vec2(.5,-.5))+toma(vec2(-.5,.5))+toma(vec2(.5,.5)))*.25,1.); }`;
 
 // ¿Da el sol en este punto del mundo? El mapa de las dos cascadas de post.js, una sola muestra.
@@ -161,14 +163,23 @@ const reflejoShader = `
 uniform sampler2D tGeo, tCol;
 uniform mat4 viewInv;
 uniform vec3 arribaV;
-uniform float wet, fuerza;
+uniform float wet, fuerza, aguaHay, ssrDesde;
 ${PUNTO}${RUIDO}${CHARCO}
 varying vec2 vUv;
+#define AG_LEJOS(u) texture2D(tGeo,u).a
+#define AG_UV(Q) pantalla(Q)
+#define AG_COLOR(u,s) textureLod(tCol,u,clamp(log2(s*500.),0.,4.)).rgb
+#define AG_ARRIBA arribaV
+#define AG_MUNDO viewInv
+${REFLEJO_AGUA_GLSL}
 void main(){
   gl_FragColor=vec4(0.);
+  // Ríos y lagos: el suyo (agua-reflejo.js).
+  if(aguaHay>.5&&texture2D(tAgua,vUv).a<-.02){ gl_FragColor=aguaRefleja(vUv,punto(vUv,texture2D(tGeo,vUv).a)); return; }
   vec4 g=texture2D(tGeo,vUv);
   float z=g.a;
-  if(z>220.||dot(g.xyz,arribaV)<.94) return;
+  // ssrDesde: con la cámara de adentro, el tablero no refleja la calle (post.js).
+  if(z>220.||z<ssrDesde||dot(g.xyz,arribaV)<.94) return;
   vec3 base=textureLod(tCol,vUv,0.).rgb;
   float mx=max(base.r,max(base.g,base.b)),mn=min(base.r,min(base.g,base.b));
   // Ni pasto ni tierra: el asfalto, el hormigón y las baldosas son casi grises.
@@ -300,6 +311,7 @@ vec3 tono(vec3 c){
   return clamp(mix(a,b,.35),0.,1.);
 }
 `;
+// Va después de la cabeza del último pase de post.js, que ya trae SANO_GLSL (sano, escena): repetirlo acá no compila.
 const finalMain = `
 uniform sampler2D tLuz, tReflejo, tAire;
 uniform vec2 planos, medio, cuarto, pixel;
@@ -324,17 +336,18 @@ vec4 sube(sampler2D t, sampler2D guia, vec2 uv, vec2 tam, float z){
 void main(){
   vec2 uv=vUv;
   float drop=0.,rim=0.,glint=0.;
-  if(rain>0.) uv=lensDrops(vUv,drop,rim,glint);
-  vec3 c=texture2D(tColor,uv).rgb;
+  if(rain>0.&&texture2D(tDepth,vUv).r>=cercaD) uv=gotas(vUv,drop,rim,glint);
+  vec3 c=escena(tColor,uv);
   // Nitidez: contra el promedio de los cuatro vecinos, sin pasarse de ellos (no deja halos) y con lo muy brillante aplastado.
-  vec3 n=texture2D(tColor,uv+vec2(pixel.x,0.)).rgb,s=texture2D(tColor,uv-vec2(pixel.x,0.)).rgb;
-  vec3 e=texture2D(tColor,uv+vec2(0.,pixel.y)).rgb,o=texture2D(tColor,uv-vec2(0.,pixel.y)).rgb;
+  vec3 n=escena(tColor,uv+vec2(pixel.x,0.)),s=escena(tColor,uv-vec2(pixel.x,0.));
+  vec3 e=escena(tColor,uv+vec2(0.,pixel.y)),o=escena(tColor,uv-vec2(0.,pixel.y));
   vec3 mn=min(c,min(min(n,s),min(e,o))),mx=max(c,max(max(n,s),max(e,o)));
   c=clamp(c+(c-(n+s+e+o)*.25)*nitidez/(1.+mx),mn*.9,mx*1.06);
   float d=texture2D(tDepth,uv).r,z=d>=.99999?1e4:planos.x*planos.y/(planos.y-d*(planos.y-planos.x));
   if(z<9e3){
-    c*=sube(tLuz,tLuz,uv,medio,z).rgb;
-    if(haySSR>0.&&z<220.){ vec4 r=sube(tReflejo,tLuz,uv,medio,z); c=c*(1.-r.a)+r.rgb; }
+    // En el agua (alfa negativo, agua-reflejo.js) no: la oclusión ve el escalón entre la orla y lo hondo y dibujaba una raya negra en la costa.
+    c*=mix(vec3(1.),sube(tLuz,tLuz,uv,medio,z).rgb,smoothstep(-.3,0.,texture2D(tColor,uv).a));
+    if(haySSR>0.&&z<6000.){ vec4 r=sube(tReflejo,tLuz,uv,medio,z); c=c*(1.-r.a)+r.rgb; }
   }
   vec3 P=punto(uv,1.),D=mat3(viewInv)*P;
   float largo=length(P),t=min(z*largo,900.);
@@ -342,7 +355,7 @@ void main(){
   c=mix(c,texture2D(tBloom,uv).rgb*.2,bloomStrength) /* cinco niveles sumados */;
   c*=1.-.35*rim;
   c+=glint*.25*(1.+c);
-  if(rain>0.) c*=1.-.85*wiperBlade(vUv);
+  if(rain>0.&&cercaD<=0.) c*=1.-.85*wiperBlade(vUv);
   // Viñeta: medio punto de diafragma en la punta, nada en el centro.
   vec2 v=(vUv-.5)*vec2(aspect,1.)/length(vec2(aspect,1.))*2.;
   c*=1.-.2*smoothstep(.35,1.15,dot(v,v));
@@ -411,7 +424,7 @@ export class CinePost {
     this.colPass = pase(colShader, { tColor: v(post.color.texture), texel: v(new T.Vector2()) });
     this.luzPass = pase(luzShader, { escalaPx: v(1), rebote: v(1) });
     this.suave = pase(suaveShader, { tColor: v(null), dir: v(new T.Vector2()) });
-    this.refPass = pase(reflejoShader, { fuerza: v(1) });
+    this.refPass = pase(reflejoShader, { fuerza: v(1), ssrDesde: post.final.uniforms.ssrDesde, aguaHay: post.final.uniforms.aguaHay, tAgua: v(post.color.texture), aguaOlas: aguaUniforms.aguaOlas, aguaReloj: rainUniforms.rainTime });
     this.airePass = pase(aireShader);
     this.bajar = pase(bajar, { tColor: v(null), texel: v(new T.Vector2()) });
     this.subir = pase(subir, { tColor: v(null), tLow: v(null), texel: v(new T.Vector2()) });
@@ -419,7 +432,7 @@ export class CinePost {
     // Lo de las gotas y el limpiaparabrisas es el mismo texto; cambia el main.
     const cabeza = finalShader.slice(0, finalShader.lastIndexOf("void main(){"));
     this.final = pase(cabeza + finalMain, {
-      ...Object.fromEntries(["tColor", "tDepth", "exposure", "rain", "rainTime", "aspect", "speed"].map((k) => [k, f[k]])),
+      ...Object.fromEntries(["tColor", "tDepth", "exposure", "rain", "rainTime", "aspect", "speed", "cercaD", "vidrioH", "vidrioB", "vidrioO", "escoA", "escoR", "escoT"].map((k) => [k, f[k]])),
       tBloom: v(this.alta[0].texture),
       tLuz: v(this.luz[0].texture),
       tReflejo: v(this.ref.texture),

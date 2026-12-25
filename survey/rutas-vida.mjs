@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 import fs from "node:fs";
 const dir = process.env.CARPETA || "survey/cache/rutas-vida";
 fs.mkdirSync(dir, { recursive: true });
-const browser = await chromium.launch({ args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ args: process.env.GPU ? ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--enable-unsafe-swiftshader"] });
 try {
   const p = await browser.newPage({ viewport: { width: 1100, height: 620 } });
   p.on("pageerror", (e) => console.log("ERROR " + e.stack.split("\n").slice(0, 3).join(" | ")));

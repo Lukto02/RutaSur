@@ -21,7 +21,8 @@ export function detailHouse(house, chunk) {
   const { base, shop } = house,
     h = house.pared ?? house.h; // con techo de chapa o de teja, la pared es más baja que lo medido: las rejas asomaban
   // Sin puerta ni rejas de casa en relieve: locales, iglesias, escuelas y monoblocks (suburb.js).
-  if (h > 12 || (shop >= 0 && !house.sinVidriera) || house.church || house.school || house.block || house.roof?.[3] === 4) return;
+  // Tampoco en un galpón ni en un hospital: las rejas y las jambas quedaban encima de las persianas de chapa.
+  if (h > 12 || (shop >= 0 && !house.sinVidriera) || house.church || house.school || house.block || house.galpon || (house.institucion && house.uso !== "pisos") || house.roof?.[3] === 4) return;
   for (const frente of house.frentes || []) {
     const { a, b, c, d, len, ox: nx, oz: nz, seed, mirror, foot } = frente;
     // Local o planta baja de edificio, demasiado chico o largo, o con la foto de la calle encima.

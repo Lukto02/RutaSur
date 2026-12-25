@@ -8,10 +8,17 @@ import { chapaPropia, dibujaPatente, guardaPintura, ponCalcos, ponPintura, repos
 import { alaDe, FABRICA } from "./estetica.js";
 import { wheelMaterial } from "../vehiculos/models.js";
 import { Holgura } from "../fisica/ruedas.js";
+import { bajos, cola } from "../vehiculos/bajos.js";
+import { escapeDe, ESCAPES } from "../vehiculos/escapes.js";
+import { Aberturas } from "../vehiculos/aberturas.js";
+import { barre, escobillas, Motor, vidrio } from "../vehiculos/limpiaparabrisas.js";
+import { medida } from "../vehiculos/parabrisas.js";
+import { suma } from "../vehiculos/garaje.js";
 
 const BULONES = { hilux: 6, corolla: 5, furgon: 5 };
+suma(BULONES, "bulones");
 /** De la goma para adentro: qué parte del radio es llanta en la rueda del modelo, y el ancho de la cubierta. */
-function deFabrica(w) {
+export function deFabrica(w) {
   if (w.llanta) return w.llanta;
   const { position: p, rm } = w.geometry.attributes;
   let rim = 0, r = 0, h = 0;
@@ -55,6 +62,8 @@ export class Vestidor {
     m.bordes();
     yield;
     this.abajo();
+    yield;
+    this.ponPanza();
   }
   /** El alto del zócalo y hasta dónde llega el techo: sólo les hacen falta a los vinilos. */
   abajo() {
@@ -86,6 +95,46 @@ export class Vestidor {
     this.piezas = null;
     this.car.userData.piezas = null;
     this.car.userData.bocas = null;
+    this.panza = null;
+    this.aberturas?.dispose();
+    this.aberturas = new Aberturas({ nombre: model.name, model, real, molde: () => this.molde, chapaPropia, ancho: this.anchoDe(real.geometry) });
+  }
+  /** Cuánto sale la chapa sin los espejos. */
+  anchoDe(g) {
+    const p = g.attributes.position.array;
+    let x = 0;
+    for (let i = 0; i < p.length; i += 3) if (p[i + 1] < 0.6 * this.medidas.alto) x = Math.max(x, Math.abs(p[i]));
+    return x;
+  }
+  /** Los limpiaparabrisas, apoyados en el vidrio de este modelo. */
+  ponLimpia() {
+    const { model } = this;
+    this.limpia = null;
+    const V = (model.parabrisas ??= vidrio(this.molde, this.medidas.cuello) || false);
+    if (!V) return;
+    const g = escobillas(V, model.whiteUV);
+    barre(g, V, 0);
+    // pieza -1: no es chapa, no se forra con la cámara de adentro.
+    const m = new T.Mesh(reposo(g), chapaPropia(model, { pieza: -1 }));
+    m.frustumCulled = false; // la caja se midió acostados
+    m.receiveShadow = true;
+    this.real.add(m);
+    this.limpia = { m, V, motor: new Motor(), a: 0, W: medida(V, { ...g.userData.barrido, w0: model.cabina?.ancho ?? 0.65, w1: (model.cabina?.ancho ?? 0.65) * 0.86 }) };
+  }
+  /** Lo de abajo (bajos.js), una vez por modelo. Se dibuja sólo cuando la cámara puede verlo: desde el costado o desde arriba no cuesta nada. */
+  ponPanza() {
+    const { model } = this;
+    if (this.panza || !model?.wheels.length) return;
+    const m = (this.panza = new T.Mesh((model.bajos ||= reposo(bajos(this.molde, model.name, { uv: model.whiteUV }).geometria())), chapaPropia(model))),
+      g = m.geometry,
+      cuantos = g.attributes.position.count,
+      p = new T.Vector3();
+    m.receiveShadow = true;
+    m.userData.compartida = true; // de todos los autos de este modelo: car.js no la tira
+    // Por debajo del zócalo, en los ejes del auto: sirve igual volcado, en el elevador o con la cámara al ras.
+    m.onBeforeRender = (r, s, camara) => g.setDrawRange(0, m.worldToLocal(p.setFromMatrixPosition(camara.matrixWorld)).y < 0.42 ? cuantos : 0);
+    m.onAfterRender = () => g.setDrawRange(0, cuantos);
+    this.real.add(m);
   }
   /** e: lo elegido; aleron: el de la puesta a punto. barre: la pintura nueva se ve entrar de la trompa a la cola (`pinta`). vuela: la pieza que todavía viene en el
    * aire (`trae`); sinRuedas: las llantas cambian después. */
@@ -115,7 +164,7 @@ export class Vestidor {
     // Piezas.
     const cual = vuela === "ala" ? 0 : alaDe(e, aleron), E = vuela && vuela !== "ala" ? { ...e, [vuela]: FABRICA[vuela] } : e;
     this.suelta();
-    if (cambia("piezas", [E.labio, E.faldon, E.difusor, cual, E.toma, E.cano, E.patente.length])) this.arma(E, cual), nuevos.push("piezas");
+    if (cambia("piezas", [E.labio, E.faldon, E.difusor, cual, E.toma, E.cano, E.patente.length, E.auxiliares, E.barrero, E.portaequipaje, E.enganche])) this.arma(E, cual), nuevos.push("piezas");
     if (vuela) this.trae(vuela, aleron);
     const p = E.patente || vuela === "patente" ? this.molde.patentes : [],
       d = p.find((q) => q.s < 0), t = p.find((q) => q.s > 0);
@@ -155,8 +204,8 @@ export class Vestidor {
     const v = this.vuelo;
     if (!v) return;
     const { k } = v.userData, lateral = k === "cano" && this.e.cano === 3;
-    v.position.set(lateral ? 0.6 * x : 0, { ala: 0.55, toma: 0.5 }[k] * x || 0, k === "labio" ? -0.7 * x : k === "difusor" || (k === "cano" && !lateral) || k === "ala" ? 0.6 * x : 0);
-    v.scale.set(k === "faldon" ? 1 + 0.55 * x : 1, 1, k === "patente" ? 1 + 0.16 * x : 1);
+    v.position.set(lateral ? 0.6 * x : 0, { ala: 0.55, toma: 0.5, portaequipaje: 0.6 }[k] * x || 0, k === "labio" || k === "auxiliares" ? -0.7 * x : k === "difusor" || k === "enganche" || (k === "cano" && !lateral) || k === "ala" ? 0.6 * x : 0);
+    v.scale.set(k === "faldon" || k === "barrero" ? 1 + 0.55 * x : 1, 1, k === "patente" ? 1 + 0.16 * x : 1);
   }
   arma(e, cual) {
     const { real, model, car } = this;
@@ -165,9 +214,10 @@ export class Vestidor {
       this.piezas.geometry.dispose();
       this.piezas = null;
     }
-    car.userData.bocas = null;
-    if (e.labio || e.faldon || e.difusor || cual || e.toma || e.cano || e.patente) {
-      const { malla, bocas, de } = arma(this.molde, e, { uv: model.whiteUV, cuello: this.medidas.cuello, cual }),
+    let suyas = null;
+    const dePunta = !e.cano && ESCAPES[model.name] && !ESCAPES[model.name].trae;
+    if (dePunta || e.labio || e.faldon || e.difusor || cual || e.toma || e.cano || e.patente || e.auxiliares || e.barrero || e.portaequipaje || e.enganche) {
+      const { malla, bocas, de } = arma(this.molde, e, { uv: model.whiteUV, cuello: this.medidas.cuello, cual, tambien: dePunta ? (m) => cola(m, model.name) : null }),
         m = (this.piezas = new T.Mesh(reposo(malla.geometria()), chapaPropia(model))),
         w = m.geometry.attributes.reposo.array;
       // La toma sigue el vinilo del capó también en los costados.
@@ -175,8 +225,12 @@ export class Vestidor {
       m.castShadow = m.receiveShadow = true;
       m.userData.de = de; // con qué pieza de la chapa se van al soltarse (chapa.js)
       real.add(m);
-      car.userData.bocas = bocas;
+      suyas = bocas;
     }
+    // Por dónde sale el escape, siempre: el elegido o el de fábrica (escapes.js). `bocas` es lo que lee main.js.
+    car.userData.escape = escapeDe(model.name, suyas, e.cano);
+    car.userData.bocas = car.userData.escape.bocas;
+    U.sinCano.value = e.cano ? 1 : 0;
     car.userData.piezas = this.piezas;
   }
   /** Discos y calipers a la vista antes de sacar las ruedas: con la llanta de fábrica no se dibujan. */
@@ -226,10 +280,36 @@ export class Vestidor {
     this.previa = { model, h };
     return (this.holgura = h);
   }
-  /** Una vez por cuadro. */
-  anda(noche, sombra) {
+  /** El capó y las puertas en el taller, de 0 (cerrado) a 1. */
+  abre(capo, puerta) {
+    const A = this.aberturas;
+    if (!A) return;
+    A.pone("capo", capo);
+    A.pone("puertaI", puerta);
+    A.pone("puertaD", puerta);
+  }
+  /** Una vez por cuadro. prep: cuánto se tocó el motor (tune.js), que se ve al levantar el capó. */
+  anda(noche, sombra, { prep = 0, dt = 0, lluvia = 0, lejos = 0, v = 0 } = {}) {
+    const sueltas = this.car.userData.chapa?.sueltas;
+    if (this.aberturas) {
+      // El peor golpe de trompa: con eso salta el capó, y andando se hamaca.
+      let hondo = 0;
+      for (const g of this.car.userData.chapa?.golpes || []) if (!g.tipo && g.nz > 0.6) hondo = Math.max(hondo, g.d);
+      this.aberturas.prep = prep;
+      this.aberturas.anda({ piezas: this.piezas, sinCapo: !!sueltas?.has("capo"), hondo, dt, v });
+    }
+    const L = this.limpia;
+    if (L && (L.m.visible = lejos < 60)) {
+      const a = L.motor.anda(dt, lluvia);
+      if (a !== L.a) barre(L.m.geometry, L.V, (L.a = a));
+    }
+    U.auxK.value = this.e.auxiliares ? Math.max(0, Math.min(1, 1.6 * noche - 0.2)) : 0;
     if (!this.brillo.visible) return;
-    const k = 0.2 + 0.5 * noche, p = this.pulso ?? 1;
+    this.reloj = (this.reloj || 0) + dt;
+    const t = this.reloj,
+      // Respira despacio, o titila como un tubo viejo de cartel.
+      modo = this.e.neon === 2 ? 0.55 + 0.45 * Math.sin(t * 1.9) : this.e.neon === 3 ? (Math.sin(t * 23) + Math.sin(t * 37.7) > 1.25 ? 0.25 : 1) : 1,
+      k = 0.2 + 0.5 * noche, p = (this.pulso ?? 1) * modo;
     this.brillo.position.y = sombra.position.y + 0.004;
     this.brillo.material.color.copy(this.luz).multiplyScalar(1.5 * k * p);
     U.neonK.value.set(this.luz.r, this.luz.g, this.luz.b).multiplyScalar(0.8 * k * p);

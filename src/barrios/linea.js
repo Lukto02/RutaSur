@@ -9,6 +9,7 @@ export const lineaDe = (capital) => (capital ? 2.76 : 2.96);
 // Hasta dónde se mira hacia adentro de la manzana.
 const HONDO = 17,
   OCHAVA = 3,
+  DERECHO = 0.6, // m que se puede apartar un cruce de la recta de su calle: nudos.js lo corre hasta el vértice de la otra
   VEREDA = 2.4, // lo que tiene que quedar libre entre el cordón de cualquier calle y una pared nueva
   CELDA = 32;
 const CALLES = new Set(["minor", "tertiary", "secondary", "primary"]);
@@ -137,6 +138,60 @@ export function aPie(vias) {
 }
 
 /**
+ * Los tramos que son la misma calle: { tramo → el primero de los suyos }. nudos.js le pone un vértice a cada cruce y la calle llega en cuadras;
+ * antes venía de corrido. Se juntan los que siguen derecho en un cruce (cuatro brazos o más), con la misma clase y el mismo ancho: van para el
+ * mismo lado, así que la mano izquierda de uno es la del otro.
+ */
+export function deCorrido(calles) {
+  const nudo = (x, z) => Math.round(x * 20) + "," + Math.round(z * 20),
+    en = new Map(),
+    de = new Map();
+  for (const r of calles) for (const k of [nudo(r[0], r[1]), nudo(r[2], r[3])]) en.has(k) ? en.get(k).push(r) : en.set(k, [r]);
+  for (const primero of calles) {
+    if (de.has(primero)) continue;
+    de.set(primero, primero);
+    // Para adelante y para atrás. Contra la recta entera, no contra el último: una curva hecha de a poco no es la misma cuadra.
+    for (const fin of [2, 0]) {
+      const [a, b] = [primero[2 - fin], primero[3 - fin]];
+      for (let r = primero; r; ) {
+        const [x, z] = [r[fin], r[fin + 1]],
+          brazos = en.get(nudo(x, z));
+        r = brazos.length > 3 && brazos.find((o) => {
+          if (de.has(o) || o[5] !== primero[5] || Math.abs(o[4] - primero[4]) > 0.05 || nudo(o[2 - fin], o[3 - fin]) !== nudo(x, z)) return false;
+          const [u, v] = [o[fin], o[fin + 1]],
+            l = Math.hypot(u - a, v - b);
+          return (x - a) * (u - x) + (z - b) * (v - z) > 0 && Math.abs((x - a) * (v - b) - (z - b) * (u - a)) < DERECHO * l;
+        });
+        if (r) de.set(r, primero);
+      }
+    }
+  }
+  return de;
+}
+
+/**
+ * ¿Es un frente continuo? De metros de vereda (vale), con pared a menos de 13 m (hay), ya sobre la línea (enLinea), pisos de esas paredes y lo
+ * construido alrededor (cov). Casi llena y, afuera de la Capital, con la mayoría ya sobre la línea (o de edificios).
+ */
+function continuo({ vale, hay, enLinea, pisos, cov }, capital) {
+  if (!vale || !hay) return false;
+  // Donde hay torres no quedan manzanas peladas: el satélite sólo vio las altas y Mar del Plata salía de prismas sueltos en el pasto.
+  // Tienen que estar cerca de la línea: las de un complejo (Lugano, Fuerte Apache) están adentro del parque.
+  if (pisos > 4 && hay / vale > 0.2 && enLinea / hay > 0.25) return true;
+  if (cov < (capital ? 0.22 : 0.3)) return false;
+  return capital ? hay / vale > 0.25 : hay / vale > 0.45 && (enLinea / hay > 0.45 || (pisos > 2.6 && cov > 0.42));
+}
+
+/** Dos medidas en una: los metros se suman; los pisos van por metro con pared y lo construido, por metro de vereda. */
+const sumar = (a, b) => ({
+  vale: a.vale + b.vale,
+  hay: a.hay + b.hay,
+  enLinea: a.enLinea + b.enLinea,
+  pisos: (a.pisos * a.hay + b.pisos * b.hay) / (a.hay + b.hay || 1),
+  cov: (a.cov * a.vale + b.cov * b.vale) / (a.vale + b.vale || 1),
+});
+
+/**
  * Cierra los frentes de una tesela. De a pasos (yield) para repartirlo entre cuadros.
  * - calle(x, z, pad, ignorar): la calle que pasa a menos de pad, o nada (`overlaps` de world.js).
  * - uso(x, z): "libre" (plaza, vía, agua, un lugar hecho a mano: no se toca), "predio" (escuela, hospital, club: el
@@ -181,16 +236,34 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
     for (let u = -1; u <= 1; u++) for (let w = -1; w <= 1; w++) s += masa.get(Math.floor(x / 50) + u + "," + (Math.floor(z / 50) + w)) || 0;
     return s / 22500;
   };
-  const tocadas = new Set();
-  for (const r of calles) {
-    const [x, z, u, w, ancho, clase] = r,
-      L = Math.hypot(u - x, w - z);
-    if (!CALLES.has(clase) || L < 9 || r.bridge || r.ramp || r.start || r.end || r.private || r.dirt || r.foso || r.quinta) continue;
-    const dx = (u - x) / L,
-      dz = (w - z) / L;
-    for (const s of [-1, 1]) {
+  const tocadas = new Set(),
+    turnoDe = new Map(), // casa → cuándo se tocó por última vez
+    enteras = new Map(); // calle → sus cuadras
+  for (const [r, primero] of deCorrido(calles)) enteras.has(primero) ? enteras.get(primero).push(r) : enteras.set(primero, [r]);
+  // De a una calle y una mano: se miden todas sus cuadras y después se cierran, cada una si alcanza sola o si alcanza la calle. Mirando cuadra por
+  // cuadra, en Mar del Plata quedaban abiertas 303 que de corrido se cerraban. Una calle por vez, y no todas medidas al principio: lo que
+  // cerró la transversal en la esquina cuenta para ésta. Por lo mismo, al final se mira otra vez lo que quedó abierto: si no, dependía de qué
+  // calle venía primero. Lo cerrado conserva su primera medida, para que media avenida cerrada no arrastre a la otra media.
+  let turno = 0;
+  const tocar = (h) => (tocadas.add(h), turnoDe.set(h, ++turno));
+  const manos = [...enteras.values()].flatMap((cuadras) => [-1, 1].map((s) => ({ cuadras, s, medidas: new Map(), cerradas: new Set(), cierres: new Map() })));
+  for (const vuelta of [0, 1]) for (const { cuadras, s, medidas, cerradas, cierres } of manos) {
+    if (vuelta && cerradas.size === medidas.size) continue;
+    let calleEntera = { vale: 0, hay: 0, enLinea: 0, pisos: 0, cov: 0 };
+    for (const cerrar of [false, true]) for (const r of cuadras) {
+      const [x, z, u, w, ancho, clase] = r,
+        L = Math.hypot(u - x, w - z);
+      if (!CALLES.has(clase) || L < 9 || r.bridge || r.ramp || r.start || r.end || r.private || r.dirt || r.foso || r.quinta) continue;
+      const dx = (u - x) / L,
+        dz = (w - z) / L;
       yield;
       if (r.facing?.[s < 0 ? 0 : 1] || r.island === s) continue;
+      const medida = medidas.get(r);
+      if (cerradas.has(r)) {
+        if (!cerrar) calleEntera = sumar(calleEntera, medida);
+        continue;
+      }
+      if (cerrar && !(medida && (!medida.vale || continuo(medida, capital) || continuo(calleEntera, capital)))) continue;
       const P = (t, o) => [x + t * dx - s * (ancho / 2 + o) * dz, z + t * dz + s * (ancho / 2 + o) * dx],
         T = ([a, b]) => (a - x) * dx + (b - z) * dz,
         O = ([a, b]) => s * ((b - z) * dx - (a - x) * dz) - ancho / 2;
@@ -204,6 +277,11 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
           const [a, b] = P(t, o);
           for (const h of grilla.get(Math.floor(a / CELDA) + "," + Math.floor(b / CELDA)) || []) cerca.add(h);
         }
+      // En la segunda mirada, lo que no tiene cerca ninguna casa tocada desde entonces mide lo mismo.
+      if (!cerrar && medida && ![...cerca].some((h) => turnoDe.get(h) > medida.turno)) {
+        calleEntera = sumar(calleEntera, medida);
+        continue;
+      }
       // Lo primero que se encuentra desde la calle en cada metro.
       const mirar = () => {
         const fondo = new Float64Array(n + 1).fill(99),
@@ -224,23 +302,26 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
       };
       let { fondo, quien } = mirar();
       // Donde no hay frente: la transversal con su vereda, o lo que no es de casas.
-      const cierre = new Uint8Array(n + 1);
+      // Es siempre lo mismo: se pregunta una vez por cuadra.
+      let cierre = cierres.get(r);
+      if (!cierre) {
+        cierres.set(r, (cierre = new Uint8Array(n + 1)));
+        for (let t = 0; t <= n; t++) {
+          const [a, b] = P(t, LINEA + 0.3);
+          if (!adentro(a, b) || calle(a, b, 2.85, r)) cierre[t] = 1;
+          else {
+            const que = uso(...P(t, 7)) || uso(a, b);
+            if (que) cierre[t] = que === "predio" ? 2 : 1;
+          }
+        }
+      }
       let vale = 0,
         hay = 0,
         enLinea = 0,
         pisos = 0;
       const alturas = [];
       for (let t = 0; t <= n; t++) {
-        const [a, b] = P(t, LINEA + 0.3);
-        if (!adentro(a, b) || calle(a, b, 2.85, r)) {
-          cierre[t] = 1;
-          continue;
-        }
-        const que = uso(...P(t, 7)) || uso(a, b);
-        if (que) {
-          cierre[t] = que === "predio" ? 2 : 1;
-          continue;
-        }
+        if (cierre[t]) continue;
         vale++;
         if (fondo[t] < 13) {
           hay++;
@@ -249,18 +330,17 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
           if (t % 3 === 0) alturas.push(quien[t].h);
         }
       }
+      if (!cerrar) {
+        const m = { vale, hay, enLinea, pisos: pisos / (hay || 1), cov, turno };
+        medidas.set(r, m);
+        calleEntera = sumar(calleEntera, m);
+        continue;
+      }
+      cerradas.add(r);
       if (!vale) {
         rejas();
         continue;
       }
-      pisos /= hay || 1;
-      // Cuadra de frente continuo: casi llena y, afuera de la Capital, con la mayoría ya sobre la línea (o de edificios).
-      // Donde hay torres no quedan manzanas peladas: el satélite sólo vio las altas y Mar del Plata salía de prismas sueltos en el pasto.
-      // Tienen que estar cerca de la línea: las de un complejo (Lugano, Fuerte Apache) están adentro del parque.
-      const torres = pisos > 4 && hay / vale > 0.2 && enLinea / (hay || 1) > 0.25;
-      if (cov < (capital ? 0.22 : 0.3) && !torres) continue;
-      const firme = torres || (capital ? hay / vale > 0.25 : hay / vale > 0.45 && (enLinea / (hay || 1) > 0.45 || (pisos > 2.6 && cov > 0.42)));
-      if (!firme) continue;
       const lim = capital ? 9 : cov > 0.45 ? 6 : 3.5;
       // 1. Cada casa a la línea: se corre su pared del frente, la que está sobre la vereda para atrás y la hundida para adelante.
       for (const h of new Set(quien)) {
@@ -287,10 +367,10 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
         let libre = true;
         for (let t = Math.ceil(a); t <= c && libre; t++) if (t >= 0 && t <= n && (cierre[t] || (quien[t] !== h && fondo[t] < o - 0.3))) libre = false;
         if (!libre) continue;
-        h.original ||= h.vertices.map((p) => [...p]);
+        (h.previas ||= []).push(h.vertices.map((p) => [...p]));
         for (let k = 0; k < v.length; k++)
           if (k === k0 || k === k1 || v[k][1] < LINEA) h.vertices[k] = P(v[k][0], LINEA);
-        tocadas.add(h);
+        tocar(h);
       }
       // 2. Tramos ocupados de la línea y huecos entre uno y otro.
       const frentes = [];
@@ -313,9 +393,9 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
         const k = f.m[punta],
           p = f.h.vertices[k];
         if (Math.abs(O(p) - LINEA) > 0.05) return false;
-        f.h.original ||= f.h.vertices.map((p) => [...p]);
+        (f.h.previas ||= []).push(f.h.vertices.map((p) => [...p]));
         f.h.vertices[k] = P(t, LINEA);
-        tocadas.add(f.h);
+        tocar(f.h);
         return true;
       };
       let ult = { a: -1, b: 0, borde: 1 };
@@ -365,7 +445,7 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
             [cx, cz] = medio(p);
           const h = { vertices: p, x: cx, z: cz, h: f * 3.1 + 0.4, area: Math.abs(superficie(p)), coverage: cov, known: true, relleno: true, towers: false };
           casas.push(h);
-          tocadas.add(h);
+          tocar(h);
           cerca.add(h);
           anotar(h);
         });
@@ -388,7 +468,7 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
     }
   }
   // Red: ninguna pared nueva o corrida puede quedar en la vereda ni en la calzada de otra calle (cruces en diagonal, bocas de
-  // peatonal, calles que se angostan). La casa corrida vuelve a donde estaba; lo que se agregó se saca.
+  // peatonal, calles que se angostan). La casa corrida vuelve a donde estaba sana; lo que se agregó se saca.
   const pisa = (v, pad) => {
     for (let k = 0; k < v.length; k++) {
       const [a, b] = v[k],
@@ -402,12 +482,18 @@ export function* cerrarFrentes(entrada, calles, { calle, uso = () => null, adent
   for (const h of tocadas) {
     yield;
     if (!pisa(h.vertices, VEREDA)) continue;
+    // En una esquina la corren dos calles: si la segunda la metió en la vereda, vale lo que había hecho la primera.
+    const sana = h.previas?.findLast((v) => !pisa(v, VEREDA));
+    if (sana) {
+      h.vertices = sana;
+      continue;
+    }
     if (h.relleno) sobran.add(h);
-    else if (h.original) h.vertices = h.original;
-    delete h.original;
+    else if (h.previas) h.vertices = h.previas[0];
+    delete h.previas;
     tocadas.delete(h);
   }
-  for (const h of tocadas) delete h.original;
+  for (const h of tocadas) delete h.previas;
   if (sobran.size) casas.splice(0, casas.length, ...casas.filter((h) => !sobran.has(h)));
   for (let k = lotes.length - 1; k >= 0; k--) if (pisa(lotes[k].p, VEREDA)) lotes.splice(k, 1);
   // 3. La ochava: la punta que da a dos calles se corta a 45°.

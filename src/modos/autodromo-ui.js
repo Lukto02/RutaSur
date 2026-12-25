@@ -61,10 +61,10 @@ export class Autodromos {
     this.say = say;
   }
   /** Cada cuadro, después de mover el auto. piso(x, z): el terreno. */
-  tick(dt, p, world, piso, ver = true) {
+  tick(dt, p, world, piso, ver = true, rally = null) {
     for (const q of world.pistas || []) this.crono.sumar(q.datos);
     this.crono.tick(dt, { p, world, say: this.say });
-    this.fantasma.mostrar(ver ? this.crono.ghost : null, piso);
+    this.fantasma.mostrar(ver ? rally?.ghost || this.crono.ghost : null, piso); // el mismo para los tramos de rally
   }
   /** El tablero: 11 veces por segundo alcanza. */
   hud() {

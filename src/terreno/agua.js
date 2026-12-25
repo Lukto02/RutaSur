@@ -11,6 +11,7 @@
 //   mapa trae unos 31 m de la vecina: con ese tope las dos teselas dan lo mismo en el borde).
 // - el nivel de cada cuerpo de agua: sale del modelo de elevación, que tiene el agua aplanada. En el borde de la tesela
 //   se mide sólo con lo que ven las dos (el terreno sobre la línea del borde), así coinciden, y adentro se reparte.
+import { deLaFoto } from "./agua-foto.js";
 import { rasterize } from "./relieve.js";
 import { NIVEL } from "../centro/centro.js";
 
@@ -215,8 +216,31 @@ export class CampoAgua {
         for (let k = 1; k < r.length; k++) s += r[k - 1][0] * r[k][1] - r[k][0] * r[k - 1][1];
         p.area = Math.max(p.area, Math.abs(s) / 2);
       }
+      // Para el color y el oleaje: el pedazo que ve cada tesela mide distinto y un mismo lago cambiaba de aspecto en el borde. Lo que
+      // el mapa corta cuenta como grande, igual en las dos.
+      const cortado = p.rings.some((r) => r.some(([x, z], k) => k && recorte(...r[k - 1], x, z, X, Z, S)));
+      p.vista = cortado ? Math.max(p.area, 1.4e6) : p.area;
+      p.como = p.cls;
     }
+    // Una laguna partida en pedazos pegados es una sola, y un pedazo de "lago" pegado a un río mucho más grande es ese río: en
+    // Formosa el Paraguay tenía un corte recto entre marrón y verde.
+    const pegadas = new Map(),
+      quieto = (p) => p.cls !== "ocean" && p.cls !== "river" && p.cls !== "canal" && p.cls !== "stream";
+    polys.forEach((p, k) => {
+      const c = this.raiz[k + 1],
+        v = pegadas.get(c) || { quieta: 0, rio: 0, vista: 0 };
+      pegadas.set(c, v);
+      if (quieto(p)) (v.quieta += p.area), (v.vista = Math.max(v.vista, p.vista));
+      else if (p.cls === "river") v.rio = Math.max(v.rio, p.area);
+    });
+    polys.forEach((p, k) => {
+      if (!quieto(p)) return;
+      const v = pegadas.get(this.raiz[k + 1]);
+      p.vista = Math.max(v.quieta, v.vista);
+      if (v.quieta < v.rio * 0.25) p.como = "river";
+    });
     if (urban) this.murallones(urban);
+    this.tiras();
     yield true;
     // 5. Niveles. En la mezcla con el centro porteño (centro.js) salen del terreno de verdad y se mezclan al leerlos: el
     // río es plano y el suelo de la mezcla no.
@@ -242,6 +266,27 @@ export class CampoAgua {
       for (let j = Math.max(0, Math.floor((Math.min(az, bz) - z0) / g) - r); j <= Math.min(N - 1, Math.ceil((Math.max(az, bz) - z0) / g) + r); j++)
         for (let i = Math.max(0, Math.floor((Math.min(ax, bx) - x0) / g) - r); i <= Math.min(N - 1, Math.ceil((Math.max(ax, bx) - x0) / g) + r); i++)
           this.muro[j * N + i] = 1;
+    }
+  }
+  /** Escolleras: las tiras de tierra de menos de 18 m con mar de los dos lados. Cada tramo de orilla, con el ancho de la tira. */
+  tiras() {
+    const { x0, z0, g, polys } = this;
+    this.escolleras = [];
+    this.piedra = null;
+    for (const o of this.orillas) {
+      const [ax, az, bx, bz, nx, nz, k] = o,
+        mx = (ax + bx) / 2,
+        mz = (az + bz) / 2;
+      if (polys[k - 1].cls !== "ocean") continue;
+      let ancho = 0;
+      for (let w = g; w <= 18 && !ancho; w += 1.5) if (this.en1(this.id, mx + nx * w, mz + nz * w)) ancho = w;
+      if (!ancho) continue;
+      this.escolleras.push([...o, ancho]);
+      this.piedra ??= new Uint8Array(N * N);
+      const r = 4;
+      for (let j = Math.max(0, Math.floor((Math.min(az, bz) - z0) / g) - r); j <= Math.min(N - 1, Math.ceil((Math.max(az, bz) - z0) / g) + r); j++)
+        for (let i = Math.max(0, Math.floor((Math.min(ax, bx) - x0) / g) - r); i <= Math.min(N - 1, Math.ceil((Math.max(ax, bx) - x0) / g) + r); i++)
+          this.piedra[j * N + i] = 1;
     }
   }
   /** Valor de una máscara en el nudo más cercano. */
@@ -430,8 +475,26 @@ export class CampoAgua {
   /** Cuánto sobresale la tierra a `m` metros de la orilla: un lomo de medio metro (con murallón, 1,3 m) que se pierde
    * después de los 8 m. Sin él, donde el modelo da la tierra más baja que el agua, el espejo quedaba en el aire. */
   lomo(m, x, z) {
-    const w = this.lee(this.muro, x, z);
-    return Math.min((0.3 + 0.9 * w) * m, 0.45 + 0.85 * w) - Math.max(0, m - 8) * 0.12;
+    const w = this.lee(this.muro, x, z),
+      a = this.arena(x, z);
+    // En la playa sube de a poco (7 %): ahí va y viene la ola. Con el lomo de 30 % el agua terminaba contra un escalón.
+    return Math.min((0.3 + 0.9 * w - 0.23 * a) * m, 0.45 + 0.85 * w) - Math.max(0, m - 8 - 6 * a) * 0.12;
+  }
+  /** Cuánto de playa tiene la orilla (0 a 1): la arena del mapa, y la costa del mar sin murallón. */
+  arena(x, z) {
+    const libre = 1 - this.lee(this.muro, x, z);
+    if (this.tendido(x, z) < 0.2) return libre;
+    if (!this.playa || !libre) return 0;
+    // El balneario del mapa termina en el agua, medio metro acá y medio allá: en la orilla vale lo que hay 5 m tierra adentro.
+    let a = this.lee(this.playa, x, z);
+    const s = this.orilla(x, z);
+    if (a < 1 && s > -5 && s < TOPE - 6) {
+      const u = this.orilla(x + 2, z) - this.orilla(x - 2, z),
+        v = this.orilla(x, z + 2) - this.orilla(x, z - 2),
+        L = Math.hypot(u, v);
+      if (L > 0.5) a = Math.max(a, this.lee(this.playa, x - (u / L) * (s + 5), z - (v / L) * (s + 5)));
+    }
+    return Math.min(libre, a);
   }
   /** Terreno para las calles: el dato, y cerca del agua nunca más bajo que ella (un terraplén que la cruza va encima). */
   piso(x, z, h) {
@@ -450,7 +513,7 @@ export class CampoAgua {
     const muro = this.lee(this.muro, x, z);
     // El fondo: contra un murallón, a pique; en el mar abierto y la playa, tendido.
     const canal = this.canal(x, z) && muro;
-    if (s >= 0) return Math.min(h, L - Math.min(canal ? HILO : HONDO, (this.tendido(x, z) + 1.5 * muro) * s));
+    if (s >= 0) return Math.min(h, L - Math.min(canal ? HILO : HONDO - (HONDO - 0.6) * smooth(9, 17, s) * this.cantos(x, z) * (1 - muro), (this.tendido(x, z) + 1.5 * muro) * s));
     const m = -s,
       bajo = L + this.lomo(m, x, z);
     if (h <= bajo) return bajo;
@@ -458,10 +521,25 @@ export class CampoAgua {
     const arena = this.lee(this.playa, x, z);
     return bajo + (h - bajo) * smooth(0, canal ? 0.7 : 7 + 18 * arena - 5 * (1 - arena) * muro, m);
   }
+  /** El río con polígono que pasa por (x, z) baja entre piedras (relieve.js, setWaterways): k, de 0 a 1. */
+  pedregoso(x, z, k) {
+    const p = this.polys[this.en1(this.who, x, z) - 1];
+    if (p && p.cls === "river" && !p.hondo) p.piedra = Math.max(p.piedra || 0, k);
+  }
+  /** Cuánto de río pedregoso tiene el agua más cercana. En el borde de la tesela, nada: la vecina puede no verlo. */
+  cantos(x, z) {
+    const k = this.polys[this.en1(this.who, x, z) - 1]?.piedra;
+    return k ? k * smooth(0, 60, Math.min(x - this.X, this.X + this.S - x, z - this.Z, this.Z + this.S - z)) : 0;
+  }
   /** Si el agua más cercana es un canal de piedra (encauzado). */
   canal(x, z) {
     const k = this.en1(this.who, x, z);
     return !!k && !!this.polys[k - 1].hondo;
+  }
+  /** Cuánto de la arena de la orilla es canto rodado: `zona` (lo que da pedregal en el lugar) en los lagos y ríos, nada en el mar. */
+  canto(x, z, zona) {
+    const p = zona && this.polys[this.en1(this.who, x, z) - 1];
+    return p && p.cls !== "ocean" ? zona : 0;
   }
   /** Lo que pinta el piso (world.js): [arena, humedad], de 0 a 1. El mar sin playa en el mapa lleva una franja angosta. */
   pinta(x, z) {
@@ -469,8 +547,10 @@ export class CampoAgua {
     let arena = this.lee(this.playa, x, z);
     if (s <= -TOPE) return [arena, 0];
     if (arena < 1 && s > -14 && this.tendido(x, z) < 0.2) arena = Math.max(arena, (1 - this.lee(this.muro, x, z)) * (1 - smooth(5, 14, -s)));
-    // Contra un murallón no hay barro: la vereda y el pasto llegan hasta la pared.
-    return [arena, (1 - smooth(1, 14, -s)) * (1 - this.lee(this.muro, x, z))];
+    else if (arena < 1 && s > -5) arena = Math.max(arena, this.arena(x, z));
+    // Contra un murallón no hay barro: la vereda y el pasto llegan hasta la pared. En la playa lo mojado lo dibuja la orla
+    // (agua-vista.js), que sigue a la ola: por vértice, cada 4 a 16 m, eran manchas borrosas.
+    return [arena, (1 - smooth(1, 14, -s)) * (1 - this.lee(this.muro, x, z)) * (1 - 0.9 * this.arena(x, z))];
   }
   /** Pendiente del fondo al entrar al agua. */
   tendido(x, z) {
@@ -496,7 +576,13 @@ export function aguaEn(campo, suelo, x, z, cursos) {
         [bx, bz] = s.pts[k],
         L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1,
         t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
-      if (Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < s.half) nivel = Math.max(nivel ?? -Infinity, s.water[k - 1] + (s.water[k] - s.water[k - 1]) * t);
+      if (s.lecho) {
+        // Entre los brazos hay piedras secas.
+        const [a, w, b, v] = brazos(ax + (bx - ax) * t, az + (bz - az) * t, s.lecho[k - 1] + (s.lecho[k] - s.lecho[k - 1]) * t),
+          u = ((z - az) * (bx - ax) - (x - ax) * (bz - az)) / Math.sqrt(L2);
+        if (Math.abs(u - a) > w && Math.abs(u - b) > v) continue;
+      }
+      if (Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < (s.lecho ? 12 : s.half)) nivel = Math.max(nivel ?? -Infinity, s.water[k - 1] + (s.water[k] - s.water[k - 1]) * t);
     }
   if (nivel == null) return null;
   const hondo = nivel - suelo(x, z);
@@ -506,12 +592,12 @@ export function aguaEn(campo, suelo, x, z, cursos) {
 // Cómo es el mar en cada lugar de la costa: [lat, lon, color, oleaje, espuma, claridad]. Colores a ojo de fotos
 // aéreas; entre uno y otro se mezcla por distancia.
 const COSTA = [
-  [-34.3, -58.5, 0x6a5a40, 0.2, 0.06, 0],
-  [-34.6, -58.2, 0x6a5a40, 0.22, 0.08, 0],
-  [-35.0, -57.3, 0x625740, 0.3, 0.2, 0.05],
-  [-35.7, -56.9, 0x5a5c48, 0.5, 0.5, 0.1],
-  [-36.5, -56.7, 0x41564b, 0.85, 0.9, 0.2],
-  [-38.0, -57.5, 0x2a4d50, 1, 1, 0.3],
+  [-34.3, -58.5, 0x77654c, 0.2, 0.06, 0],
+  [-34.6, -58.2, 0x77654c, 0.22, 0.08, 0],
+  [-35.0, -57.3, 0x746549, 0.3, 0.2, 0.05],
+  [-35.7, -56.9, 0x686a51, 0.5, 0.5, 0.1],
+  [-36.5, -56.7, 0x4b6355, 0.85, 0.9, 0.2],
+  [-38.0, -57.5, 0x345a55, 1, 1, 0.3],
   [-38.9, -61.3, 0x34544c, 0.8, 0.9, 0.25],
   [-38.85, -62.2, 0x5a5842, 0.25, 0.1, 0],
   [-40.8, -65.0, 0x1d5561, 0.6, 0.6, 0.7],
@@ -522,17 +608,49 @@ const COSTA = [
   [-54.82, -68.3, 0x193b46, 0.35, 0.12, 0.45],
 ];
 const lineal = (hex) => [16, 8, 0].map((s) => (((hex >> s) & 255) / 255 + 0.055) / 1.055).map((v) => v ** 2.4);
+const PEDREGOSO = lineal(0x716a5a);
+let costaLineal = null; // COSTA con el color ya en lineal: se pide por cada vértice del agua de lejos
+/**
+ * El color de un lago o un río según la foto (agua-foto.js), sobre el de su región. El agua limpia sale casi negra en la foto y ahí manda la región; cuanto
+ * más clara, más trae en suspensión (la leche de los glaciares, el barro de Llancanelo o el Colhué Huapi) y más vale la foto.
+ */
+function conFoto(v, quieta, lat, lon, area) {
+  const chica = smooth(3e5, 2e6, area); // una laguna no toma el color del lago de al lado
+  if (!chica) return v;
+  const [r, g, b, w] = deLaFoto(quieta, lat, lon),
+    luz = 0.3 * r + 0.59 * g + 0.11 * b,
+    f = w * chica * smooth(quieta ? 14 : 22, quieta ? 50 : 62, luz);
+  if (!f) return v;
+  // La foto viene contrastada y verdosa: aclarada sin perder el tono, y con menos verde, da lo que se ve desde la orilla.
+  const sube = Math.min(1.8, (quieta ? 24 + 0.72 * luz : 20 + 0.62 * luz) / Math.max(1, luz)), // el juego la muestra más clara que el dato
+    c = [r * 1.08, g * 0.95, b * 1.08].map((s) => ((Math.min(255, s * sube) / 255 + 0.055) / 1.055) ** 2.4),
+    k = f * smooth(35, 95, luz);
+  return { ...v, color: v.color.map((a, n) => a + (c[n] - a) * f), claridad: v.claridad + (Math.min(v.claridad, 0.06) - v.claridad) * k };
+}
 /** { color (lineal), oleaje, espuma, claridad } del agua de clase `cls` en (lat, lon); area en m². */
 export function aspecto(cls, lat, lon, area = 0) {
+  const v = aspectoDeRegion(cls, lat, lon, area);
+  if (cls === "ocean" || cls === "stream" || cls === "canal" || (lat < -34.15 && lat > -35.6 && lon > -58.62 && lon < -56)) return v;
+  return conFoto(v, cls !== "river", lat, lon, area);
+}
+function aspectoDeRegion(cls, lat, lon, area) {
+  const v = aspectoDeLlanura(cls, lat, lon, area);
+  if (cls !== "river" && cls !== "stream") return v;
+  // Un río de piedras baja gris pardo, y no colorado como el Bermejo en la llanura: el de Jujuy parecía un camino de tierra.
+  // Los de las sierras de Córdoba bajan claros sobre la piedra: ésos quedan.
+  const k = lat > -36 && v.claridad < 0.3 ? pedregal(lat, lon) : 0;
+  return k ? { ...v, color: v.color.map((c, n) => c + (PEDREGOSO[n] - c) * k), claridad: v.claridad + (Math.max(v.claridad, 0.16) - v.claridad) * k } : v;
+}
+function aspectoDeLlanura(cls, lat, lon, area) {
   // El Plata está en el mapa dos veces: como río y como mar.
   const plata = lat < -34.15 && lat > -35.6 && lon > -58.62 && lon < -56;
   if (cls === "ocean" || (plata && cls === "river" && area > 1.5e6)) {
     const out = [0, 0, 0, 0, 0, 0];
     let w = 0;
-    for (const [a, o, hex, ...r] of COSTA) {
+    for (const [a, o, partes] of (costaLineal ??= COSTA.map(([a, o, hex, ...r]) => [a, o, [...lineal(hex), ...r]]))) {
       const q = 1 / ((a - lat) ** 2 + ((o - lon) * 0.78) ** 2 + 0.01) ** 2;
       w += q;
-      [...lineal(hex), ...r].forEach((v, k) => (out[k] += v * q));
+      for (let k = 0; k < 6; k++) out[k] += partes[k] * q;
     }
     for (let k = 0; k < 6; k++) out[k] /= w;
     return { color: out.slice(0, 3), oleaje: out[3], espuma: out[4], claridad: out[5] };
@@ -540,11 +658,102 @@ export function aspecto(cls, lat, lon, area = 0) {
   const quieta = cls !== "river" && cls !== "stream" && cls !== "canal",
     grande = smooth(2e5, 2e6, area),
     da = (hex, claridad, espuma = 0) => ({ color: lineal(hex), oleaje: quieta ? 0.12 + 0.3 * grande : 0.14 + 0.12 * grande, espuma, claridad });
-  if (lat < -36 && lon < -69.8) return quieta ? da(0x123c50, 0.8, 0.1 * grande) : da(0x265a5c, 0.8);
-  if (lat < -38.5) return da(quieta ? 0x2a4e52 : 0x31595a, 0.5);
-  if (lon > -61.5 && lat > -35.2) return quieta && area < 4e5 ? da(0x48452e, 0.1) : da(0x64523a, 0);
-  if (lat < -33.5 && lon > -65) return da(quieta ? 0x50543d : 0x574f37, 0.1);
+  // Los Andes del sur: azul profundo; más al sur (Argentino, Viedma, San Martín), turquesa lechoso de los glaciares. Los ríos, verdes.
+  if (lat < -36 && lon < -69.8) {
+    const hielo = lat < -46.5 && lon < -70.9;
+    return quieta ? (hielo && area > 1.5e6 ? da(0x3f8893, 0.3, 0.12 * grande) : da(0x123f55, 0.85, 0.1 * grande)) : hielo ? da(0x5f8f8e, 0.3) : da(0x24605f, 0.85);
+  }
+  if (lat < -38.5) return da(quieta ? 0x2a4e52 : 0x35605c, 0.5);
+  // Cuyo y el NOA de montaña: el agua de deshielo baja con barro y en los diques, donde se asienta, queda turquesa (Potrerillos).
+  if (lon < -67.8) return quieta ? da(0x1a525b, 0.5) : da(0x7a6a50, 0.08);
+  // Iberá: agua quieta y limpia, oscura por las plantas.
+  if (quieta && lat > -29.4 && lat < -27.2 && lon > -58.3 && lon < -56.2) return da(0x2b3426, 0.45);
+  // El Bermejo, el Pilcomayo y el Salado traen el sedimento de los Andes; en Misiones, la tierra colorada.
+  if (!quieta && lat > -30 && lon < -59.2) return da(0x8a6b48, 0);
+  if (!quieta && lat > -28.3 && lon > -56.4) return da(0x74573a, 0.05);
+  // El Paraná y los ríos del litoral: café con leche. Una laguna o un estanque, verde pardo.
+  if (lon > -61.5 && lat > -35.2) return quieta && area < 4e5 ? da(0x4f4d33, 0.1) : da(0x6a5b43, 0);
+  if (lat < -33.5 && lon > -65) return da(quieta ? 0x5a5f45 : 0x625a40, 0.1);
+  // Sierras de Córdoba y San Luis: diques verdes (San Roque) y ríos claros sobre arena.
+  if (lat < -29.5 && lon < -63.8 && lon > -66.5) return da(quieta ? 0x31493d : 0x4e5038, quieta ? 0.3 : 0.7);
   return da(quieta ? 0x2b4a45 : 0x565238, 0.35);
+}
+
+// Dónde empieza la piedra: [lat, lon] del pie de los Andes. Al oeste, los ríos bajan canto rodado y los lagos tienen la costa de piedras.
+const PIE = [[-21.5, -64.9], [-28, -65.1], [-29.5, -66.2], [-31.5, -67.9], [-33.5, -68.8], [-36, -69.2], [-38.5, -70.2], [-41, -70.7], [-46, -71], [-52, -71.6], [-53.5, -67.5], [-56, -67]];
+/** Cuánto de canto rodado hay en los cauces y las costas de (lat, lon), de 0 a 1: los Andes y su pie, y las sierras de Córdoba y San Luis. */
+export function pedregal(lat, lon) {
+  let k = 1;
+  while (k < PIE.length - 1 && lat < PIE[k][0]) k++;
+  const [a, p] = PIE[k - 1],
+    [b, q] = PIE[k],
+    pie = p + (q - p) * Math.min(1, Math.max(0, (lat - a) / (b - a))),
+    sierras = smooth(-66.2, -65.7, lon) * (1 - smooth(-64.6, -64.2, lon)) * smooth(-33.4, -32.9, lat) * (1 - smooth(-30.6, -30.2, lat));
+  return Math.max(1 - smooth(pie - 0.25, pie + 0.25, lon), 0.8 * sierras);
+}
+// Una suma de senos en metros del mundo: la misma en las dos teselas de un borde.
+const vaiven = (x, z, f, h) => 0.6 * Math.sin(x * f + 1.7 * Math.sin(z * f * 0.7 + h)) + 0.4 * Math.sin(z * f * 1.3 + 1.1 * Math.sin(x * f * 0.9 + 2 * h));
+/**
+ * El cauce de un río según cuánto de lecho de piedras tiene, k de 0 a 1: { w, d, R } (ancho y hondo como en CAUCES, y hasta dónde toca el
+ * terreno). Con 0 es el río de línea de siempre, así que un puente o una calle pegada no ven ningún cambio.
+ */
+export const cauceDe = (k) => {
+  const w = 10 + 14 * k,
+    d = 2 - 1.78 * k;
+  return { w, d, R: w / 2 + 1.5 * d + 6.5 };
+};
+/**
+ * Los brazos de agua de un río pedregoso en el punto (x, z) de su eje. [centro, medio ancho] del principal y del otro, que se junta con él,
+ * se abre y a veces se seca (medio ancho negativo). El centro, en metros a la derecha del eje. Angosto (k = 0), el agua lo llena.
+ */
+export function brazos(x, z, k) {
+  const m = cauceDe(k).w / 2,
+    a = vaiven(x, z, 1 / 43, 0.4),
+    b = vaiven(x, z, 1 / 31, 2.1),
+    c = vaiven(x, z, 1 / 57, 4.6);
+  return [k * m * 0.5 * a, m * (1 - k * (0.74 - 0.07 * b)), k * m * (0.62 * b - 0.15 * a), k * m * (0.02 + 0.17 * c)];
+}
+/** Distancia (m, hasta `tope`) de un punto a lo construido más cercano. tramos: [[x, z, u, v, medio ancho], ...]. */
+export function holgura(tramos, tope = 32) {
+  const G = 64,
+    celdas = new Map();
+  for (const t of tramos) {
+    const R = tope + t[4];
+    for (let a = Math.floor((Math.min(t[0], t[2]) - R) / G); a <= Math.floor((Math.max(t[0], t[2]) + R) / G); a++)
+      for (let b = Math.floor((Math.min(t[1], t[3]) - R) / G); b <= Math.floor((Math.max(t[1], t[3]) + R) / G); b++) {
+        const c = a * 65536 + b;
+        if (!celdas.has(c)) celdas.set(c, []);
+        celdas.get(c).push(t);
+      }
+  }
+  return (x, z) => {
+    let d = tope;
+    for (const [a, b, u, v, m] of celdas.get(Math.floor(x / G) * 65536 + Math.floor(z / G)) || []) {
+      const ex = u - a,
+        ez = v - b,
+        t = Math.min(1, Math.max(0, ((x - a) * ex + (z - b) * ez) / (ex * ex + ez * ez || 1)));
+      d = Math.min(d, Math.hypot(x - a - ex * t, z - b - ez * t) - m);
+    }
+    return d;
+  };
+}
+/**
+ * Cuánto de lecho ancho lleva un río de montaña en cada punto de su eje (null: ninguno). Se angosta de a poco antes de una calle, un puente, una
+ * casa o una vía, y en el borde de la tesela, que la vecina arma igual. El que corre encajonado casi todo el tiempo es un canal de ciudad.
+ * piedra: de 0 a 1; libre(x, z): `holgura`; adentro(x, z): metros hasta el borde de la tesela.
+ */
+export function lechoDe(pts, piedra, libre, adentro) {
+  const hay = pts.map(([x, z]) => libre(x, z)),
+    propios = hay.filter((_, k) => adentro(...pts[k]) > 0);
+  if (!propios.length || propios.filter((h) => h < 9).length > propios.length / 2) return null;
+  const { R } = cauceDe(0),
+    out = Float32Array.from(pts, (p, k) => piedra * Math.min(1, Math.max(0, (hay[k] - R - 0.5) / 6), Math.max(0, (adentro(...p) - 12) / 50)));
+  const paso = (a, b) => {
+    out[b] = Math.min(out[b], out[a] + Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]) / 50);
+  };
+  for (let k = 1; k < out.length; k++) paso(k - 1, k);
+  for (let k = out.length - 1; k > 0; k--) paso(k, k - 1);
+  return out;
 }
 
 /**
@@ -552,7 +761,8 @@ export function aspecto(cls, lat, lon, area = 0) {
  * veces más grandes adentro, sin grietas (cada celda sigue los vértices de sus vecinas más chicas). Pasa 6 m la orilla:
  * el corte contra la tierra lo hace el terreno, que ahí ya está más alto. ver(cls, x, z, area): `aspecto`.
  */
-const BORDE = -6;
+const BORDE = -6,
+  BORDE_PLAYA = -15; // hasta donde sube la ola más larga, y la arena mojada
 export function* mallaPasos(campo, ver) {
   const { d, who, raiz, polys, g, X, Z, S } = campo,
     W = CELDAS + 1,
@@ -571,7 +781,9 @@ export function* mallaPasos(campo, ver) {
         if (v < lo) lo = v;
         if (v > hi) hi = v;
       }
-    if (hi <= BORDE) continue;
+    if (hi <= BORDE_PLAYA) continue;
+    // La orla de la playa: se mira de a pedazos chicos, porque en uno grande la arena puede no tocar ninguna punta y quedaba cortada al ras.
+    if (hi <= BORDE && q <= 4 && ![0, 1, 2, 3, 4].some((k) => campo.arena(X + (i + (k < 4 ? (k & 1) * q : q / 2)) * g, Z + (j + (k < 4 ? (k >> 1) * q : q / 2)) * g))) continue;
     // Grande sólo donde todo es igual (lejos de la orilla).
     if (q === 1 || lo >= TOPE - 0.01 || (q === 2 && lo > 4) || (q === 4 && lo > 14)) {
       cells.push([i, j, q]);
@@ -592,7 +804,7 @@ export function* mallaPasos(campo, ver) {
     if (!c) {
       const p = polys[k - 1];
       c = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => {
-        const v = ver(p.cls, X + a * S, Z + b * S, p.area || 0);
+        const v = ver(p.como || p.cls, X + a * S, Z + b * S, p.vista || 0);
         return [v.oleaje, v.espuma, v.claridad, ...v.color];
       });
       vistas.set(k, c);
@@ -630,6 +842,85 @@ export function* mallaPasos(campo, ver) {
     if ((++n & 511) === 0) yield true;
   }
   return { position, agua, color, index };
+}
+
+/**
+ * Separa la malla del agua en dos: `hondo`, opaca, desde `corte` metros de la orilla para adentro, y `orla`, transparente, lo de
+ * la orilla y lo que moja la ola. Se pisan `junta` metros, donde la orla ya es opaca: no se ve dónde cambia. El corte es sobre la
+ * recta en que la distancia a la orilla vale `corte`, así que no tiene dientes. Los datos por vértice: { nombre: [arreglo, cuántos] }.
+ * dist(v): la distancia a la orilla del vértice v.
+ */
+export function* parteOrilla({ index, ...datos }, dist, corte, junta = 3) {
+  const nuevo = () => ({ index: [], datos: Object.fromEntries(Object.keys(datos).map((k) => [k, []])), n: 0, de: new Map() }),
+    hondo = nuevo(),
+    orla = nuevo(),
+    campos = Object.entries(datos);
+  const mete = (m, clave, a, b, f) => {
+    let v = m.de.get(clave);
+    if (v !== undefined) return v;
+    m.de.set(clave, (v = m.n++));
+    for (const [k, [src, c]] of campos) for (let q = 0; q < c; q++) m.datos[k].push(src[a * c + q] + (f ? (src[b * c + q] - src[a * c + q]) * f : 0));
+    return v;
+  };
+  for (let t = 0; t < index.length; t += 3) {
+    const v = [index[t], index[t + 1], index[t + 2]],
+      d = v.map(dist),
+      c = v.map((p) => corte(p));
+    if (Math.min(d[0] - c[0], d[1] - c[1], d[2] - c[2]) < junta) for (const p of v) orla.index.push(mete(orla, p, p));
+    // El triángulo contra el corte: queda un polígono de hasta cuatro puntas.
+    const poli = [];
+    for (let k = 0; k < 3; k++) {
+      const m = (k + 1) % 3,
+        a = d[k] - c[k],
+        b = d[m] - c[m];
+      if (a >= 0) poli.push(mete(hondo, v[k], v[k]));
+      if (a >= 0 !== b >= 0) {
+        // Siempre desde el vértice de número más chico: los dos triángulos que comparten el lado dan el mismo punto.
+        const [p, q, x, y] = v[k] < v[m] ? [v[k], v[m], a, b] : [v[m], v[k], b, a];
+        poli.push(mete(hondo, p + "," + q, p, q, x / (x - y)));
+      }
+    }
+    for (let k = 2; k < poli.length; k++) hondo.index.push(poli[0], poli[k - 1], poli[k]);
+    if ((t & 6143) === 0) yield true;
+  }
+  return { hondo: { index: hondo.index, ...hondo.datos }, orla: { index: orla.index, ...orla.datos } };
+}
+
+/**
+ * Para dónde y a cuánto corre el agua (m/s) en (x, z): el tramo de río más cercano del mapa, que viene dibujado aguas abajo. Contra
+ * la orilla corre menos. rios: [{ pts: [[x, z], ...] }]; devuelve una función que escribe en out y lo devuelve.
+ */
+export function corrientes(rios, campo) {
+  const S = [];
+  for (const { pts, v = 0.9 } of rios)
+    for (let k = 0; k + 1 < pts.length; ) {
+      // De a ~40 m: el eje viene cada 10.
+      let m = k + 1;
+      while (m + 1 < pts.length && Math.hypot(pts[m][0] - pts[k][0], pts[m][1] - pts[k][1]) < 40) m++;
+      const dx = pts[m][0] - pts[k][0],
+        dz = pts[m][1] - pts[k][1],
+        L = Math.hypot(dx, dz);
+      if (L > 0.1) S.push([(pts[m][0] + pts[k][0]) / 2, (pts[m][1] + pts[k][1]) / 2, (dx / L) * v, (dz / L) * v]);
+      k = m;
+    }
+  return (x, z, out = [0, 0]) => {
+    out[0] = out[1] = 0;
+    let w = 0,
+      cerca = Infinity;
+    for (const [a, b, u, q] of S) {
+      const d = (a - x) ** 2 + (b - z) ** 2,
+        e = 1 / (d + 900) ** 2;
+      if (d < cerca) cerca = d;
+      w += e;
+      out[0] += u * e;
+      out[1] += q * e;
+    }
+    // Más allá de 1,5 km del eje (el mar en la boca de un río) ya no se nota.
+    const f = w ? ((1 - smooth(500, 1500, Math.sqrt(cerca))) * (0.25 + 0.75 * smooth(0, 16, campo.orilla(x, z)))) / w : 0;
+    out[0] *= f;
+    out[1] *= f;
+    return out;
+  };
 }
 
 /** Segundos que flota antes de llenarse, y cuándo reaparece en la calle. */
@@ -685,4 +976,30 @@ export function chapuzon(p, agua, dt) {
   }
   w.estado = !hondo ? "vado" : w.t < FLOTA ? "flota" : w.t < (rb ? VUELVE : 2.5) ? "hunde" : "vuelve";
   return w.estado;
+}
+/**
+ * Une los tramos de un mismo curso que en el mapa vienen cortados de punta a punta (debajo de cada puente, por ejemplo). Cada uno se nivelaba por
+ * su cuenta, y uno de 90 m, sobre el terreno que el dato levanta con el puente, quedaba 4 m arriba del siguiente, como una losa en el aire (Jujuy).
+ * lines: [{ cls, pts, name }]. Donde se juntan dos ríos no une nada.
+ */
+export function empalmar(lines) {
+  const nudo = (l, k) => l.cls + "|" + (l.name || "") + "|" + l.pts.at(k).map((v) => v.toFixed(1)).join(),
+    empiezan = new Map(),
+    terminan = new Map(),
+    suma = (m, k, l) => m.set(k, m.has(k) ? null : l);
+  for (const l of lines) suma(empiezan, nudo(l, 0), l), suma(terminan, nudo(l, -1), l);
+  const sigue = (l) => (terminan.get(nudo(l, -1)) ? empiezan.get(nudo(l, -1)) : null),
+    segundos = new Set(lines.map((l) => sigue(l)).filter((q, k) => q && q !== lines[k])),
+    out = [],
+    hechos = new Set();
+  // Los que no siguen a nadie arrancan; al final, los que dan toda la vuelta, sueltos.
+  for (const l of lines) {
+    if (segundos.has(l) || hechos.has(l)) continue;
+    const pts = l.pts.slice();
+    hechos.add(l);
+    for (let q = sigue(l); q && !hechos.has(q); q = sigue(q)) hechos.add(q), pts.push(...q.pts.slice(1));
+    out.push({ ...l, pts });
+  }
+  for (const l of lines) if (!hechos.has(l)) out.push(l);
+  return out;
 }

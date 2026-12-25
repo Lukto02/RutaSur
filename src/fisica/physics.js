@@ -1,3 +1,4 @@
+import { suma } from "../vehiculos/garaje.js";
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function closest(x, z, [a, b, c, d]) {
   const dx = c - a,
@@ -121,8 +122,6 @@ const CARS = {
   r12: { m: 975, wb: 2.44, frontW: 0.6, len: 4.35, hcg: 0.55, track: 1.31, r: 0.29, gears: [3.61, 2.26, 1.48, 1.03], final: 3.78, cut: 6000, up: 5600, idle: 800,
     torque: [[800, 70], [1500, 88], [2500, 100], [3000, 105], [3500, 104], [4500, 97], [5500, 89], [6000, 80], [6300, 65]], cda: 0.85, mu: 0.95, muDirt: 0.62,
     brake: 0.85, bias: 0.72, abs: false, hz: 1.2, damp: 0.33, steer: 0.48, arbF: 0.42, arbR: 0.12, travel: 0.1 },
-  uno: { m: 920, wb: 2.36, frontW: 0.61, len: 3.69, hcg: 0.55, track: 1.34, r: 0.28, gears: [3.91, 2.24, 1.52, 1.16, 0.95], final: 4.07, cut: 6200, up: 5800,
-    torque: [[800, 72], [1500, 90], [2500, 104], [2750, 106], [3500, 103], [4500, 95], [5500, 84], [6200, 70]], cda: 0.72, mu: 0.98, brake: 0.9, bias: 0.72, abs: false, hz: 1.5, damp: 0.4 },
   corolla: { m: 1365, wb: 2.7, frontW: 0.6, len: 4.62, hcg: 0.54, track: 1.53, r: 0.31, gears: [3.3, 2.0, 1.42, 1.06, 0.84, 0.7], final: 4.06, cut: 6600, up: 6200,
     torque: [[800, 110], [1500, 135], [2500, 155], [3500, 168], [4000, 173], [5000, 170], [6000, 160], [6400, 153], [7000, 130]], cda: 0.72, brake: 1.3, hz: 1.55, arbF: 0.04, rc: 0.04 },
   hilux: { m: 2050, wb: 3.085, frontW: 0.57, len: 5.33, hcg: 0.78, track: 1.54, r: 0.386, gears: [3.6, 2.09, 1.49, 1.0, 0.69, 0.58], final: 3.58, reverse: 3.73,
@@ -136,6 +135,7 @@ const CARS = {
   furgon: { m: 1255, wb: 2.6, frontW: 0.58, len: 4.2, hcg: 0.68, track: 1.47, r: 0.3, gears: [3.73, 2.05, 1.39, 1.03, 0.79], final: 4.21, cut: 6000, up: 5600,
     torque: [[800, 85], [1500, 105], [2500, 124], [3000, 130], [3500, 129], [4500, 120], [5500, 111], [6000, 95]], cda: 1.0, brake: 1.15, hz: 1.5, damp: 0.42, tall: 1.8 },
 };
+suma(CARS, "fisica");
 CARS.hilux4x4 = { ...CARS.hilux, m: 2150, front: 0.5, doble: 0, muDirt: 0.95 };
 const specs = new Map();
 /** Física del auto del garaje `model` (los de CARS; cualquier otro, el sedán de siempre). */

@@ -14,6 +14,8 @@ const q = new URLSearchParams(location.search),
   pl = (estilo, n, seed, poblacion, sendas = [], detalles = []) => [estilo + " " + poblacion, 0.75, (k, l, c) => plaza(k, l, { ring: cuadra(n), sendas, detalles, principal: true, pueblo: "Rauch", poblacion, estilo, seed, suelo: () => 0, cartel: c })],
   una = (nombre, f, z = 1.2) => [nombre, z, function* (k, l, c) { f(k, l, c); yield; }];
 const HOJAS = {
+  catedrales: [["dostorres", 35, 72, 5, "noa"], ["dostorres", 26, 60, 9, "litoral"], ["clasica", 20, 48, 3, "pampeano"], ["moderna", 26, 60, 1, "cuyo"], ["moderna", 21, 60, 2, "patagonia"], ["romanica", 22, 44, 4, "cuyo"]].map(([tipo, w, d, seed, estilo]) => [tipo, 1.15, (k, l, c) => E.iglesia(k, l, { tipo, w, d, seed, estilo, marcas: 3, poblacion: 200000, cartel: c })]),
+  ciudad: [pl("noa", 50, 5, 180000, [[2.8, [[-50, 0], [50, 0]]]].map(([w, p]) => ({ w, p }))), pl("cuyo", 55, 11, 520000), pl("pampeano", 50, 5, 9000)],
   iglesias: [igl("gotica", 14, 30, 5), igl("clasica", 14, 28, 3), igl("romanica", 15, 32, 4), igl("dostorres", 20, 38, 9), igl("colonial", 14, 30, 8, "noa"), igl("colonial", 7, 16, 4, "quebrada", 0), igl("chapa", 8, 14, 3, "patagonia", 0), igl("madera", 9, 18, 6, "andino", 0), igl("moderna", 13, 22, 1), igl("moderna", 12, 22, 2), igl("gotica", 10, 20, 12, "nea", 0), igl("clasica", 9, 20, 17, "pampeano", 0)],
   publicos: [mun("salamone", 42, 18, 2), mun("salamone", 34, 16, 7), mun("italiana", 26, 18, 6), mun("italiana", 18, 14, 9, "litoral", 3000), mun("cabildo", 20, 14, 4, "noa"), mun("moderna", 24, 14, 5), mun("sureña", 18, 11, 8, "patagonia"), ["estación", 0.8, (k, l, c) => E.estacion(k, l, { w: 26, d: 8, seed: 5, letrero: "RAUCH", cartel: c })], una("galpón", (k, l) => E.galpon(k, l, { w: 30, d: 11, seed: 3 })), una("tanque ff.cc.", (k, l) => E.tanque(k, l, { seed: 1, ferroviario: true }), 2), una("tanque", (k, l, c) => E.tanque(k, l, { seed: 4, cartel: c, letrero: "RAUCH" })), una("portal Salamone", (k, l, c) => E.portal(k, l, { seed: 4, salamone: true, cartel: c }), 1.6)],
   detalle: [pl("pampeano", 26, 5, 15000), pl("noa", 26, 6, 5000), pl("cuyo", 26, 11, 20000, [], [[5, 0, 0], [7, 14, 3], [6, -13, 2]]), pl("litoral", 26, 21, 900), pl("nea", 26, 33, 3000), pl("andino", 26, 40, 3000)].map(([a, , f]) => [a, 2.6, f]),
@@ -65,7 +67,7 @@ for (const pasada of [0, 1]) {
       s = c.getSize(new T.Vector3()),
       D = Math.max(s.x, s.y, s.z * 0.8) * 1.45 / zoom * (HOJAS.length > 6 ? 1.15 : 0.9),
       cam = new T.PerspectiveCamera(42, W / H, 0.3, 3000),
-      arriba = q.get("hoja") === "plazas";
+      arriba = ["plazas", "ciudad"].includes(q.get("hoja"));
     gente.position.set(3.5, 0, c.min.z - 1.5);
     cam.position.set(D * 0.42, arriba ? D * 0.42 : s.y * 0.35 + 2, c.min.z * (arriba ? 0.5 : 1) - D * 0.85);
     cam.lookAt(0, arriba ? 0 : s.y * 0.42, 0);

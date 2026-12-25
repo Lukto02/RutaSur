@@ -4,14 +4,16 @@
 // en patrulla.js; lo que dicen por radio, en radio-policia.js.
 //
 // La idea: que siempre parezca que te podés escapar y que siempre parezca que te agarran. Aprietan unos segundos y aflojan
-// otros (`fase`), ataca uno solo por vez, el que se rompe o se pierde tarda en tener reemplazo, y nadie corre más de lo que
+// otros (`fase`), y cada vez un poco más (`presion`, que afloja si los perdés), ataca uno solo por vez, el que se rompe o se pierde tarda en tener reemplazo, y nadie corre más de lo que
 // da su auto ni aparece donde se lo pueda ver.
 //
 // Se los pierde de vista de verdad: si ninguno te ve, buscan adentro de una zona que se va achicando (`zona`) y se vuelven.
 // Nada de esto depende del navegador (police.test.js, survey/persecuciones.mjs); las luces y la sirena, en fleet.js y sound.js.
 import { clear, manejar, nearestEdge, partida, route } from "./patrulla.js";
+import { Caza } from "./caza.js";
 import { fuerza, movil } from "./moviles.js";
 import { frase } from "./radio-policia.js";
+import { paralela, suave, valeCortar } from "./reparto.js";
 export { clear, nearestEdge, route, smooth } from "./patrulla.js";
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -26,6 +28,8 @@ export const LEVELS = [
   { cars: 2, search: 15, ataque: [8, 12], aire: [9, 14], relevo: 9 },
   { cars: 3, search: 22, ataque: [10, 14], aire: [8, 12], relevo: 7 },
 ];
+const SUMA = 0.17; // presión con la que se suma el segundo: medio minuto a la vista
+const largoDe = (p) => p.reduce((a, q, i) => a + (i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 // Un camino de tierra angosto: el tránsito no lo usa, la policía sí.
 const pasan = (e) => !e.narrow || (!!e.seg?.dirt && e.w >= 4.4);
 const SEE = 95, // de frente, patrullando (m)
@@ -65,8 +69,13 @@ export class Police {
     this.tacticaAt = 0;
     this.corte = null; // { x, z, ux, uz, w, lado, conos, pinches }
     this.golpeado = 0;
+    this.presion = 0; // 0 a 1: sube de a poco mientras te siguen y baja mientras no te ven
+    this.revisado = []; // [x, z] de las cuadras que ya miraron buscándote
+    this.avisoAt = 0;
+    this.quieto = 0; // s que llevás parado
     this.radioAt = 0;
     this.radioT = 0;
+    this.caza = null; // tras el rival de la picada (caza.js)
   }
   /** Qué móvil sale en la calle `e`, y de qué fuerza (moviles.js). Con dos ya en la persecución, que no sean todos iguales. */
   queMovil(e) {
@@ -81,9 +90,25 @@ export class Police {
   get cops() {
     return this.city.cars.filter((c) => c.cop && !c.remove);
   }
-  // Los que están persiguiendo.
+  // Los que te están persiguiendo.
   get active() {
-    return this.cops.filter((c) => c.hunt);
+    return this.cops.filter((c) => c.hunt && !c.presa);
+  }
+  /**
+   * Cortaron una picada: alguno se le va atrás al otro (`rival`, un auto del tránsito). De los que ya salieron, el que lo tiene más cerca, si queda otro
+   * para vos o si a vos te tiene bastante más lejos; si no, llega uno de afuera (caza.js).
+   */
+  tras(rival) {
+    if (!this.on || !rival) return;
+    this.caza?.termina();
+    this.caza = new Caza(this, rival);
+    const me = this.yo,
+      a = (c, o) => (o ? Math.hypot(c.x - o.x, c.z - o.z) : 0),
+      van = this.active.filter((c) => !c.blocking).sort((p, q) => a(p, rival) - a(p, me) - a(q, rival) + a(q, me)),
+      c = van[0];
+    if (!c || (van.length < 2 && a(c, rival) + 25 > a(c, me))) return;
+    this.caza.toma(c);
+    this.radio("reparten", c, true);
   }
   say(type, data = {}) {
     this.events.push({ type, ...data });
@@ -109,6 +134,8 @@ export class Police {
       ahead = d < 1 || (dx * Math.sin(c.h) - dz * Math.cos(c.h)) / d > 0.2;
     // Uno arriba del puente y otro abajo: de cerca tapa el tablero.
     if (Math.abs((me.lift || 0) - (c.lift || 0)) > 3 && d < 45) return false;
+    // Hace rato que no te ven: si andás tranquilo sos uno más, y parado entre los estacionados te tienen que pasar al lado.
+    if (this.level && this.lost > 5 && d > (this.quieto > 2 ? 22 : this.tranqui ? 55 : 1e9)) return false;
     // De noche y con las luces apagadas se vería menos; con niebla cerrada, menos (this.murk, 0 a 1). Y por un camino de
     // tierra, la polvareda que levantás te tapa del que viene atrás.
     const far = (this.level ? SEE_CHASE : SEE) * (1 - 0.6 * (this.murk || 0)) * (this.level && c.piso === "tierra" && !this.mojado && me.vx * me.vx + me.vz * me.vz > 150 ? 0.72 : 1);
@@ -121,6 +148,8 @@ export class Police {
     const was = this.level;
     this.level = clamp(Math.max(was, level), 1, 3);
     if (!was) {
+      this.presion = level > 1 ? 0.25 : 0;
+      this.revisado.length = this.avisoAt = 0;
       this.time = this.arrest = this.radioAt = 0;
       this.why = why;
       this.fase = "ataque";
@@ -130,6 +159,7 @@ export class Police {
       this.blockAt = 12;
     }
     this.lost = 0;
+    if (was && why !== "tiempo") this.presion = Math.min(1, this.presion + (this.level > was ? 0.15 : 0.05));
     if (this.level > was) {
       this.say(was ? "sube" : "empieza", { why, level: this.level });
       this.radio(was ? (this.level > 2 ? "todos" : "sube") : "empieza", null, true);
@@ -152,7 +182,10 @@ export class Police {
     }
     // El que terminó de costado o en el techo no vuelve.
     for (const c of this.city.cars) if (c.cop && c.sway?.fixed && !c.wrecked) this.wreck(c, 9);
+    if (this.caza && dt > 0 && !this.caza.tick(dt)) this.caza = null;
     const v = Math.hypot(me.vx, me.vz);
+    this.quieto = v < 0.8 ? this.quieto + dt : 0;
+    this.tranqui = v < limit * 1.12;
     this.held = Math.max(0, this.held - dt);
     // Un golpe tuyo (contra lo que sea): por un momento no cuenta como que te detienen.
     if (dt > 0) {
@@ -191,6 +224,7 @@ export class Police {
     for (const h of hits) {
       if (h.mine === false) continue; // te chocaron
       if (h.cop && h.v > 2) this.offence("patrullero", h.v > 6 ? this.level + 1 : Math.max(1, this.level));
+      else if (this.level && !this.seen && h.v > 3.5) this.aviso(me);
       else if (this.seen && h.v > 3.5) this.offence("choque", this.level ? this.level + (h.v > 9 ? 1 : 0) : 1);
     }
     // Andar por la vereda a la vista (gente.js avisa después de 6 m seguidos; cruzarla para entrar a un garaje, no).
@@ -198,6 +232,7 @@ export class Police {
       this.offence("vereda", 1);
       for (const c of this.cops) if (this.sees(c, me)) this.engage(c);
     }
+    if (vereda && this.level && !this.seen && dt > 0) this.aviso(me);
     if (!this.level) return void (this.corte && this.levantar(me));
     this.time += dt;
     const L = LEVELS[this.level];
@@ -205,8 +240,10 @@ export class Police {
       this.lost = 0;
       this.zona = null;
       this.last = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, h: me.h, lift: me.lift || 0 };
-      // Durar también sube, sin apuro: a los 75 s piden apoyo y a los 170 van todos. A los 45 y 110 no se llegaba a perderlos nunca.
-      const due = this.time > 170 ? 3 : this.time > 75 ? 2 : 1;
+      this.revisado.length = 0;
+      // Durar también sube, sin apuro: a los 75 s a la vista piden apoyo y a los 170 van todos. A los 45 y 110 no se llegaba a perderlos nunca.
+      this.presion = Math.min(1, this.presion + dt / 180);
+      const due = this.presion > 0.94 ? 3 : this.presion > 0.42 ? 2 : 1;
       if (due > this.level) this.offence("tiempo", due);
     } else this.buscar(dt, me, L);
     this.last ??= { x: me.x, z: me.z, vx: 0, vz: 0, h: me.h };
@@ -229,7 +266,7 @@ export class Police {
     }
     // Desde el nivel 2, cada tanto, un corte adelante.
     this.blockAt -= dt;
-    if (this.level > 1 && this.seen && v > 12 && this.blockAt <= 0) this.blockAt = this.block(me) ? (this.level > 2 ? 40 : 60) : 3;
+    if (this.level > 1 && this.seen && v > 12 && this.blockAt <= 0) this.blockAt = this.block(me) ? suave(75, 38, this.presion) : 3;
     if (this.corte) this.cruzar(me);
     this.detener(dt, me, v);
     if (this.time > this.radioT + 16) this.radio(this.seen ? "sigue" : "busca");
@@ -248,8 +285,22 @@ export class Police {
       Z.r = Z.r0 * (1 - 0.8 * clamp(this.lost / L.search, 0, 1));
     }
     const was = this.lost;
+    // Sin verte se enfrían: si te agarran de nuevo, arrancan más abajo.
+    this.presion = Math.max(0, this.presion - dt / 60);
     this.lost += dt * (Z?.fuera ? 1.35 : 1);
     if (was < 1.5 && this.lost >= 1.5) this.radio("perdido", null, true);
+  }
+  /** Buscándote, un choque o andar por la vereda se escucha: un vecino llama y la búsqueda se corre para ahí. No cada vez, ni seguido. */
+  aviso(me) {
+    if (this.lost < 3 || this.time < this.avisoAt) return;
+    this.avisoAt = this.time + 14;
+    if (this.random() > 0.65) return;
+    this.last = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, h: me.h, lift: me.lift || 0 };
+    this.lost = Math.max(1.6, this.lost - 5);
+    this.zona = { x: me.x, z: me.z, r0: 130, r: 130, fuera: false };
+    this.revisado.length = 0;
+    for (const c of this.active) c.busca = c.llego = null;
+    this.radio("vecino", null, true);
   }
   // Aprietan y aflojan. El respiro llega antes si te tienen pegado, y no hace falta si ya están lejos.
   ritmo(dt, me, L) {
@@ -259,7 +310,7 @@ export class Police {
       if (cerca) this.faseT -= dt;
       if (this.faseT <= 0) {
         this.fase = "aire";
-        this.faseT = de(L.aire);
+        this.faseT = de(L.aire) * suave(1.3, 0.85, this.presion);
         for (const c of this.active) c.maniobra = null;
         if (Math.hypot(me.vx, me.vz) > 8) this.radio("aire");
       }
@@ -267,7 +318,7 @@ export class Police {
       this.faseT -= dt;
       if (this.faseT <= 0) {
         this.fase = "ataque";
-        this.faseT = de(L.ataque);
+        this.faseT = de(L.ataque) * suave(0.7, 1.15, this.presion);
       }
     }
     const v = Math.hypot(me.vx, me.vz);
@@ -312,7 +363,7 @@ export class Police {
       }
     const atacan = list.filter((c) => c.maniobra).length;
     if (this.fase === "ataque" && atacan < (this.level > 2 ? 2 : 1) && v > 5) {
-      const c = list.find((c) => !c.maniobra && !(c.descanso > clock) && !(c.larga > 0) && !(c.rev > 0) && c.libre && en(c) < 26 && c.v > v - 4);
+      const c = list.find((c) => !c.maniobra && !c.flanco && !(c.descanso > clock) && !(c.larga > 0) && !(c.rev > 0) && c.libre && en(c) < 26 && c.v > v - 4);
       if (c) {
         const q = calle,
           ancho = q?.e.w || 8;
@@ -327,7 +378,7 @@ export class Police {
         const tapa = entra && list.some((o) => o !== c && o.maniobra?.tipo === "cierra");
         if (tapa) tipo = "aparea";
         else if (q && q.d < ancho / 2 + 1 && entra && (this.level === 1 ? azar < 0.5 && this.time > 12 : azar < (otro ? 0.7 : 0.35))) tipo = this.level === 1 ? "aparea" : "cierra";
-        else if (this.level > 1 && v > 8 && !(q?.e.seg?.dirt && v > (c.movil === "hilux" ? 25 : 20))) tipo = "empuja";
+        else if (this.level > 1 && this.presion > 0.35 && v > 8 && !(q?.e.seg?.dirt && v > (c.movil === "hilux" ? 25 : 20))) tipo = "empuja";
         if (tipo) {
           c.maniobra = { tipo, lado, hasta: clock + { aparea: 4.5, cierra: 7, empuja: 3 }[tipo] };
           this.radio(tipo === "cierra" || tapa ? "encierra" : tipo, c);
@@ -335,18 +386,59 @@ export class Police {
       }
     }
     // Uno que venga por otro lado y llegue antes que vos a una esquina de adelante, la corta.
-    const way = this.level > 1 && v > 7 && this.seen ? this.straight(me, clamp(v * 11, 120, 420)) : null;
+    const way = (this.level > 1 || this.presion > SUMA) && v > 7 && this.seen ? this.straight(me, clamp(v * 11, 120, 420)) : null;
+    this.flancos(list, me, v, en, way);
     for (const c of list) {
       if (c.corta && (!this.seen || !way || clock > c.corta.hasta || en(c) < 28 || (c.corta.x - me.x) * me.vx + (c.corta.z - me.z) * me.vz < 0)) c.corta = null;
-      if (c.corta || !way || c.orden === 0 || en(c) < 45 || c.huella || list.some((o) => o.corta)) continue;
+      if (c.corta || !way || c.orden === 0 || en(c) < 45 || (c.huella && !c.flanco) || list.some((o) => o.corta)) continue;
       for (const [n, d] of way.nodes) {
         const suyo = (Math.abs(n.x - c.x) + Math.abs(n.z - c.z)) / (13 + 0.2 * v);
         if (d < 45 || n.edges.length < 3 || suyo > d / v + 0.5) continue;
+        // De verdad por dónde iría: un río o las vías en el medio y no llega.
+        const p = route(this.city.graph, c.x, c.z, n.x, n.z, 900, c.lift || 0, null, c.h);
+        if (!p || largoDe(p) / (13 + 0.2 * v) > d / v + 1.5) break;
+        c.flanco = null;
         c.corta = { x: n.x, z: n.z, hasta: clock + d / v + 3 };
         c.planAt = 0;
         this.radio("corta", c);
         break;
       }
+    }
+  }
+  // El segundo y el tercero no van en fila: el que quedó más atrás (o cualquiera cuando aflojan) te acompaña por la calle de al lado, y si doblás para su lado
+  // te lo encontrás de frente. A lo sumo uno por costado, y nunca el que va pegado atrás.
+  flancos(list, me, v, en, way) {
+    const clock = this.city.clock;
+    for (const c of list) {
+      const F = c.flanco;
+      if (F && (!this.seen || v < 7 || c.orden === 0 || clock > F.hasta || en(c) > 260 || (en(c) < 30 && c.libre))) c.flanco = null;
+    }
+    if (!this.seen || v < 9 || (this.level < 2 && this.presion < SUMA)) return;
+    way ??= this.straight(me, clamp(v * 9, 110, 340));
+    if (!way) return;
+    for (const c of list) {
+      if (c.orden === 0 || c.maniobra || c.corta || c.larga > 0 || c.rev > 0 || c.sinFlanco > clock || (en(c) < 45 && this.fase === "ataque")) continue;
+      if (c.flanco && clock < c.flanco.mira) continue;
+      const de = c.flanco?.lado || (((c.x - me.x) * -me.vz + (c.z - me.z) * me.vx) > 0 ? 1 : -1);
+      let q = null,
+        lado = 0;
+      for (const s of c.flanco ? [de] : [de, -de]) {
+        if (list.some((o) => o !== c && o.flanco?.lado === s)) continue;
+        q = paralela(way, s, v, pasan);
+        if (q) {
+          lado = s;
+          break;
+        }
+      }
+      if (!q) {
+        c.flanco = null;
+        continue;
+      }
+      const nuevo = !c.flanco,
+        otra = nuevo || Math.hypot(q.x - c.flanco.x, q.z - c.flanco.z) > 5;
+      c.flanco = { x: q.x, z: q.z, evita: q.evita, lado, mira: clock + 1.6, hasta: nuevo ? clock + 14 : c.flanco.hasta };
+      if (otra) c.planAt = 0;
+      if (nuevo) this.radio("paralela", c);
     }
   }
   // Refuerzos: primero los patrulleros que ya andaban cerca; si no hay, llegan de afuera de la vista.
@@ -359,9 +451,10 @@ export class Police {
       if (c.lejos > 4 && this.hidden(c, me)) this.release(c);
     }
     const n = this.active.filter((c) => !c.blocking).length;
-    if (this.lost > 6 || n >= L.cars) return;
+    // Con uno solo atrás tuyo, al medio minuto se suma otro: no ataca, va por la calle de al lado (flancos).
+    if (this.lost > 6 || n >= L.cars + (this.level === 1 && this.presion > SUMA ? 1 : 0)) return;
     // El reemplazo tarda: romper o perder a uno tiene premio. El primero de una persecución, no.
-    if (this.time > 3 && !(this.turno > 0)) return void (this.turno = L.relevo * (0.7 + 0.6 * this.random()));
+    if (this.time > 3 && !(this.turno > 0)) return void (this.turno = L.relevo * (0.7 + 0.6 * this.random()) * suave(1.35, 0.85, this.presion));
     if (this.turno > 0 && (this.turno -= 1) > 0) return;
     this.turno = 0;
     const en = (c) => Math.hypot(c.x - me.x, c.z - me.z),
@@ -394,14 +487,15 @@ export class Police {
   }
   // Se terminó: los patrulleros vuelven a manejar como los demás.
   standDown() {
-    for (const c of this.cops) if (c.hunt) this.release(c);
+    for (const c of this.active) this.release(c);
     this.level = 0;
     this.last = this.zona = null;
     this.arrest = this.lost = this.notice = this.turno = 0;
   }
   release(c) {
     c.hunt = c.blocking = false;
-    c.path = c.maniobra = c.corta = c.busca = null;
+    c.presa = null;
+    c.path = c.maniobra = c.corta = c.flanco = c.busca = c.llego = null;
     c.larga = c.rev = 0;
     if (c.state !== "chase") return;
     const q = nearestEdge(this.city.graph, c.x, c.z, 40, c.lift || 0);
@@ -428,7 +522,7 @@ export class Police {
     if (c.hunt || c.wrecked) return;
     if (c.post) c.post = c.blocking = false;
     c.hunt = true;
-    c.path = c.maniobra = c.corta = c.busca = null;
+    c.path = c.maniobra = c.corta = c.flanco = c.busca = c.llego = null;
     c.planAt = c.larga = c.corre = c.lejos = 0;
     c.jam = c.rev = 0;
     c.spin = false;
@@ -558,11 +652,15 @@ export class Police {
   block(me) {
     if (this.corte) return false;
     const v = Math.hypot(me.vx, me.vz),
-      lejos = this.city.reach || 260;
+      lejos = this.city.reach || 260,
+      lugares = [];
     for (let d = Math.max(150, v * 5.5); d < Math.min(lejos + 62, 580); d += 22) {
       const way = this.straight(me, d);
-      if (!way?.e) return false;
-      const { e, dir, left } = way;
+      if (!way?.e) break;
+      lugares.push({ ...way, vale: valeCortar({ e: way.e, d }, way.nodes, pasan) });
+    }
+    // Donde menos lugar te quede para doblar antes, no el primero que aparezca (reparto.js).
+    for (const { e, dir, left } of lugares.sort((a, b) => b.vale - a.vale)) {
       if (e.len < 12 || e.ramp || e.ring || e.high || !pasan(e) || (e.w < 6.5 && !e.seg?.dirt)) continue;
       const t = clamp(dir > 0 ? left : e.len - left, 5, e.len - 5),
         x = e.ax + e.ux * t,
@@ -648,6 +746,7 @@ export class Police {
 
   /** Maneja un patrullero que persigue (city.js drive). Auto real: dobla con lo que agarra y choca (patrulla.js). */
   drive(c, dt, me) {
+    if (c.presa && this.caza?.rival === c.presa) return this.caza.drive(c, dt);
     manejar(this, c, dt, me);
   }
   // ¿No se lo ve? (lejos y fuera de cámara, o con casas en el medio)
@@ -707,7 +806,7 @@ export class Police {
   wreck(c, v) {
     c.wrecked = true;
     c.hunt = false;
-    c.maniobra = c.corta = null;
+    c.maniobra = c.corta = c.flanco = null;
     c.hurt = Math.max(c.hurt || 0, v);
     c.state = "crash";
     this.say("fuera");

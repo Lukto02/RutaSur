@@ -254,6 +254,20 @@ export function vestir(raiz) {
 }
 
 // ---------- Grupos ----------
+/** Corre la tira para que se vea la solapa b, sin dejar otra cortada debajo de la tecla de la izquierda (se leía "cánica"). */
+function corre(tira, b) {
+  const teclas = [...tira.querySelectorAll("kbd")].filter((k) => k.offsetWidth), botones = [...tira.querySelectorAll("button")],
+    // Lo que tapa la tecla: donde empieza la primera solapa con la tira sin correr.
+    izq = botones[0].offsetLeft, der = (teclas.at(-1)?.offsetWidth || 0) + 12, medio = b.offsetLeft - (tira.clientWidth - b.offsetWidth) / 2;
+  let x = 0;
+  if (medio > 0) for (const q of botones) {
+    const s = q.offsetLeft - izq;
+    if (s > b.offsetLeft - izq) break;
+    x = s;
+    if (s >= medio && b.offsetLeft + b.offsetWidth - s < tira.clientWidth - der) break;
+  }
+  tira.scrollLeft = x;
+}
 /**
  * Parte una columna en grupos con su tira arriba: los hijos con data-grupo="Nombre". Q y E (LB y RB) pasan de uno a otro. Se puede volver a
  * llamar si se agregó alguno. Devuelve { ir(nombre), paso(±1) } y lo deja en caja.grupos.
@@ -270,7 +284,7 @@ export function grupos(caja, alCambiar) {
       for (const q of todos) q.hidden = q.dataset.grupo !== n;
       for (const b of tira.querySelectorAll("button")) b.setAttribute("aria-selected", b.textContent === n);
       const b = tira.querySelector("[aria-selected=true]");
-      if (b) tira.scrollLeft = b.offsetLeft - (tira.clientWidth - b.offsetWidth) / 2;
+      if (b) corre(tira, b);
       caja.querySelector(".columna, .cuerpo")?.scrollTo?.(0, 0);
       if (llamar) alCambiar?.(n);
     },
@@ -298,6 +312,19 @@ export function grupos(caja, alCambiar) {
     el("kbd", "solo-mando", "RB"),
   );
   if (!tira.parentElement) (caja.querySelector("header") || caja.firstElementChild).after(tira);
+  // Si quedan solapas a la derecha, la última que asoma se apaga antes de la tecla (style.css). A la izquierda, con la tira corrida hasta el
+  // final la que cae a medias abajo de la Q no se muestra: se leía "edas" por Ruedas.
+  if (!tira.mide) {
+    tira.mide = () => {
+      const x = tira.scrollLeft,
+        botones = tira.querySelectorAll("button"),
+        izq = botones[0]?.offsetLeft;
+      tira.classList.toggle("sigue", x + tira.clientWidth < tira.scrollWidth - 2);
+      for (const b of botones) b.classList.toggle("tapada", b.offsetLeft - x < izq - 6);
+    };
+    tira.addEventListener("scroll", tira.mide, { passive: true });
+    new ResizeObserver(tira.mide).observe(tira);
+  }
   caja.grupos = g;
   g.ir(va, false);
   return g;
@@ -405,16 +432,24 @@ export class Cursor {
   mover(dir) {
     const va = document.activeElement,
       l = this.todos();
+    // Una pantalla sólo para leer (Controles, las marcas): se corre la hoja. La flecha no hacía nada.
+    if (!l.length) {
+      const hoja = this.raiz().querySelector(".cuerpo");
+      if (dir === "arriba" || dir === "abajo") hoja?.scrollBy({ top: (dir === "abajo" ? 1 : -1) * hoja.clientHeight * 0.3, behavior: quieto() ? "auto" : "smooth" });
+      return;
+    }
     if (!l.includes(va)) return this.poner(l[0]), sonar("mueve");
     if ((dir === "iz" || dir === "de") && va.paso) return void sonar(va.paso(dir === "de" ? 1 : -1) ? "cambia" : "no");
-    const r = va.getBoundingClientRect(),
-      vertical = dir === "arriba" || dir === "abajo",
-      s = dir === "abajo" || dir === "de" ? 1 : -1;
+    // Un enlace partido en dos renglones ocupa dos cajas: se sale por la última y se entra por la primera.
+    const vertical = dir === "arriba" || dir === "abajo",
+      s = dir === "abajo" || dir === "de" ? 1 : -1,
+      caja = (n, k) => [...n.getClientRects()].at(k),
+      r = caja(va, s > 0 ? -1 : 0);
     let mejor = null,
       dist = Infinity;
     for (const n of l) {
       if (n === va) continue;
-      const q = n.getBoundingClientRect(),
+      const q = caja(n, s > 0 ? 0 : -1),
         // Lo que se avanza en la dirección, y lo que queda corrido de costado (cero si se enfrentan).
         a = vertical ? (s > 0 ? q.top - r.bottom : r.top - q.bottom) : s > 0 ? q.left - r.right : r.left - q.right,
         c = vertical ? Math.max(0, q.left - r.right, r.left - q.right) : Math.max(0, q.top - r.bottom, r.top - q.bottom),

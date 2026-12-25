@@ -2,6 +2,7 @@
 // 0-100, 100-0, rolido a 0,7 g, pendiente, salto y vuelco. Uso: node survey/rigido.mjs [modelo]
 import { vehicle, specFor } from "../src/fisica/physics.js";
 import { drive, place, attitude } from "../src/fisica/rigid.js";
+import { PROPIOS } from "../src/vehiculos/garaje.js";
 
 const H = 1 / 120,
   deg = (x) => ((x * 180) / Math.PI).toFixed(1);
@@ -22,7 +23,7 @@ const run = (p, keys, t, ground = flat, road = true, each) => {
   }
   return p;
 };
-const names = process.argv[2] ? [process.argv[2]] : ["gol", "p208", "r12", "uno", "corolla", "hilux", "p504", "furgon"];
+const names = process.argv[2] ? [process.argv[2]] : PROPIOS;
 for (const name of names) {
   const C = specFor(name);
   const out = [name];

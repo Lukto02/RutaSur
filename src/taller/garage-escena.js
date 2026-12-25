@@ -255,6 +255,7 @@ export const SECTOR = {
   color: "pintura", acabado: "pintura", tonos: "pintura", color2: "pintura", vinilo: "pintura", colorVinilo: "pintura", numero: "costado", patente: "patente",
   llanta: "ruedas", rodado: "ruedas", colorLlanta: "ruedas", colorFreno: "frenos", caida: "direccion", trocha: "direccion",
   labio: "trompa", opticas: "trompa", toma: "capo", faldon: "costado", polarizado: "vidrios", difusor: "cola", cano: "cola", ala: "techo", neon: "abajo", colorNeon: "abajo", juego: "general",
+  auxiliares: "trompa", barrero: "costado", portaequipaje: "techo", enganche: "patente", butaca: "interior", volante: "interior", colgante: "interior", tapizado: "interior",
 };
 // Hasta dónde puede ir la cámara adentro del galpón (paredes, banco de trabajo del fondo y persiana).
 const SALA = { u0: -6.55, u1: 6.9, v0: -8.2, v1: -0.15 };
@@ -321,11 +322,13 @@ const GESTOS = {
   gomas: { T: 2.5, sube: [0, 0.45, 2, 2.5], fx: [[0, "gato"], [0.5, "llave"], [1.55, "llave"], [2.35, "apoya"]] },
   traccion: { T: 2.3, sube: [0, 0.4, 1.8, 2.3], fx: [[0, "gato"], [0.35, "llave"], [2.15, "apoya"]] },
   frenos: { T: 2.4, sube: [0, 0.4, 1.9, 2.4], fx: [[0, "gato"], [1.15, "freno"], [1.2, "chispasFreno"], [1.32, "chispasFreno"], [1.44, "chispasFreno"], [2.25, "apoya"]] },
-  motor: { T: 2.2, fx: [[0, "llave"], [0.1, "chispasMotor"], [0.24, "chispasMotor"], [0.55, "acelera"], [0.75, "vapor"], [0.95, "vapor"]] },
-  caja: { T: 1.1, fx: [[0, "llave"], [0.4, "clac"]] },
+  motor: { T: 3, capo: [0, 0.45, 2.45, 2.85], fx: [[0, "clac"], [0.35, "llave"], [0.5, "chispasMotor"], [0.64, "chispasMotor"], [0.95, "acelera"], [1.15, "vapor"], [1.35, "vapor"], [2.82, "cierra"]] },
+  caja: { T: 1.9, capo: [0, 0.4, 1.4, 1.75], fx: [[0, "clac"], [0.4, "llave"], [0.8, "clac"], [1.73, "cierra"]] },
   escape: { T: 1.9, fx: [[0, "llave"], [0.55, "acelera"], [0.95, "llama"], [1.2, "llama"], [1.38, "llama"]] },
   aleron: { T: 0.9, fx: [[0, "llave"], [0.35, "clac"]] },
-  peso: { T: 1, fx: [[0, "clac"], [0.4, "clac"]] },
+  peso: { T: 2, puerta: [0, 0.5, 1.4, 1.85], fx: [[0, "clac"], [0.7, "clac"], [1.1, "clac"], [1.83, "cierra"]] },
+  // Con las puertas abiertas se ve entrar lo nuevo.
+  interior: { T: 2.5, puerta: [0, 0.55, 1.85, 2.35], fx: [[0, "clac"], [0.95, "cambia"], [0.95, "encaja"], [1.1, "llave"], [2.32, "cierra"]] },
   tc: { T: 0.6, fx: [[0, "bip"]] },
   altura: { T: 0.6, fx: [[0, "gato"]] },
   dureza: { T: 1.2, fx: [[0, "clac"], [0.15, "apoya"]] },
@@ -349,6 +352,7 @@ export const GESTO_DE = {
   color: "pintura", acabado: "pintura", tonos: "pintura", color2: "pintura", vinilo: "vinilo", colorVinilo: "vinilo", numero: "vinilo", patente: "pieza",
   llanta: "llanta", rodado: "llanta", colorLlanta: "disco", colorFreno: "disco", caida: "apoyo", trocha: "apoyo",
   labio: "pieza", toma: "pieza", faldon: "pieza", difusor: "pieza", cano: "pieza", ala: "pieza", polarizado: "film", opticas: "film", neon: "neon", colorNeon: "neon", juego: "juego",
+  auxiliares: "pieza", barrero: "pieza", portaequipaje: "pieza", enganche: "pieza", butaca: "interior", volante: "interior", colgante: "interior", tapizado: "interior",
 };
 export const SUBE = 0.46; // metros del elevador
 
@@ -428,7 +432,7 @@ export class Taller {
     if (n === "gomas" || n === "armado") for (let i = 0; i < 4; i++) giro[i] = 16 * pulso(t, 0.45, 0.6, 1.7, 1.95);
     if (n === "traccion") giro.fill(22 * pulso(t, 0.4, 0.9, 1.3, 1.8));
     if (n === "frenos") giro.fill(30 * suave((t - 0.3) / 0.6) * (1 - suave((t - 1.1) / 0.45)));
-    const tiembla = n === "motor" || n === "escape" ? pulso(t, 0.55, 0.75, 1.3, 1.9) : n === "caja" || n === "aleron" ? 0.4 * pulso(t, 0, 0.05, 0.3, 0.4) : 0;
+    const tiembla = n === "motor" ? pulso(t, 0.95, 1.15, 1.7, 2.3) : n === "escape" ? pulso(t, 0.55, 0.75, 1.3, 1.9) : n === "caja" || n === "aleron" ? 0.4 * pulso(t, 0, 0.05, 0.3, 0.4) : 0;
     if (g && g.t >= g.G.T) this.gesto = null;
     return {
       elev: this.elev.x,
@@ -444,7 +448,10 @@ export class Taller {
       va: g ? clamp(t / g.G.T, 0, 1) : 1,
       giro,
       dobla: n === "direccion" ? 0.5 * Math.sin(clamp(t / 1.7, 0, 1) * 2 * Math.PI) : 0,
-      motor: n === "motor" || n === "escape" ? pulso(t, 0.5, 0.72, 0.9, 1.5) : 0,
+      motor: n === "motor" ? pulso(t, 0.9, 1.12, 1.3, 1.9) : n === "escape" ? pulso(t, 0.5, 0.72, 0.9, 1.5) : 0,
+      // El capó y las puertas, de 0 (cerrado) a 1.
+      capo: g?.G.capo ? pulso(t, ...g.G.capo) : 0,
+      puerta: g?.G.puerta ? pulso(t, ...g.G.puerta) : 0,
       eventos,
     };
   }

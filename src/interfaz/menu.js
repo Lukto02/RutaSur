@@ -1,8 +1,9 @@
-// El menú: la pausa (Esc) y sus pantallas: mapa con buscador, viajes, rally, garaje, taller, ajustes, controles y créditos. El juego queda
+// El menú: la pausa (Esc) y sus pantallas: mapa con buscador, viajes, rally, picadas, garaje, taller, ajustes, controles y créditos. El juego queda
 // detenido; en LIVE se sigue viendo atrás. Los controles y el cursor son de ui.js.
 import L from "leaflet";
 import { GARAGE, OWN } from "../vehiculos/car.js";
 import { specFor } from "../fisica/physics.js";
+import { figures } from "../fisica/ficha.js";
 import { PARTS, SLIDERS, PRESETS, STOCK, tuneOf, setTune, ownSpec } from "../taller/tune.js";
 import { orthoTile } from "../mapa/orthotile.js";
 import { AUTODROMOS } from "../modos/autodromo-pista.js";
@@ -94,7 +95,7 @@ function smoothWheel(map) {
 // Las pantallas que se ven sobre el mapa.
 const SOBRE_MAPA = { viajes: "mapa", rally: "mapa" };
 // Las que dejan ver el juego atrás, en pausa.
-const LIVE = ["pausa", "garaje", "taller", "ajustes"];
+const LIVE = ["pausa", "garaje", "taller", "picadas", "ajustes"];
 const PROVINCES = [
   ["Buenos Aires", "Ciudad de Buenos Aires"], ["Palermo", "Ciudad de Buenos Aires"], ["La Plata", "Buenos Aires"], ["Mar del Plata", "Buenos Aires"], ["Escobar", "Buenos Aires"],
   ["Rosario", "Santa Fe"], ["Córdoba", "Córdoba"], ["Altas Cumbres", "Córdoba"], ["Bajada de las Altas Cumbres", "Córdoba"], ["Mendoza", "Mendoza"], ["Tucumán", "Tucumán"], ["Salta", "Salta"],
@@ -103,18 +104,22 @@ const PROVINCES = [
   ...HITOS.filter((h) => h.menu !== false).map((h) => [h.nombre, h.provincia]),
 ];
 export const provinceOf = (name) => PROVINCES.find(([n]) => n === name)?.[1] || "";
-// [qué hace, teclado, joystick]
+// [qué hace, teclado, joystick, aclaración]
 const CONTROLES = {
   Manejo: [
-    ["Acelerar", "W", "RT"], ["Frenar y marcha atrás", "S", "LT"], ["Doblar", "A D", "Stick"], ["Freno de mano", "Espacio", "A"], ["Bocina", "Q", "B"],
-    ["Volver a la calle o enderezar", "R", "X"], ["Entrar al taller, largar, pedir auxilio", "E", "↑"], ["Acelerar en vacío para una picada", "Espacio W", "A RT"], ["Manejo normal o de derrape", "T", ""],
+    ["Acelerar", "W", "RT"], ["Frenar y marcha atrás", "S", "LT"], ["Doblar", "A D", "Stick"], ["Freno de mano", "Espacio", "A"], ["Bocina", "Q", "B"], ["Balizas", "U", ""],
+    ["Volver a la calle", "R", "X", "También endereza el auto"], ["Hacer lo que dice el cartel", "E", "↑", "Entrar al taller, largar, pedir auxilio"],
+    ["Aceptar una picada", "Espacio W", "A RT", "Acelerando en vacío, o con la bocina"], ["Manejo de derrape", "T", "", "Con T otra vez, el normal"],
   ],
-  Cámara: [["Cambiar cámara", "C", "Y"], ["Mirar atrás", "X", ""], ["Vista aérea", "F", ""], ["Modo foto", "P", ""], ["Ocultar el tablero", "H", ""]],
+  Cámara: [["Cambiar la cámara", "C", "Y", "Seguimiento, capó, adentro, panorámica y aérea"], ["Mirar atrás", "X", ""], ["Vista aérea", "F", ""], ["Modo foto", "P", ""], ["Ocultar el tablero", "H", ""]],
+  "Caja manual": [["Subir una marcha", "I", "RB"], ["Bajar una marcha", "K", "LB"], ["Embrague", "J", "RS↓", "Sólo con la caja con embrague"], ["Poner una marcha", "1–6", ""], ["Punto muerto", "0", ""]],
   Juego: [
     ["Pausa", "Esc", "Start"], ["Mapa", "M", "Back"], ["Ajustes", "O", ""], ["Siguiente auto", "G", ""], ["Cambiar el clima", "L", ""], ["Cambiar la hora", "N", ""],
     ["Fotos reales de la calle", "V", ""], ["Poner una foto en una fachada", "B", ""],
   ],
 };
+// Lo que hay que saber del grupo, abajo de su nombre.
+const DEL_GRUPO = { "Caja manual": "Se elige en Ajustes, Manejo" };
 export const COLORES = [
   [0xffae06, "Amarillo"], [0xb3272d, "Rojo"], [0xe9ebec, "Blanco"], [0xb4babd, "Plata"], [0x2b2f36, "Negro"], [0x1f3a63, "Azul oscuro"], [0x2f6f9f, "Azul"], [0x2d5b3f, "Verde"], [0x6d1f2b, "Bordó"], [0xc9b68a, "Champagne"],
 ];
@@ -125,6 +130,7 @@ const VOLVER = ["Esc", "B", "Volver"],
     mapa: [["", "RT LT", "Acercar y alejar"], ["", "X", "Elegir el centro"], VOLVER],
     viajes: [["↑ ↓", "↑ ↓", "Elegir"], ["Enter", "A", "Entrar"], VOLVER],
     rally: [["↑ ↓", "↑ ↓", "Elegir"], ["Enter", "A", "Entrar"], VOLVER],
+    picadas: [["↑ ↓", "↑ ↓", "Elegir"], VOLVER],
     garaje: [["Mouse", "Stick der.", "Girar"], ["Enter", "A", "Elegir"], VOLVER],
     taller: [["Mouse", "Stick der.", "Girar"], ["← →", "← →", "Cambiar"], VOLVER],
     ajustes: [["← →", "← →", "Cambiar"], VOLVER],
@@ -162,34 +168,6 @@ export async function findPlaces(text, signal) {
 const title = (s) => s.toLowerCase().replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase());
 const km = (d) => (d < 950 ? Math.round(d / 10) * 10 + " m" : (d / 1000).toLocaleString("es-AR", { maximumFractionDigits: d < 20000 ? 1 : 0 }) + " km");
 export { km };
-
-/** 0-100 y máxima aproximados de la ficha (par, cambios, masa y aire). */
-export function figures(C) {
-  const at = (rpm) => {
-    const t = C.torque;
-    for (let i = 1; i < t.length; i++) if (rpm <= t[i][0]) return t[i - 1][1] + ((t[i][1] - t[i - 1][1]) * (rpm - t[i - 1][0])) / (t[i][0] - t[i - 1][0]);
-    return t.at(-1)[1];
-  };
-  const force = (v) => Math.max(...C.gears.map((g) => {
-    const rpm = (v / C.r) * g * C.final * (30 / Math.PI);
-    return rpm > C.cut ? 0 : (at(Math.max(rpm, C.torque[0][0])) * g * C.final * C.eff) / C.r;
-  }));
-  let v = 0, t = 0, t100 = null;
-  while (t < 90) {
-    const share = C.front === 1 ? 0.55 : C.front === 0 ? 0.55 : 1,
-      a = (Math.min(force(v), C.mu * C.m * 9.81 * share) - 0.6 * C.cda * v * v - C.crr * C.m * 9.81) / (C.m * 1.08);
-    if (a < 0.01) break;
-    v += a * 0.05;
-    t += 0.05;
-    if (t100 === null && v >= 27.78) t100 = t;
-  }
-  const power = Math.max(...C.torque.map(([n, q]) => (q * n) / 7023.5));
-  return {
-    power: Math.round(power), top: Math.round(v * 3.6), t100, mass: Math.round(C.m),
-    // Metros de 100 a 0 y aceleración lateral, en asfalto seco.
-    stop: 27.78 ** 2 / (2 * 9.81 * Math.min(C.brake, C.mu * 0.95)), grip: C.mu * 0.88,
-  };
-}
 
 /**
  * api: { spots, extra, dialog, here() → {lat, lon, h, name} | null, travel(lat, lon, name, opts), mark(lat, lon, name) | mark(null), goal() → destino
@@ -244,6 +222,7 @@ export function makeMenu(api) {
     api.onTab(tab);
     if (tab === "pausa") pausa();
     if (tab === "garaje") garage();
+    if (tab === "picadas") api.picadas.pintar();
     if (tab === "taller") shop();
     vestir(panel());
     for (const f of panel().querySelectorAll(".fila")) f.pintar?.();
@@ -317,6 +296,7 @@ export function makeMenu(api) {
       ir("mapa", "Mapa"),
       ir("viajes", "Viajes"),
       ir("rally", "Rally"),
+      ir("picadas", "Picadas"),
       ir("garaje", "Garaje"),
       ir("taller", "Taller"),
       el("div", "sep"),
@@ -344,6 +324,8 @@ export function makeMenu(api) {
       goal = api.goal(),
       far = at && map ? map.distance([at.lat, at.lon], [lat, lon]) : 0,
       aca = at && far <= 60;
+    // Parado ahí mismo, el alfiler tapaba la flecha y el nombre del lugar.
+    pin?.setOpacity(aca ? 0 : 1);
     $("cardName").textContent = name || "Punto en el mapa";
     $("cardSub").textContent = [sub, aca ? "Estás acá" : far ? "a " + km(far) + " en línea recta" : ""].filter(Boolean).join(" · ");
     const marked = goal && Math.abs(goal.lat - lat) < 1e-6 && Math.abs(goal.lon - lon) < 1e-6;
@@ -513,8 +495,8 @@ export function makeMenu(api) {
   };
 
   // ---------- Garaje ----------
-  // La cuenta simula el 0 a 100: se guarda.
-  const cuentas = new Map(),
+  // La cuenta maneja el auto (ficha.js), unos 6 ms: se guarda.
+  const cuentas = new WeakMap(),
     cuenta = (C) => {
       if (!cuentas.has(C)) cuentas.set(C, figures(C));
       return cuentas.get(C);
@@ -523,7 +505,7 @@ export function makeMenu(api) {
     nombre = (m) => GARAGE.find(([q]) => q === m)?.[2] || "",
     /** Las filas de la ficha de `f` contra `o` (figures). */
     filas = (f, o) => [
-      { nombre: "Potencia", valor: f.power, antes: o.power, texto: (v) => n1(v, 0) + " CV", barra: (v) => v / 290 },
+      { nombre: "Potencia", valor: f.power, antes: o.power, texto: (v) => n1(v, 0) + (f.sae ? " CV SAE" : " CV"), barra: (v) => v / 290 },
       { nombre: "Velocidad máxima", valor: f.top, antes: o.top, texto: (v) => n1(v, 0) + " km/h", barra: (v) => v / 260 },
       { nombre: "De 0 a 100", valor: f.t100, antes: o.t100, mejor: "menos", texto: (v) => (v ? n1(v) + " s" : "no llega"), barra: (v) => 4 / (v || 99) },
       { nombre: "De 100 a 0", valor: f.stop, antes: o.stop, mejor: "menos", texto: (v) => n1(v, 0) + " m", barra: (v) => 27 / v },
@@ -532,7 +514,7 @@ export function makeMenu(api) {
     ],
     traccion = (C) => ({ nombre: "Tracción", valor: C.front === 1 ? "Delantera" : C.front === 0 ? (C.doble ? "Trasera, 4x4 en tierra" : "Trasera") : "4x4" });
   for (const [model, color, label] of GARAGE) {
-    const b = el("button", "", label, el("small", "", cuenta(specFor(model)).power + " CV"));
+    const b = el("button", "", label, el("small", "", cuenta(specFor(model)).power + (specFor(model).sae ? " CV SAE" : " CV")));
     b.type = "button";
     b.dataset.car = model;
     b.onclick = () => api.choose(model, color).then(garage);
@@ -653,6 +635,7 @@ export function makeMenu(api) {
   const modo = $("mode").firstElementChild;
   $("setMode").append(
     selector({ label: "Tipo de manejo", opciones: [["Normal", "Normal"], ["Derrape", "Derrape"]], valor: () => modo.textContent, cambia: () => $("mode").click() }),
+    ...(api.manejo || []).map((o) => selector(o)), // caja y tránsito: main.js
   );
   $("setSonido").append(
     selector({ label: "Sonido", opciones: [[false, "No"], [true, "Sí"]], valor: () => !!api.sonido?.on, cambia: () => $("audio").click() }),
@@ -662,9 +645,12 @@ export function makeMenu(api) {
 
   // ---------- Controles ----------
   const teclas = (t) => el("span", "", ...t.split(" ").filter(Boolean).map((k) => el("kbd", "", k)));
-  $("binds").append(
+  const que = (texto, nota) => el("div", "", texto, nota ? el("small", "", nota) : null);
+  const columnas = el("div", "columnas");
+  $("binds").append(columnas);
+  columnas.append(
     ...Object.entries(CONTROLES).map(([g, l]) =>
-      el("div", "", el("h2", "", g), el("div", "atajo cabeza", el("span"), el("span", "", "Teclado"), el("span", "", "Joystick")), ...l.map(([que, t, m]) => el("div", "atajo", el("div", "", que), teclas(t), teclas(m)))),
+      el("div", "", el("div", "atajo cabeza", el("div", "", el("h2", "", g), DEL_GRUPO[g] ? el("small", "", DEL_GRUPO[g]) : null), el("span", "", "Teclado"), el("span", "", "Joystick")), ...l.map(([n, t, m, nota]) => el("div", "atajo", que(n, nota), teclas(t), teclas(m)))),
     ),
   );
   return {

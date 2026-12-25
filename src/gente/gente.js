@@ -12,6 +12,7 @@
 import { segments } from "../fisica/collide.js";
 import { CYCLE } from "../calles/signals.js";
 import { zancada } from "./paso.js";
+import { COSA, horaEscolar, vestir } from "./ropa.js";
 
 const { abs, sin, cos, atan2, floor, min, max, sign, PI } = Math;
 // Math.hypot es ~10 veces más lento que esto en V8 (cuida desbordes que acá no hay).
@@ -21,6 +22,11 @@ const wrap = (x) => x - 2 * PI * Math.round(x / (2 * PI));
 
 export const RADIO = 0.28; // de una persona
 export const VISTA = 90; // más lejos no se dibuja nadie
+/** Hora de sacar la silla a la vereda, y de barrerla. */
+export const horaDeMate = (h, grados) => (grados > 13 && h > 16.5 && h < 21.5) || (grados > 17 && h > 9.5 && h < 11.8);
+export const horaDeBarrer = (h) => h > 7 && h < 11.5;
+/** La entrada y la salida del trabajo, de 0 a 1: colas en las paradas. */
+export const horaPico = (h) => max(0, 1 - max(0, abs(h - 7.8) - 0.8), 1 - max(0, abs(h - 18.2) - 1.2));
 const LEJOS = 128, // hasta dónde aparecen
   PASO = 1.5, // tramos en que se mira si la vereda está libre
   CARRILES = [1.25, 1.6, 1.95, 2.3, 2.65], // m desde el cordón (barrio.js: la vereda va de 1,05 a 3)
@@ -28,7 +34,7 @@ const LEJOS = 128, // hasta dónde aparecen
   VENCE = 12, // s que vale lo sólido de una celda (los estacionados se corren, las celdas del mapa se arman tarde)
   AIRE = 0.12;
 
-export const POSE = { nada: 0, queja: 1, salto: 2, celular: 3, charla: 4, susto: 5, alto: 6, pase: 7, ventanilla: 8 };
+export const POSE = { nada: 0, queja: 1, salto: 2, celular: 3, charla: 4, susto: 5, alto: 6, pase: 7, ventanilla: 8, sentado: 9, mate: 10, barre: 11, para: 12, cruzado: 13, correa: 15 };
 
 // Gente por hora, de 0 a 23: el centro vive de día y el barrio, a la tarde.
 const CENTRO = [0.12, 0.07, 0.05, 0.04, 0.05, 0.12, 0.3, 0.6, 0.85, 0.95, 1, 1, 1, 0.95, 0.85, 0.85, 0.95, 1, 1, 0.9, 0.7, 0.5, 0.35, 0.2];
@@ -43,14 +49,6 @@ export const densidad = (centro, hour = 14.5, rain = 0) =>
   (0.9 * (1 - centro) * enHora(BARRIO, hour) + 3.2 * centro * enHora(CENTRO, hour)) * (1 - 0.6 * clamp(rain, 0, 1));
 /** Grados estimados: por latitud y hora (nadie en el juego sabe la fecha: un otoño eterno). */
 export const temperatura = (lat, hour = 14.5, rain = 0) => 27 - 0.55 * max(0, abs(lat) - 22) + 5 * cos(((hour - 15) / 12) * PI) - 2 - 4 * clamp(rain, 0, 1);
-
-const PIEL = [0xf0c9a8, 0xe3b08a, 0xcf9870, 0xb47d56, 0x8f5f41, 0xe9bd9b, 0xc48a62],
-  PELO = [0x1c1613, 0x2b1d14, 0x3b2819, 0x55391f, 0x7a5630, 0xa9824e, 0x8d8a86, 0xc9c6c0],
-  ARRIBA = [0xe8e6df, 0x2c3440, 0x8c2f2b, 0x3c5a7d, 0x6d7f5a, 0xc7a24c, 0x474747, 0xa9bccb, 0x7a4a6a, 0xd07c50, 0x2f5d50, 0xd9b9b0, 0x1f1f22, 0x90a0a8],
-  ABRIGO = [0x23262d, 0x3a4436, 0x5b4636, 0x2d3d57, 0x7a2f2c, 0x8b7a5e, 0x51555c, 0x141518, 0xa58b63, 0x3e5a5e],
-  ABAJO = [0x2b3a55, 0x1e2530, 0x3f5474, 0x5a5348, 0x26262a, 0x8a7c63, 0x6e7680, 0x343c33],
-  COSAS = [0x23262d, 0x7a2f2c, 0x2d3d57, 0x6b5237, 0xe4e0d6, 0x3c6e57, 0xb8863b],
-  PARAGUAS = [0x17181b, 0x17181b, 0x2a3350, 0x7d2230, 0x2f5a4c, 0x8b8f94];
 
 const VEREDA = new Set(["minor", "tertiary", "secondary", "primary", "trunk"]);
 // Un punto de la vereda del lado s (1: a la derecha yendo de a hacia b) del arco e, a t m de a y a o m del cordón.
@@ -122,6 +120,7 @@ export class Gente {
   }
   clear() {
     this.list.length = 0;
+    this.muebles = []; // las sillas de los que se sientan en la vereda; se dibujan como uno más (gente-dibujo.js)
     this.celdas = new Map();
     this.lados = new WeakMap();
     this.esquinas = new WeakMap();
@@ -373,17 +372,22 @@ export class Gente {
     }
     for (const e of g.near(me.x, me.z, 260)) if (e.lights) luces++;
     this.vidrieras = [];
+    this.escuelas = [];
+    const escolar = horaEscolar(this.hora);
     if (t?.neighborhood?.cells)
       for (let i = floor((me.x - 100) / 128); i <= floor((me.x + 100) / 128); i++)
         for (let j = floor((me.z - 100) / 128); j <= floor((me.z + 100) / 128); j++)
           for (const h of t.neighborhood.cells.get(i + "," + j)?.houses || []) {
+            if (escolar && h.school && h.publico !== "biblioteca") this.escuelas.push(h);
             if (!(h.pois > 0) && !h.storefront) continue;
             negocios++;
             if (this.vidrieras.length < 60) this.vidrieras.push(h);
           }
     const centro = clamp(luces / 34 + negocios / 45 + (t?.district || this.mundo.district?.parts?.size ? 0.35 : 0) + (grandes / 1500) * 0.2, 0, 1) * clamp(metros / 900, 0, 1);
-    const objetivo = metros < 60 ? 0 : min(this.max, Math.round((metros / 100) * densidad(centro, this.hora, this.lluvia)));
-    this.zona = { centro, metros, objetivo };
+    // La entrada y la salida de la escuela juntan gente aunque el barrio esté vacío.
+    const objetivo = metros < 60 ? 0 : min(this.max, Math.round((metros / 100) * densidad(centro, this.hora, this.lluvia)) + 14 * min(2, this.escuelas.length));
+    this.zona = { centro, metros, objetivo, torres: !!(t?.district || this.mundo.district?.parts?.size) };
+    this.campo = centro < 0.06 && metros < 1500; // un pueblo o el borde de la ruta
   }
   // ¿Se lo ve desde la cámara? Más allá de VISTA no se dibuja.
   aLaVista(x, z, eye, borde = VISTA + 4) {
@@ -412,6 +416,7 @@ export class Gente {
         sacados++;
       }
     }
+    this.ordenar(me, eye);
     if (sacados) {
       let k = 0;
       for (const p of this.list) if (!p.borrar) this.list[k++] = p;
@@ -442,10 +447,13 @@ export class Gente {
       return void Object.assign(p, { e: "parado", tipo: "parada", ring: anden.ring, hq: anden.h, hasta: this.reloj + this.entre(50, 220), pose: this.random() < 0.4 ? POSE.celular : POSE.nada });
     }
     if (r < 0.14 && plazas?.length) return this.enPlaza(this.una(plazas), me, eye, nuevo, ux, uz);
-    if (r < 0.26 && this.paradas.length) {
+    const pico = horaPico(this.hora);
+    if (r < 0.26 + 0.1 * pico && this.paradas.length) {
       const q = this.una(this.paradas);
-      return this.grupo(q.e, q.s, q.t, "parada", 1 + floor(this.random() * 4 * (0.4 + this.zona.centro)), me, eye, nuevo, ux, uz);
+      return this.grupo(q.e, q.s, q.t, "parada", 1 + floor(this.random() * 4 * (0.4 + this.zona.centro) * (1 + 1.5 * pico)), me, eye, nuevo, ux, uz);
     }
+    // En la puerta de la escuela, a la hora de entrar y de salir: madres, padres y abuelos con los chicos, en grupitos sobre esa vereda.
+    if (this.escuelas.length && this.random() < 0.55 && this.enEscuela(this.una(this.escuelas), me, eye, nuevo, ux, uz)) return;
     if (r < 0.4 && this.vidrieras.length) {
       const h = this.una(this.vidrieras);
       let best = null,
@@ -469,6 +477,13 @@ export class Gente {
     if (!e) return;
     const s = this.random() < 0.5 ? -1 : 1,
       t = this.random() * e.len;
+    // En el barrio, a la tarde se saca la silla y se toma mate; a la mañana se barre la vereda.
+    // Por cuadra y no por zona: Laferrere o Escobar tienen negocios y semáforos (centro 0,5 a 0,85) y a la vuelta de la avenida son barrio. Entre
+    // las torres del centro, nunca.
+    const [bx, bz] = punto(e, s, t, 2.1),
+      barrio = e.rank < 3 && !this.lluvia && !this.zona.torres && (this.zona.centro < 0.5 || !this.vidrieras.some((h) => hypot(h.x - bx, h.z - bz) < 40));
+    if (barrio && r < 0.55 && horaDeMate(this.hora, this.grados)) return this.grupo(e, s, t, "mate", 1 + floor(this.random() * 3), me, eye, nuevo, ux, uz);
+    if (barrio && r < 0.5 && horaDeBarrer(this.hora)) return this.grupo(e, s, t, "barre", 1, me, eye, nuevo, ux, uz);
     if (r < 0.5) return this.grupo(e, s, t, "charla", 2 + (this.random() < 0.25), me, eye, nuevo, ux, uz);
     const l = this.lado(e, s),
       n = floor(t / PASO),
@@ -484,20 +499,125 @@ export class Gente {
     const p = this.nuevo(qx, qz, atan2(e.ux * dir, -e.uz * dir));
     Object.assign(p, { e: "camina", lado: l, dir, carril: c, quiere });
     p.v = p.ritmo;
+    this.acompaniar(p);
+  }
+  // Uno de cada cinco no va solo: una pareja, dos amigos o, sobre todo a la hora de la escuela, alguien con sus chicos.
+  acompaniar(p) {
+    const q = this.random,
+      { quien } = p.ropa,
+      escuela = horaEscolar(this.hora);
+    if (quien === "deporte" || p.ropa.paraguas || this.list.length >= this.max) return;
+    const chicos = quien !== "chico" && quien !== "obrero" && q() < (escuela ? 0.3 : this.hora > 9 && this.hora < 21 ? 0.07 : 0) * (1.3 - this.zona.centro),
+      n = chicos ? 1 + (q() < 0.35) : q() < (quien === "chico" ? 0.5 : 0.14) ? 1 : 0;
+    let sigue = p;
+    for (let i = 0; i < n && this.list.length < this.max; i++) {
+      // Nace atrás, por donde venía el otro, sobre un tramo libre.
+      const t = (p.x - p.lado.e.ax) * p.lado.e.ux + (p.z - p.lado.e.az) * p.lado.e.uz - p.dir * 0.75 * (i + 1),
+        [x, z] = punto(p.lado.e, p.lado.s, t, CARRILES[p.carril]);
+      if (!(this.carriles(p.lado, floor(t / PASO)) & (1 << p.carril))) return;
+      const a = this.nuevo(x, z, p.h, chicos || quien === "chico" ? "chico" : quien === "mayor" ? "mayor" : "adulto");
+      Object.assign(a, { lado: p.lado, dir: p.dir, carril: p.carril, quiere: p.quiere, con: sigue, v: p.v, costado: i % 2 ? -1 : 1 });
+      p.ritmo = min(p.ritmo, chicos ? 1.1 : 1.25);
+      sigue = a;
+    }
+  }
+  /**
+   * El que va con otro: al lado si ese carril está libre y, si no, pisándole los pasos (por donde el otro pasó siempre se puede). Cruza cuando cruza el
+   * otro y termina aunque ése ya haya llegado. Devuelve false si se quedó solo.
+   */
+  con(p, dt) {
+    const o = p.con;
+    if (o.borrar || o.oculto || !(o.e === "camina" || o.e === "cruza" || o.e === "espera") || !this.list.includes(o) || hypot(o.x - p.x, o.z - p.z) > 9) return false;
+    const H = (o.huella ||= []),
+      u = H[H.length - 1];
+    if (!u || hypot(u[0] - o.x, u[1] - o.z) > 0.25) H.push([o.x, o.z]), H.length > 24 && H.shift();
+    // Atrás: el punto de la huella a 75 cm.
+    let i = H.length - 1;
+    while (i > 0 && hypot(H[i][0] - o.x, H[i][1] - o.z) < 0.75) i--;
+    let [x, z] = H[i],
+      va = o.v;
+    if (p.costadoEn === undefined || this.reloj > p.costadoEn) {
+      p.costadoEn = this.reloj + 0.4;
+      p.alLado = 0;
+      if (o.e === "camina" && !o.camino.length)
+        for (const s of [p.costado, -p.costado]) {
+          const a = o.x + cos(o.h) * 0.64 * s,
+            b = o.z + sin(o.h) * 0.64 * s,
+            { e, s: l } = o.lado,
+            of = l * (-(a - e.ax) * e.uz + (b - e.az) * e.ux) - e.w / 2,
+            n = floor(((a - e.ax) * e.ux + (b - e.az) * e.uz) / PASO),
+            c = CARRILES.findIndex((q) => abs(q - of) < 0.19);
+          if (c >= 0 && this.carriles(o.lado, n) & (1 << c) && this.carriles(o.lado, n + o.dir) & (1 << c)) {
+            p.alLado = s;
+            break;
+          }
+        }
+    }
+    if (p.alLado) (x = o.x + cos(o.h) * 0.64 * p.alLado + sin(o.h) * 0.3), (z = o.z + sin(o.h) * 0.64 * p.alLado - cos(o.h) * 0.3);
+    const calle = p.calle || !!this.enCalzada(p.x, p.z);
+    if (o.cruce) p.cruce = o.cruce;
+    p.e = o.e === "cruza" || (calle && p.cruce) ? "cruza" : "camina";
+    if (p.e === "camina" && !o.cruce) p.cruce = null;
+    p.lado = o.lado;
+    p.dir = o.dir;
+    p.carril = o.carril;
+    p.camino.length = 0;
+    p.despues = o.despues || p.despues || { lado: o.lado, dir: o.dir };
+    p.luego = [];
+    const d = hypot(x - p.x, z - p.z);
+    if (d < 0.12 && va < 0.1) (p.v = max(0, p.v - 5 * dt)), this.girar(p, o.h, dt, 3);
+    else this.ir(p, x, z, min(2.6, max(va, 0.5) + d * 1.4), dt, 5);
+    p.quieto = 0;
+    return true;
+  }
+  // Las sillas: se van cuando nadie las mira y el que las sacó ya no está; si un auto las agarra, las corre y las vuelca.
+  ordenar(me, eye) {
+    this.muebles = this.muebles.filter((m) => {
+      const d = hypot(m.x - me.x, m.z - me.z);
+      return d < LEJOS + 14 && (this.list.some((p) => p.silla === m) || this.aLaVista(m.x, m.z, eye));
+    });
+  }
+  volcar(dt) {
+    for (const m of this.muebles) {
+      for (const b of this.sueltos) {
+        const rx = m.x - b.x,
+          rz = m.z - b.z,
+          a = rx * b.fx + rz * b.fz,
+          l = -rx * b.fz + rz * b.fx;
+        if (abs(a) > b.A + 0.3 || abs(l) > b.W + 0.3) continue;
+        // Afuera por donde menos falta, con lo que trae el auto.
+        const s = sign(l) || 1,
+          falta = b.W + 0.32 - abs(l);
+        m.x -= b.fz * s * falta;
+        m.z += b.fx * s * falta;
+        m.vx = b.vx * 0.7 - b.fz * s * 1.5;
+        m.vz = b.vz * 0.7 + b.fx * s * 1.5;
+        m.caida ||= 0.01;
+      }
+      if (!m.caida) continue;
+      m.caida = min(1, m.caida + dt * 3);
+      const f = Math.exp(-dt * 3);
+      m.x += (m.vx *= f) * dt;
+      m.z += (m.vz *= f) * dt;
+      m.y = this.piso(m.x, m.z);
+    }
   }
   // Parados: esperando el colectivo, mirando una vidriera o charlando.
   grupo(e, s, t, tipo, cuantos, me, eye, nuevo, ux, uz) {
     const l = this.lado(e, s),
-      o = tipo === "local" ? 4 : tipo === "parada" ? 1 : 3,
-      [cx, cz] = punto(e, s, t, CARRILES[o]);
-    if (t < 1 || t > e.len - 1 || !this.lugar(cx, cz, me, eye, nuevo, ux, uz)) return;
+      pegado = tipo === "local" || tipo === "mate";
+    let o = pegado ? 4 : tipo === "parada" ? 1 : 3;
+    // Contra la casa, lo más que se pueda: con rejas o macetas el último carril está ocupado y no se sentaba nadie.
+    if (pegado) for (const b = this.carriles(l, floor(t / PASO)); o > 2 && !(b & (1 << o)); ) o--;
+    const [cx, cz] = punto(e, s, t, CARRILES[o]);
+    if (t < 1 || t > e.len - 1 || !this.lugar(cx, cz, me, eye, nuevo, ux, uz) || this.enVias(cx, cz)) return;
     const calle = atan2(s * e.uz, s * e.ux), // mirando a la calle
       gira = this.random() * 6;
     for (let k = 0; k < cuantos && this.list.length < this.max; k++) {
       let tt = t + (k - (cuantos - 1) / 2) * this.entre(0.75, 1.1),
         oo = CARRILES[o] - (tipo === "parada" ? this.random() * 0.2 : 0),
-        h = tipo === "parada" ? calle + this.entre(-0.7, 0.7) : calle + PI + this.entre(-0.3, 0.3);
-      if (tipo === "charla") {
+        h = tipo === "parada" || tipo === "mate" ? calle + this.entre(-0.7, 0.7) : tipo === "barre" ? this.random() * 6 : calle + PI + this.entre(-0.3, 0.3);
+      if (tipo === "charla" || tipo === "escuela") {
         const a = gira + (k * 2 * PI) / cuantos;
         tt = t + cos(a) * 0.48;
         oo = 2.1 + sin(a) * 0.48;
@@ -506,12 +626,56 @@ export class Gente {
       const c = cercano(31, CARRILES.findIndex((q) => q >= oo - 0.18));
       if (!(this.carriles(l, floor(tt / PASO)) & (1 << c))) continue;
       const [x, z] = punto(e, s, tt, oo),
-        p = this.nuevo(x, z, h ?? atan2(punto(e, s, t, 2.1)[0] - x, -(punto(e, s, t, 2.1)[1] - z)));
+        p = this.nuevo(x, z, h ?? atan2(punto(e, s, t, 2.1)[0] - x, -(punto(e, s, t, 2.1)[1] - z)), tipo === "mate" ? (this.random() < 0.65 ? "mayor" : "adulto") : tipo === "barre" ? (this.random() < 0.6 ? "mayor" : "adulto") : tipo === "escuela" ? (k ? "chico" : this.random() < 0.25 ? "mayor" : "adulto") : null);
       Object.assign(p, { e: "parado", tipo, lado: l, dir: this.random() < 0.5 ? 1 : -1, carril: c, quiere: c, hasta: this.reloj + (tipo === "parada" ? this.entre(40, 160) : this.entre(12, 70)) });
       p.hq = p.h;
+      if (tipo === "mate" || tipo === "barre") p.hasta += this.entre(60, 240);
+      if (tipo === "escuela") p.hasta += this.entre(20, 90);
       if (tipo === "charla") p.pose = POSE.charla;
-      else if (this.random() < 0.4) p.pose = POSE.celular;
+      else if (tipo === "barre") p.pose = POSE.barre;
+      else if (tipo === "mate") {
+        // Uno ceba y el mate va pasando; algunos se quedan parados.
+        p.ceba = !k;
+        p.ropa.baston = false;
+        if (!k || this.random() < 0.65) {
+          p.pose = POSE.sentado;
+          p.gesto = 1;
+          p.ropa.mate = !k;
+          this.muebles.push((p.silla = { id: -1e6 - ++this.ids, x, z, y: p.y, h: p.h, v: 0, va: 0, fase: 0, pose: 0, gesto: 0, mira: 0, alto: 0, mueble: 1 << COSA.silla, ropa: { talla: 1, ancho: 1, piel: 0, pelo: 0, arriba: 0, abajo: 0, cosas: 0x3a3a3c, tela: this.una([0x2f5d50, 0xe4e0d6, 0x2d3d57, 0xb8863b, 0x8c2f2b]) } }));
+          p.silla.rueda = volcada.bind(null, p.silla);
+        } else p.pose = this.random() < 0.5 ? POSE.cruzado : POSE.charla;
+      }      else if (this.random() < 0.4) p.pose = POSE.celular;
     }
+  }
+  /** ¿Está en un paso a nivel? Se lo cruza caminando, pero nadie se queda charlando ni barre arriba de los rieles. */
+  enVias(x, z) {
+    for (const v of this.mundo.tile?.(x, z)?.barrio?.vias || [])
+      for (let k = 1; k < v.length; k++) {
+        const [a, b] = v[k - 1], dx = v[k][0] - a, dz = v[k][1] - b,
+          t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        if (hypot(x - a - dx * t, z - b - dz * t) < 4) return true;
+      }
+    return false;
+  }
+  /** Un grupito frente a la escuela h (la calle más cercana, a los costados de la puerta). Devuelve si apareció alguien. */
+  enEscuela(h, me, eye, nuevo, ux, uz) {
+    const n = this.list.length,
+      calles = [];
+    for (const e of this.graph.near(h.x, h.z, 60)) {
+      if (!VEREDA.has(e.kind)) continue;
+      const s = -(h.x - e.ax) * e.uz + (h.z - e.az) * e.ux > 0 ? 1 : -1,
+        d = aSeg(h.x, h.z, e) - e.w / 2;
+      if (d < 45 && this.transitable(e, s)) calles.push({ e, s, d });
+    }
+    // Si en la vereda más cercana no hay lugar (una escuela en el medio de la manzana, un frente todo ocupado), en la de al lado.
+    for (const { e, s } of calles.sort((a, b) => a.d - b.d).slice(0, 3)) {
+      if (e.len < 24) continue;
+      // La que da a una peatonal o al medio de la manzana cae más allá de la punta de la calle: en la esquina (en Córdoba no se juntaba nadie).
+      const t = clamp((h.x - e.ax) * e.ux + (h.z - e.az) * e.uz, 10, e.len - 10) + this.entre(-11, 11);
+      this.grupo(e, s, t, "escuela", 2 + floor(this.random() * 3), me, eye, nuevo, ux, uz);
+      if (this.list.length > n) return true;
+    }
+    return false;
   }
   enPlaza(ring, me, eye, nuevo, ux, uz) {
     const q = this.adentro(ring);
@@ -549,12 +713,11 @@ export class Gente {
     for (const e of this.graph.near(x, z, 14)) if (!e.high && aSeg(x, z, e) < e.w / 2 + aire) return e;
     return null;
   }
-  nuevo(x, z, h) {
-    const q = () => this.random(),
-      frio = clamp((21 - this.grados) / 9, 0, 1),
-      abrigo = q() < frio,
-      largo = q() < 0.48,
-      mayor = q() < 0.17;
+  nuevo(x, z, h, oficio = null) {
+    const q = this.random,
+      ropa = vestir(q, { grados: this.grados, lluvia: this.lluvia, hora: this.hora, centro: this.zona.centro, campo: this.campo, oficio }),
+      mayor = ropa.quien === "mayor",
+      corre = ropa.quien === "deporte" && q() < 0.45;
     const p = {
       id: ++this.ids,
       x, z, y: this.piso(x, z), h, v: 0,
@@ -564,32 +727,14 @@ export class Gente {
       gesto: 0, // cuánto de la pose se ve, 0 a 1
       mira: 0, // cabeza respecto del cuerpo (rad, + a la derecha)
       alto: 0, // salto (m)
-      ritmo: (mayor ? 1 : 1.32) * (0.88 + 0.28 * q()) * (1 + 0.18 * this.lluvia),
+      ritmo: corre ? 2.5 + 0.5 * q() : (mayor ? (ropa.baston ? 0.75 : 0.95) : 1.32) * (0.88 + 0.28 * q()) * (1 + 0.18 * this.lluvia),
       temple: q(), // 0 asustadizo, 1 protestón
-      apuro: q() < 0.04, // cruza en rojo si no viene nadie
+      apuro: q() < 0.04 && !mayor, // cruza en rojo si no viene nadie
       rumbo: h + (q() - 0.5),
       camino: [],
       cx: x, cz: z, yq: 0,
       quieto: 0, trabado: 0, alerta: 0,
-      ropa: {
-        talla: (largo ? 0.9 : 0.96) + 0.1 * q(),
-        ancho: 0.92 + 0.22 * q(),
-        piel: this.una(PIEL),
-        pelo: mayor ? PELO[6 + floor(q() * 2)] : PELO[floor(q() * 6)],
-        largo, // pelo largo
-        arriba: this.una(abrigo ? ABRIGO : ARRIBA),
-        abajo: this.una(ABAJO),
-        cosas: this.una(COSAS),
-        tela: this.una(PARAGUAS),
-        abrigo,
-        corta: !abrigo && q() < clamp((this.grados - 14) / 8, 0.05, 1),
-        short: !abrigo && q() < clamp((this.grados - 21) / 12, 0, 0.6),
-        pollera: largo && q() < 0.18,
-        gorra: q() < (this.grados < 9 ? 0.5 : 0.1),
-        mochila: q() < 0.24,
-        bolsa: q() < 0.2,
-        paraguas: this.lluvia > 0.12 && q() < 0.7,
-      },
+      ropa,
     };
     this.list.push(p);
     return p;
@@ -665,6 +810,7 @@ export class Gente {
       if (p.e === "cruza") this.cruzando++;
     }
     this.separar(dt);
+    if (this.muebles.length) this.volcar(dt);
     for (const p of this.list) {
       if (!p.oculto && (p.x !== p.px || p.z !== p.pz)) this.chocar(p);
       this.fuera(p, dt);
@@ -756,7 +902,15 @@ export class Gente {
     // Las manos arriba y clavado en el lugar un momento; después sigue.
     if (p.sobresalto > 0 && (p.sobresalto -= dt) <= 0 && p.pose === POSE.susto) p.pose = POSE.nada;
     // 3. Lo suyo.
-    if (p.e === "camina") this.caminar(p, dt, !!peor || p.sobresalto > 0);
+    if (p.con && (p.e === "camina" || p.e === "cruza" || p.e === "espera") && !this.con(p, dt)) {
+      // Se quedó solo: sigue por su cuenta, y si estaba cruzando termina.
+      p.con = null;
+      if (p.e !== "cruza" || !p.cruce) this.seguir(p);
+    }
+    if (p.con && (p.e === "camina" || p.e === "cruza")) {
+      // Se miran cada tanto.
+      if (p.alerta <= 0 && sin(this.reloj * 0.5 + p.id) > 0.75) cabeza = clamp(wrap(atan2(p.con.x - p.x, -(p.con.z - p.z)) - p.h), -1.2, 1.2);
+    } else if (p.e === "camina") this.caminar(p, dt, !!peor || p.sobresalto > 0);
     else if (p.e === "espera") this.esperar(p, dt);
     else if (p.e === "cruza") this.cruzar(p, dt);
     else if (p.e === "queja") {
@@ -780,6 +934,9 @@ export class Gente {
     } else {
       // parado
       p.v = max(0, p.v - 5 * dt);
+      // Barriendo, da un paso cada tanto y se va dando vuelta.
+      if (p.tipo === "barre") p.hq = wrap(p.hq + 0.12 * dt * sin(this.reloj * 0.2 + p.id));
+      if (p.tipo === "parada") this.pararlo(p);
       this.girar(p, p.hq, dt, 3);
       if (this.reloj > p.hasta) {
         p.pose = POSE.nada;
@@ -787,6 +944,30 @@ export class Gente {
       }
     }
     p.mira += (cabeza - p.mira) * min(1, dt * 7);
+  }
+
+  // Viene un colectivo y todavía no frenó: estira el brazo uno de los que esperan, el que está más cerca del cordón de ese lado.
+  pararlo(p) {
+    if (p.mirarBus > this.reloj) return;
+    p.mirarBus = this.reloj + 0.3 + 0.2 * this.random();
+    let viene = false;
+    for (const b of this.barridos) {
+      const c = b.ajeno;
+      if (c?.kind !== "bus" || (c.slot?.g?.model?.truck && !c.slot.g.model.urbano) /* un micro de larga distancia */ || c.state !== "drive" || b.V < 1.5) continue;
+      const rx = p.x - b.x,
+        rz = p.z - b.z,
+        a = rx * b.ux + rz * b.uz,
+        l = -rx * b.uz + rz * b.ux;
+      if (a < b.A + 2 || a > 45 || l < 0.5 || l > 9) continue;
+      viene = true;
+      p.alerta = max(p.alerta, 0.6);
+      (p.ax = b.x), (p.az = b.z);
+      break;
+    }
+    if (viene && !p.para) {
+      if (this.list.some((o) => o !== p && o.para && hypot(o.x - p.x, o.z - p.z) < 8)) return;
+      (p.para = true), (p.pose = POSE.para);
+    } else if (!viene && p.para) (p.para = false), (p.pose = POSE.nada);
   }
 
   // ---------------------------------------------------------------- caminar
@@ -1301,6 +1482,7 @@ export class Gente {
           fa = a.e === "parado" ? 0.1 : 1,
           fb = b.e === "parado" ? 0.1 : 1;
         // Cada uno se corre también a su derecha: así no se quedan de frente.
+        if (a.con === b || b.con === a) continue;
         const ka = k * fa * 0.7 * (a.v > 0.2),
           kb = k * fb * 0.7 * (b.v > 0.2);
         a.x -= dx * k * fa + dz * ka;
@@ -1400,12 +1582,20 @@ export class Gente {
     p.px = p.x;
     p.pz = p.z;
     p.yq -= andado;
-    if (p.yq <= 0) {
+    // El piso se mira cada 30 cm y para adelante: con el de atrás, en una subida los pies iban 9 cm adentro del suelo. Parado, cada dos segundos
+    // (la celda del mapa puede terminar de armarse después).
+    if (p.yq <= 0 || (andado < 1e-4 && this.reloj > (p.yt ?? 0))) {
+      const u = andado > 1e-4 ? 0.3 / andado : 0,
+        aca = this.piso(p.x, p.z),
+        alla = u ? this.piso(p.x + mx * u, p.z + mz * u) : aca;
       p.yq = 0.3;
-      p.piso = this.piso(p.x, p.z);
+      p.yt = this.reloj + 2;
+      p.piso0 = aca;
+      p.sube = abs(alla - aca) < 0.11 ? alla - aca : 0; // más que eso es el cordón: un escalón
       p.calle = !!this.enCalzada(p.x, p.z);
-      if (andado > 1.2) p.y = p.piso;
+      if (andado > 1.2) p.y = aca;
     }
+    p.piso = p.piso0 + p.sube * (1 - max(0, p.yq) / 0.3);
     p.y += (p.piso - p.y) * min(1, dt * 14);
     if (p.saltoT) {
       p.saltoT += dt;
@@ -1420,6 +1610,19 @@ export class Gente {
     const k = p.ropa.talla * p.ropa.ancho; // de atrás para adelante la figura está estirada así
     p.fase = (p.fase + (2 * PI * p.va * dt) / (zancada(p.va / k) * k)) % (2 * PI);
   }
+}
+// La silla tirada: girada de costado sobre su pata (gente-dibujo.js la dibuja con esto).
+function volcada(m, M, o, sx, sy) {
+  const a = (m.caida || 0) * (PI / 2),
+    s = sin(m.h),
+    c = cos(m.h),
+    k = cos(a),
+    q = sin(a);
+  // Columnas: derecha, arriba y atrás de la silla, giradas alrededor de su eje de adelante a atrás.
+  (M[o] = c * k * sx), (M[o + 1] = -q * sx), (M[o + 2] = s * k * sx);
+  (M[o + 4] = c * q * sy), (M[o + 5] = k * sy), (M[o + 6] = s * q * sy);
+  (M[o + 8] = -s * sx), (M[o + 9] = 0), (M[o + 10] = c * sx);
+  M[o + 13] += 0.25 * q;
 }
 const cercano = (bits, c) => {
   for (let d = 0; d < 5; d++) {

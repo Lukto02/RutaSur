@@ -6,6 +6,7 @@
 import * as T from "three";
 import { modelMaterial } from "../vehiculos/models.js";
 import { FABRICA, mercosur } from "./estetica.js";
+import { ABERTURAS_CORTE, ABERTURAS_GLSL, UA } from "../vehiculos/aberturas.js";
 
 // La lámina de vinilos: los dos costados, arriba y la patente, en una sola textura. [px]
 const ANCHO = 2048,
@@ -35,6 +36,8 @@ export const U = {
   polariza: { value: new T.Vector3(0.74, 0.74, 0) }, // cuánto pasa: costados y atrás, parabrisas; z: hasta dónde es parabrisas
   humo: { value: 1 },
   neonK: { value: new T.Vector3() },
+  sinCano: { value: 0 }, // 1: el caño de escape del modelo no se dibuja (se le puso otro en el taller)
+  auxK: { value: 0 }, // los faros auxiliares, prendidos
 };
 const VACIA = U.calcos.value;
 
@@ -46,7 +49,7 @@ varying vec4 vRep;
 varying vec4 vRep;
 uniform vec3 pinA[2], pinB[2], pinP[2], polariza, neonK, disco;
 uniform vec4 pinF[2], pinT[2], barre, placa;
-uniform float hayCalco, humo;
+uniform float hayCalco, humo, auxK, sinCano;
 uniform sampler2D calcos;
 // El segundo color: el techo (desde la base del parabrisas) o lo de abajo.
 float segundoT(vec4 t, vec3 a){
@@ -54,7 +57,8 @@ float segundoT(vec4 t, vec3 a){
   return t.x < 0.5 ? 0.0 : smoothstep(-0.7 * f, 0.7 * f, d);
 }
 float azarP(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-`;
+`,
+  CORTE = () => ABERTURAS_GLSL;
 const COLOR = `
   vec3 pinta = vec3(1.0), tornasol = vec3(0.0);
   vec4 finT = vec4(-1.0);
@@ -94,25 +98,28 @@ const COLOR = `
 `;
 
 /** El material de la chapa (o de los vidrios) de un modelo completo, con todo esto. */
-export function chapaPropia(model, { vidrio = false } = {}) {
-  const m = modelMaterial(model, { vidrio });
+export function chapaPropia(model, { vidrio = false, pieza = 0 } = {}) {
+  // pieza: el que dibuja sólo el capó (1) o una puerta (2, 3), con el mismo programa (aberturas.js).
+  const m = modelMaterial(model, { vidrio, pieza });
   if (m.userData.pintura) return m;
   m.userData.pintura = true;
   const antes = m.onBeforeCompile,
     clave = m.customProgramCacheKey;
   m.onBeforeCompile = function (s, r) {
     antes.call(this, s, r);
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U, UA, { piezaQ: { value: pieza } });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\n" + VERT).replace("#include <begin_vertex>", "#include <begin_vertex>\n  vRep = reposo;");
     let f = s.fragmentShader;
     const cambia = (a, b) => {
       if (!f.includes(a)) console.warn("pintura: no está", a.slice(0, 70));
       f = f.replace(a, () => b);
     };
-    cambia("#include <common>", "#include <common>\n" + PARS);
+    cambia("#include <common>", "#include <common>\n" + PARS + CORTE());
     cambia(
       "diffuseColor.rgb *= byTexel ? mix(texel.rgb, paintColor * vColor.rgb, paintK) : paintColor * vColor.rgb;",
-      COLOR +
+      "\n  if (sinCano > 0.5 && vRep.w > 1.5 && vRep.w < 3.5) discard;" +
+        ABERTURAS_CORTE +
+        COLOR +
         `
   vec3 baseT = paintColor * vColor.rgb;
   pinta = mix(pinta, calcoT.rgb, calcoT.a);
@@ -148,12 +155,19 @@ export function chapaPropia(model, { vidrio = false } = {}) {
     }
   }`,
     );
+    cambia("bool dorsoO = !gl_FrontFacing ||", "bool dorsoO = piezaQ > -0.5 && (!gl_FrontFacing ||");
+    cambia("vPo.z < cabinaO.w);", "vPo.z < cabinaO.w));");
     cambia("if (capaO > 0.5) material.clearcoat = 1.0;", "if (capaO > 0.5) material.clearcoat = 1.0;\n  if (pintadoT) material.clearcoat *= finT.z;");
     cambia("if (vRm.x > 0.97) outgoingLight *= 0.3;", `if (vRm.x > 0.97) outgoingLight *= 0.3;
   if (humo < 1.0) {
     if (vFaro > 0.5) outgoingLight = outgoingLight * humo + 0.35 * (1.0 - humo) * totalEmissiveRadiance;
     // Los acrílicos de los guiños y la marcha atrás, en las dos puntas: ni cromo ni moldura.
     else if (abs(vRep.z) > 1.4 && abs(vRep.x) > 0.35 && vRep.y > 0.4 && vTint < 0.5 && vRm.x > 0.06 && vRm.x < 0.36 && vRm.y < 0.4) outgoingLight = (outgoingLight - totalEmissiveRadiance) * humo + totalEmissiveRadiance;
+  }
+  if (vFaro < -0.3) {
+    // Los rayados del vidrio, y la lámpara prendida.
+    float rayaA = 0.72 + 0.28 * abs(sin(vRep.x * 420.0));
+    outgoingLight = outgoingLight * rayaA + vec3(3.2, 2.85, 2.1) * auxK * rayaA;
   }
   // La luz de abajo sube un poco por los faldones y los paragolpes.
   outgoingLight += (diffuseColor.rgb * 0.8 + 0.03) * neonK * exp(-7.0 * max(0.0, vRep.y - 0.12)) * step(0.06, vRm.x);`);
@@ -180,6 +194,16 @@ export function ahumable(m) {
     return clave.call(this) + "|humo";
   };
   return m;
+}
+/** Marca en `reposo` (w + 2) lo que cae entero en una caja [x0, x1, y0, y1, z0, z1]: el caño de escape que trae el modelo. */
+export function marcaCano(g, c) {
+  const p = g.attributes.reposo.array;
+  for (let i = 0; i < p.length; i += 12) {
+    let d = true;
+    for (let v = i; d && v < i + 12; v += 4) d = p[v] > c[0] && p[v] < c[1] && p[v + 1] > c[2] && p[v + 1] < c[3] && p[v + 2] > c[4] && p[v + 2] < c[5];
+    if (d) for (let v = i + 3; v < i + 12; v += 4) p[v] += 2;
+  }
+  return g;
 }
 /** El atributo `reposo` de una malla sana. */
 export function reposo(g) {
@@ -319,6 +343,125 @@ export function dibujaCalcos(g, e, color, M) {
       tira(c1, -0.165, -0.15);
       tira(c1, 0.15, 0.165);
     });
+  }
+  if (v === 7) {
+    // Fileteado: volutas con su hoja, sombra y luz, entre dos filetes, como en los colectivos y los carros.
+    const PAL = ["#c8202a", "#e8b81c", "#1f7a45", "#2a5fae"],
+      hoja = (x, y, l, giro, color) => {
+        g.save();
+        g.translate(x, y);
+        g.rotate(giro);
+        const d = new Path2D(`M0 0C${0.3 * l} ${0.34 * l} ${0.75 * l} ${0.3 * l} ${l} 0C${0.7 * l} ${-0.06 * l} ${0.35 * l} ${-0.14 * l} 0 0Z`);
+        g.fillStyle = "#14100c";
+        g.save(), g.translate(0.004, -0.004), g.fill(d), g.restore();
+        g.fillStyle = color;
+        g.fill(d);
+        g.strokeStyle = "#fff8e0";
+        g.lineWidth = 0.0028;
+        g.beginPath();
+        g.moveTo(0.08 * l, 0.035 * l);
+        g.quadraticCurveTo(0.45 * l, 0.2 * l, 0.86 * l, 0.05 * l);
+        g.stroke();
+        g.restore();
+      },
+      voluta = (x, y, R, s, color) => {
+        const P = [];
+        for (let i = 0; i <= 44; i++) { const t = i / 44, a = Math.PI * (0.5 + 2.6 * t), r = R * (1 - 0.86 * t); P.push([x + s * Math.cos(a) * r, y + Math.sin(a) * r, 0.017 * (1 - 0.65 * t)]); }
+        for (const [c, k, d] of [["#14100c", 1.35, 0.0045], [color, 1, 0], ["#fff8e0", 0.22, -0.002]]) {
+          g.strokeStyle = c;
+          g.lineCap = "round";
+          for (let i = 1; i < P.length; i++) { g.lineWidth = P[i][2] * k; g.beginPath(); g.moveTo(P[i - 1][0] + d, P[i - 1][1] - d); g.lineTo(P[i][0] + d, P[i][1] - d); g.stroke(); }
+        }
+      };
+    costado(() => {
+      const a = r0 + r + 0.05, b = r1 - r - 0.05, y = y0 + 0.19, h = 0.092;
+      for (const q of [y - h - 0.022, y + h + 0.012]) poli(0xe8b81c, [a, q], [b, q], [b, q + 0.009], [a, q + 0.009]), poli(0xb3272d, [a, q + 0.012], [b, q + 0.012], [b, q + 0.0155], [a, q + 0.0155]);
+      const n = Math.max(3, Math.round((b - a) / 0.42)), p = (b - a) / n;
+      for (let i = 0; i < n; i++) {
+        const x = a + p * (i + 0.5), s = i % 2 ? 1 : -1, c = PAL[i % 4], d = PAL[(i + 1) % 4];
+        voluta(x - 0.082, y, 0.064, 1, c);
+        voluta(x + 0.082, y, 0.064, -1, c);
+        for (const u of [-1, 1]) hoja(x + u * 0.012, y + s * 0.02, 0.1, Math.PI / 2 + (s < 0 ? Math.PI : 0) - u * 0.5, d), hoja(x + u * 0.1, y - s * 0.05, 0.105, u > 0 ? -s * 0.35 : Math.PI + s * 0.35, PAL[2]);
+        // La flor del medio.
+        for (let k = 0; k < 6; k++) { const q = (k / 6) * 2 * Math.PI; g.fillStyle = "#f4ead0"; g.beginPath(); g.arc(x + 0.017 * Math.cos(q), y + 0.017 * Math.sin(q), 0.0105, 0, 7); g.fill(); }
+        g.fillStyle = "#c8202a";
+        g.beginPath();
+        g.arc(x, y, 0.0095, 0, 7);
+        g.fill();
+      }
+    });
+    // En el capó y el baúl, el sol con dos volutas.
+    arriba(() => {
+      for (const z of [M.cuello - 0.52, r1 + 0.25]) {
+        for (let k = 0; k < 16; k++) { const q = (k / 16) * 2 * Math.PI, l = k % 2 ? 0.115 : 0.145, d = 0.16; g.fillStyle = k % 2 ? "#c8202a" : "#e8b81c"; g.beginPath(); g.moveTo(0.06 * Math.cos(q - d), z + 0.06 * Math.sin(q - d)); g.lineTo(l * Math.cos(q), z + l * Math.sin(q)); g.lineTo(0.06 * Math.cos(q + d), z + 0.06 * Math.sin(q + d)); g.fill(); }
+        g.fillStyle = "#f2c531";
+        g.beginPath();
+        g.arc(0, z, 0.064, 0, 7);
+        g.fill();
+        g.strokeStyle = "#7a4a08";
+        g.lineWidth = 0.004;
+        g.stroke();
+        for (const s of [-1, 1]) voluta(s * 0.26, z, 0.082, s, PAL[3]), voluta(s * 0.42, z, 0.055, s, PAL[0]);
+      }
+    });
+  }
+  if (v === 8) {
+    // Llamas que nacen en la trompa y se estiran para atrás.
+    const lengua = (c, z0, base, L, h, k) => {
+      g.fillStyle = css(c);
+      g.beginPath();
+      g.moveTo(-2.5, base - 0.25);
+      g.lineTo(-2.5, base + h);
+      let x = z0;
+      g.lineTo(x, base + h);
+      const N = 5;
+      for (let i = 0; i < N; i++) {
+        const y = base + h - ((i + 0.15) * h) / N * 1.15, l = L * (0.55 + 0.45 * Math.sin(1.1 + i * 2.1)) * k, d = h / N;
+        g.bezierCurveTo(x + l * 0.35, y + d * 0.55, x + l * 0.55, y - d * 0.5, x + l, y + d * 0.62);
+        g.bezierCurveTo(x + l * 0.62, y - d * 0.95, x + l * 0.3, y - d * 0.75, x + 0.03, y - d * 0.45);
+      }
+      g.lineTo(x, base - 0.25);
+      g.fill();
+    };
+    costado(() => {
+      const b = y0 + 0.16, h = y1 - y0 - 0.2;
+      lengua(c1, r0 - 0.05, b, 1.75, h, 1);
+      lengua(0xf08a1c, r0 - 0.09, b + 0.02, 1.6, h - 0.05, 0.86);
+      lengua(0xf6d13a, r0 - 0.13, b + 0.045, 1.45, h - 0.11, 0.66);
+    });
+    arriba(() => {
+      for (const [c, k, d] of [[c1, 1, 0], [0xf08a1c, 0.84, 0.03], [0xf6d13a, 0.62, 0.06]]) {
+        g.fillStyle = css(c);
+        g.beginPath();
+        g.moveTo(-1, -2.5);
+        const base = M.z0 + 0.22 - d;
+        g.lineTo(-1, base);
+        for (let i = 0; i < 7; i++) {
+          const x = -0.7 + i * 0.2, l = (0.42 + 0.3 * Math.sin(i * 2.3 + 0.8)) * k;
+          g.bezierCurveTo(x + 0.02, base + l * 0.4, x + 0.12, base + l * 0.5, x + 0.1, base + l);
+          g.bezierCurveTo(x + 0.17, base + l * 0.55, x + 0.17, base + l * 0.25, x + 0.2, base + 0.02);
+        }
+        g.lineTo(1, -2.5);
+        g.fill();
+      }
+    });
+  }
+  if (v === 9) {
+    // Camuflado: manchas de tres tonos, siempre las mismas.
+    let sem = 7;
+    const azar = () => (sem = (sem * 16807) % 2147483647) / 2147483647,
+      tono = (k) => { const q = new T.Color(c1); q.multiplyScalar(k); return "#" + q.getHexString(); },
+      manchas = (x0, x1, a, b) => {
+        for (let i = 0; i < ((x1 - x0) * (b - a)) / 0.035; i++) {
+          const x = x0 + azar() * (x1 - x0), y = a + azar() * (b - a), R = 0.09 + 0.12 * azar(), P = Array.from({ length: 9 }, (_, k) => { const q = (k / 9) * 2 * Math.PI, w = R * (0.55 + 0.65 * azar()); return [x + 1.45 * w * Math.cos(q), y + 0.7 * w * Math.sin(q)]; });
+          g.fillStyle = [tono(1), tono(0.42), tono(0.12)][i % 3];
+          g.beginPath();
+          P.forEach((p, k) => { const s = P[(k + 1) % 9]; g[k ? "quadraticCurveTo" : "moveTo"](...(k ? [...p, (p[0] + s[0]) / 2, (p[1] + s[1]) / 2] : [(p[0] + s[0]) / 2, (p[1] + s[1]) / 2])); });
+          g.fill();
+        }
+      };
+    costado(() => ((sem = 7), manchas(-2.5, 2.5, 0, 1.1)));
+    arriba(() => ((sem = 11), manchas(-1, 1, -2.5, 2.5)));
   }
   if (e.numero) {
     const rueda = (x, y, R, giro) => {

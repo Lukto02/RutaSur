@@ -1,5 +1,8 @@
 # Coordinación de agentes (RutaSur)
 
+El detalle técnico que estaba en el README pasó a `docs/BITACORA.md` (25/12): donde abajo dice «README, sección tal» y no está ahí, es en la bitácora. Las
+lecciones nuevas van a la bitácora; el README queda para quien llega al proyecto.
+
 Varios agentes trabajan a la vez en esta carpeta (no está en git: no hay worktrees). Reglas:
 
 - Cada uno es dueño de sus archivos (abajo). Un archivo de otro sólo se toca con ediciones chicas y

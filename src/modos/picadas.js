@@ -1,5 +1,6 @@
 // Picadas del modo libre: un rival preparado se te pone al lado en el semáforo (o en la ruta), se lo acepta acelerando en
-// vacío o con la bocina, y se larga con el verde. Sin puntajes ni plata: quién ganó, los tiempos y tu mejor marca por auto.
+// vacío o con la bocina, y se larga con el verde. Quiénes son, el respeto que se juega y el historial, en ambiente.js; acá,
+// además de la picada, los tiempos y tu mejor marca por auto.
 //
 // El rival es un auto más de city.js y lo sigue manejando city.js: por eso frena atrás de otro, ve los semáforos y no
 // atropella a nadie. Acá sólo se le cambia cuánto puede acelerar en cada instante (lo que da su ficha de tune.js: motor,
@@ -12,6 +13,8 @@ import { CYCLE, signalState } from "../calles/signals.js";
 import { tuned } from "../taller/tune.js";
 import { Exhaust } from "../sonido/escape.js";
 import { deckAt } from "../calles/rasante.js";
+import { Ambiente, RIVALES } from "./ambiente.js";
+import { suma } from "../vehiculos/garaje.js";
 
 const G = 9.81,
   KMH100 = 100 / 3.6;
@@ -20,10 +23,9 @@ export const META = 400, // lo que se corre si la calle da (m)
   LANZADA = 800, // en la ruta, ya andando
   FRENADA = 6; // con cuánto se cuenta para frenar después de la meta (m/s²)
 
-const NOMBRES = { gol: "Gol", p208: "208", uno: "Uno", ka: "Ka", corolla: "Corolla", r12: "Renault 12", p504: "504", hilux: "Hilux", furgon: "furgón" };
+const NOMBRES = { gol: "Gol", p208: "208", ka: "Ka", corolla: "Corolla", r12: "Renault 12", p504: "504", hilux: "Hilux", furgon: "furgón" };
+suma(NOMBRES, "corto");
 const DE_TIPO = { hatch: "gol", sedan: "corolla", old: "r12" };
-// Colores que no tiene el tránsito (vehicles.js): así se lo reconoce de lejos.
-const PINTURAS = [0xe8380d, 0xffc400, 0x6a1fb0, 0x00a651, 0x0b57e0, 0xe4007c];
 // Los armados de los rivales, del más tranquilo al más bravo. Todos tienen escape abierto.
 export const ARMADOS = [
   { motor: 1, escape: 2, altura: -30 },
@@ -37,6 +39,9 @@ export const ARMADOS = [
 ];
 
 export const nombreDe = (modelo) => NOMBRES[modelo] || "auto";
+const mayus = (s) => s[0].toUpperCase() + s.slice(1),
+  al = (nombre) => ("a " + nombre).replace(/^a el /, "al "),
+  lista = (l) => (l.length > 1 ? l.slice(0, -1).join(", ") + " y " + l.at(-1) : l[0] || "");
 const segundos = (t, d = 2) => t.toFixed(d).replace(".", ",") + " s";
 const wrap = (x) => x - 2 * Math.PI * Math.round(x / (2 * Math.PI));
 
@@ -78,7 +83,8 @@ export function empuje(C, st, v, dt, gas = 1, agarre = 1) {
   return a;
 }
 
-const tablas = new WeakMap();
+const tablas = new WeakMap(),
+  ARMADAS = new Map(); // modelo → sus fichas, una por armado: con sus tiempos ya sacados (corrida)
 /** Los tiempos de una ficha desde v0 (m/s): t[d] y v[d] al recorrer d metros, y cuánto tarda a 100 (null si no llega). */
 export function corrida(C, v0 = 0, agarre = 1, D = 1100) {
   const clave = Math.round(v0) + ":" + agarre.toFixed(2) + ":" + D;
@@ -352,6 +358,7 @@ export class Picadas {
   constructor({ random = Math.random, storage = null } = {}) {
     this.r = random;
     this.crono = new Cronometro(storage);
+    this.ambiente = new Ambiente(storage);
     this.escape = new Exhaust(random);
     this.estampidos = [];
     this.on = true;
@@ -447,6 +454,8 @@ export class Picadas {
   }
   /** Las teclas para la física. En vacío, el auto queda frenado; al soltar el freno sale con el motor ya arriba. */
   pedales(p, k) {
+    // Con caja manual se acelera en vacío de verdad, con el embrague: acá no hay nada que simular.
+    if (p.caja === "manual") return (this.pisado = false), k;
     if (this.quiere(p, k)) {
       this.pisado = true;
       p.throttle = 0;
@@ -471,33 +480,46 @@ export class Picadas {
 
   // ---------- El rival ----------
   // Viste de rival a un auto de city.js: ficha pareja con la del jugador, color y escape.
-  preparar(c, ctx) {
+  preparar(c, ctx, R = this.quien(ctx, c.kind)) {
     const { city, p } = ctx;
     if (city.view) {
-      // Otro color; el modelo lo elige fleet.js con la semilla.
+      // Su auto y su color, siempre los mismos: se lo reconoce de lejos.
       city.view.remove(c.slot);
-      const color = PINTURAS[Math.floor(this.r() * PINTURAS.length)];
-      c.slot = city.view.add({ kind: c.kind, color, taxi: false, cop: false, seed: Math.floor(this.r() * 1000) });
+      c.slot = city.view.add({ kind: c.kind, modelo: R.auto, color: R.color, taxi: false, cop: false, seed: 1 });
       if (!c.slot?.g) return false;
       if (c.slot.L) c.half = c.shape.A = (c.len = c.slot.L) / 2;
       if (c.slot.W) c.wid = c.shape.W = c.slot.W / 2;
     }
     c.taxi = false;
     const visto = /^transito m:(\w+)/.exec(c.slot?.g?.mesh?.name || "")?.[1],
-      modelo = NOMBRES[visto] ? visto : DE_TIPO[c.kind] || "gol";
+      modelo = NOMBRES[visto] ? visto : R.auto;
     // Parejo con el tuyo, apenas más rápido en los papeles: en la calle pierde ~0,3 s entre la reacción y el tránsito.
     const tarda = (C) => corrida(C, 0, 1, 400).t400,
       mio = tarda(p.spec || SEDAN),
       busca = mio * (0.94 + 0.07 * this.r()),
-      base = specFor(modelo) === SEDAN ? "gol" : modelo,
-      fichas = ARMADOS.map((t) => tuned(base, t));
+      fichas = this.fichas(modelo, R);
     const spec = fichas.reduce((a, b) => (Math.abs(tarda(b) - busca) < Math.abs(tarda(a) - busca) ? b : a));
     c.m = spec.m;
     c.iz = spec.iz;
-    c.picada = { spec, modelo, nombre: nombreDe(modelo), st: { gear: 1, shift: 0, rpm: spec.idle }, modo: "normal", P: c.P, pace: c.pace, cansado: 0, gas: 0, mano: 0.97 + 0.03 * this.r() };
+    c.picada = { spec, modelo, visto, id: R.id, R, nombre: R.nombre, auto: nombreDe(modelo), st: { gear: 1, shift: 0, rpm: spec.idle }, modo: "normal", P: c.P, pace: c.pace, cansado: 0, gas: 0, mano: R.mano[0] + (R.mano[1] - R.mano[0]) * this.r() };
     if (this.rival && this.rival !== c) this.soltar(this.rival); // el que había vuelve a ser uno más
     this.rival = c;
     return true;
+  }
+  /** Las fichas que puede tener su auto: su modelo con los armados que usa. */
+  fichas(modelo, R) {
+    const base = specFor(modelo) === SEDAN ? "gol" : modelo;
+    if (!ARMADAS.has(base)) ARMADAS.set(base, ARMADOS.map((t) => tuned(base, t)));
+    return ARMADAS.get(base).slice(R.armado[0], R.armado[1] + 1);
+  }
+  // Quién de los del ambiente te busca: de los que quedan parejos con tu auto. tipo: que ande en ese tipo de auto (el que ya apareció), si hay.
+  quien({ p }, tipo = null) {
+    const mio = corrida(p.spec || SEDAN, 0, 1, 400).t400,
+      parejo = (R) => {
+        const d = Math.min(...this.fichas(R.auto, R).map((s) => Math.abs(corrida(s, 0, 1, 400).t400 / mio - 0.975)));
+        return Math.exp(-((d / 0.045) ** 2)) * (tipo && R.tipo !== tipo ? 0.03 : 1);
+      };
+    return this.ambiente.elegir(this.r(), parejo);
   }
   soltar(c) {
     const q = c.picada;
@@ -612,6 +634,12 @@ export class Picadas {
       c.P = { ...q.P, a: 3.5, b: 4, T: 0.8 };
       c.pace = q.pace * 1.45;
       q.gas = 1;
+      const caza = this.ctx.police?.caza;
+      if (caza?.rival === c) {
+        if (caza.cayo) c.P = { ...q.P, vmax: cap(0) }, (q.gas = 0);
+        // Con uno atrás no espera el verde: pasa si la esquina está libre.
+        else if (caza.cops.length) c.committed = this.pasa(c) || c.committed;
+      }
       st.gear = 1;
       while (st.gear < C.gears.length && (c.v / C.r) * C.gears[st.gear - 1] * C.final * (30 / Math.PI) > C.up * 0.9) st.gear++;
       st.rpm = Math.max(C.idle, (c.v / C.r) * C.gears[st.gear - 1] * C.final * (30 / Math.PI));
@@ -619,14 +647,29 @@ export class Picadas {
     // Para sound.js (voces) y la llamarada.
     c.rpm = st.rpm;
     c.gas = q.gas;
-    for (const f of this.escape.update(dt, { open: C.escape, throttle: q.gas, rpm: st.rpm, cut: C.cut, shift: st.shift, gear: st.gear }))
-      if (this.estampidos.length < 24) this.estampidos.push({ f, x: c.x - Math.sin(c.h) * c.half, z: c.z + Math.cos(c.h) * c.half, y: c.y || 0, h: c.h, vx: c.vx, vz: c.vz });
+    for (const e of this.escape.update(dt, { open: C.escape, throttle: q.gas, rpm: st.rpm, cut: C.cut, shift: st.shift, gear: st.gear, diesel: C.diesel, turbo: C.turbo, name: q.modelo }))
+      if (this.estampidos.length < 24) this.estampidos.push({ ...e, visto: q.visto, half: c.half, x: c.x, z: c.z, y: c.y || 0, h: c.h, vx: Math.sin(c.h) * c.v, vz: -Math.cos(c.h) * c.v });
+  }
+
+  /** La próxima esquina, si nadie la está cruzando ni le falta poco. */
+  pasa(c) {
+    const r = c.route.find((r) => punta(r.e, r.dir)?.edges.length >= 3),
+      n = r && punta(r.e, r.dir);
+    if (!n || Math.hypot(n.x - c.x, n.z - c.z) > 30) return null;
+    const viene = (o) => {
+      const dx = n.x - o.x,
+        dz = n.z - o.z,
+        d = Math.hypot(dx, dz);
+      return d < 8 || (d < 32 && Math.hypot(o.vx, o.vz) > 3 && (dx * o.vx + dz * o.vz) / (d * Math.hypot(o.vx, o.vz)) > 0.7 && Math.abs(Math.sin(o.h - c.h)) > 0.5);
+    };
+    return viene(this.ctx.p) || this.ctx.city.cars.some((o) => o !== c && !o.cop && Math.abs(o.x - n.x) < 34 && Math.abs(o.z - n.z) < 34 && viene(o)) ? null : n;
   }
 
   // ---------- Encontrarse ----------
   prob({ hour, p }) {
     // De fábrica te buscan la mitad de las veces.
-    return noche(hour) * 0.45 * (p.spec?.tune ? 1 : 0.5);
+    // Y al que tiene nombre, más.
+    return Math.min(0.75, noche(hour) * 0.45 * (p.spec?.tune ? 1 : 0.5) * (1 + 0.15 * this.ambiente.rango().n));
   }
   nada(dt, ctx) {
     this.panel = null;
@@ -641,6 +684,9 @@ export class Picadas {
     this.ids = max;
     if ((this.miro -= dt) > 0) return;
     this.miro = 0.25;
+    // Los tiempos de cada rival se sacan de a uno: los nueve juntos, cuando aparece el primero, eran 30 ms en un cuadro.
+    const R = RIVALES[(this.tibio = (this.tibio ?? -1) + 1)];
+    if (R) for (const s of this.fichas(R.auto, R)) corrida(s, 0, 1, 400);
     if (police?.level || police?.held > 0) return;
     const v = Math.hypot(p.vx, p.vz),
       yo = ubicar(city.graph, p.x, p.z, p.h, p.lift || 0);
@@ -730,10 +776,10 @@ export class Picadas {
         const pt = punto(q.e, q.dir, t, corrido(q.e, carril));
         if (eye && ((pt.x - eye.x) * eye.fx + (pt.z - eye.z) * eye.fz) / (Math.hypot(pt.x - eye.x, pt.z - eye.z) || 1) > 0.3) continue;
         if (city.cars.some((c) => Math.hypot(c.x - pt.x, c.z - pt.z) < 13) || !this.carrilLibre(ctx, yo, carril, atras, v === null ? linea - yo.t + 8 : 40)) continue;
-        const tipo = ["hatch", "hatch", "sedan", "old"][Math.floor(this.r() * 4)],
-          c = city.spawn({ e: q.e, dir: q.dir, lane: carril, t0: 0, t1: q.e.len }, t, pt, tipo);
+        const R = this.quien(ctx),
+          c = city.spawn({ e: q.e, dir: q.dir, lane: carril, t0: 0, t1: q.e.len }, t, pt, R.tipo);
         if (!c) return null;
-        if (!this.preparar(c, ctx)) {
+        if (!this.preparar(c, ctx, R)) {
           c.gone = true;
           return null;
         }
@@ -828,9 +874,10 @@ export class Picadas {
       if (Math.hypot(pt.x - p.x, pt.z - p.z) > R * 0.96) break;
     }
     if (city.cars.some((c) => Math.hypot(c.x - pt.x, c.z - pt.z) < 25)) return null;
-    const c = city.spawn({ e: r.e, dir: r.dir, lane: 0, t0: 0, t1: r.e.len }, t, pt, "hatch");
+    const quien = this.quien(ctx),
+      c = city.spawn({ e: r.e, dir: r.dir, lane: 0, t0: 0, t1: r.e.len }, t, pt, quien.tipo);
     if (!c) return null;
-    if (!this.preparar(c, ctx)) {
+    if (!this.preparar(c, ctx, quien)) {
       c.gone = true;
       return null;
     }
@@ -856,6 +903,17 @@ export class Picadas {
   }
 
   // ---------- El reto ----------
+  // Lo que se ve cuando te busca: quién es, qué dice y qué se juegan. Se fija al empezar, para que la frase no cambie en cada cuadro.
+  presenta(c) {
+    const q = c.picada,
+      debe = this.ambiente.debe(q.id);
+    q.vale = this.ambiente.enJuego(q.id);
+    return (q.cartel = {
+      texto: debe === "el" ? `${mayus(q.nombre)} quiere revancha` : `${mayus(q.nombre)} te busca`,
+      juego: `${q.auto} preparado · se juegan ${q.vale} de respeto` + (debe === "yo" ? " · le debés una" : ""),
+      frase: `«${this.ambiente.dice(q.id, debe ? "revancha" : "reto", this.r())}»`,
+    });
+  }
   cansar(c, s) {
     c.picada.modo = "normal";
     c.picada.cansado = this.reloj + s;
@@ -885,7 +943,8 @@ export class Picadas {
         v = Math.hypot(p.vx, p.vz);
       q.tope = clamp(v + 0.35 * a, 5, 42);
       if (this.t > 9 || Math.abs(a) > 14 || v < 9 || (this.sola && this.deFrente(ctx, yo, 500))) return dejar();
-      this.muestra({ texto: `Un ${q.nombre} preparado te busca`, detalle: "Bocina (Q) para aceptar: largan al tercer bocinazo", luces: [0, 0, 0] });
+      const k = q.cartel || this.presenta(c);
+      this.muestra({ texto: k.texto, detalle: "Bocina (Q) para aceptar: largan al tercer bocinazo", luces: [0, 0, 0], linea: k.juego, pie: k.frase });
       if (this.acepta(dt, ctx) && Math.abs(a) < 5) {
         // Tres toques, uno por segundo (sound.js toca el patrón entero).
         c.horn = [0.18, 0.82, 0.18, 0.82, 0.6];
@@ -897,10 +956,15 @@ export class Picadas {
     const falta = faltaVerde(this.reloj, this.luz);
     // Se puso verde o te fuiste: no hubo caso.
     if (!falta || Math.hypot(p.vx, p.vz) > 2 || !this.alLado(c, p, yo, 9)) return dejar();
-    this.muestra({ texto: `Un ${q.nombre} preparado te busca`, detalle: "Espacio + W, acelerá en vacío para aceptar", luces: this.rojas(falta) });
+    const k = q.cartel || this.presenta(c);
+    this.muestra({ texto: k.texto, detalle: "Espacio + W, acelerá en vacío para aceptar", luces: this.rojas(falta), linea: k.juego, pie: k.frase });
     if (this.acepta(dt, ctx)) {
       q.modo = "espera";
       this.sale = sobre(this.via, p.x, p.z).s;
+      // Los ansiosos a veces salen antes: se tira la suerte ahora y se ve en el último segundo del rojo.
+      q.apura = this.r() < q.R.falsa ? 0.35 + 0.5 * this.r() : 0;
+      q.salio = null;
+      q.tiron = 0;
       this.ir("acordada");
     }
   }
@@ -910,7 +974,7 @@ export class Picadas {
     return this.D + " m" + (this.corta?.tipo === "luz" && this.D < META ? ", antes del semáforo en rojo" : "");
   }
   muestra(o) {
-    this.panel = { fase: this.fase, texto: "", detalle: "", luces: null, distancia: null, ventaja: null, tiempo: null, resultado: null, tiempos: null, ...o };
+    this.panel = { fase: this.fase, texto: "", detalle: "", luces: null, linea: "", pie: "", distancia: null, ventaja: null, tiempo: null, resultado: null, tiempos: null, ...o };
   }
 
   acordada(dt, ctx) {
@@ -919,21 +983,34 @@ export class Picadas {
       falta = faltaVerde(this.reloj, this.luz),
       yo = sobre(this.via, p.x, p.z);
     if (police?.level) return this.huir(ctx);
-    if (c.state !== "drive") return this.termina("nula", "Se suspendió", "Chocaron al " + c.picada.nombre, ctx);
-    if (Math.abs(yo.side) > yo.e.w / 2 + 6 || yo.s < this.sale - 8) return this.termina("nula", "Te bajaste", "El " + c.picada.nombre + " sigue solo", ctx);
+    if (c.state !== "drive") return this.termina("nula", "Se suspendió", "Chocaron " + al(c.picada.nombre), ctx);
+    if (Math.abs(yo.side) > yo.e.w / 2 + 6 || yo.s < this.sale - 8) return this.termina("nula", "Te bajaste", mayus(c.picada.nombre) + " sigue solo", ctx);
     if (falta && yo.s - this.sale > 0.8) {
       c.horn = [0.5];
       return this.termina("falsa", "Largada en falso", "Saliste " + segundos(falta) + " antes del verde", ctx);
     }
-    if (falta) return this.muestra({ texto: "Con el verde", detalle: `${c.picada.nombre} · ${this.hasta()}`, luces: this.rojas(falta), distancia: this.D });
+    if (falta && c.picada.apura && falta < c.picada.apura) {
+      const el = sobre(this.via, c.x, c.z).s;
+      c.picada.salio ??= el;
+      c.picada.modo = "corre";
+      // city.js lo frena en el rojo: el tirón se lo da la picada.
+      c.picada.tiron = Math.min(3, (c.picada.tiron || 0) + 6 * dt);
+      const d = c.picada.tiron * dt;
+      c.t += d;
+      c.x += Math.sin(c.h) * d;
+      c.z -= Math.cos(c.h) * d;
+      if (el - c.picada.salio > 0.8) return this.termina("gano", mayus(c.picada.nombre) + " largó antes", "Salió " + segundos(falta) + " antes del verde: es tuya", ctx);
+    }
+    if (falta) return this.muestra({ texto: "Con el verde", detalle: `${mayus(c.picada.nombre)} · ${this.hasta()}`, luces: this.rojas(falta), linea: c.picada.vale ? `Se juegan ${c.picada.vale} de respeto` : "", distancia: this.D });
     this.larga(ctx, this.linea);
-    // Reacción de una persona atenta; a veces se duerme, le patinan las gomas o erra un cambio.
+    // Cómo larga cada uno (ambiente.js): a veces se duerme, le patinan las gomas o erra un cambio.
     const q = c.picada,
+      R = q.R,
       x = this.r();
-    q.reaccion = 0.2 + 0.26 * this.r();
-    if (x < 0.1) q.reaccion += 0.45;
-    else if (x < 0.24) q.patina = 0.9;
-    else if (x < 0.34) q.st.tarde = 0.5;
+    q.reaccion = R.reac[0] + (R.reac[1] - R.reac[0]) * this.r();
+    if (x < R.duerme) q.reaccion += 0.45;
+    else if (x < R.duerme + R.patina) q.patina = 0.9;
+    else if (x < R.duerme + R.patina + R.tarde) q.st.tarde = 0.5;
   }
   larga(ctx, desde) {
     const c = this.rival,
@@ -954,12 +1031,12 @@ export class Picadas {
       yo = sobre(this.via, p.x, p.z),
       el = sobre(this.via, c.x, c.z);
     if (police?.level) return this.huir(ctx);
-    if (c.state !== "drive") return this.termina("nula", "Se suspendió", "Chocaron al " + q.nombre, ctx);
+    if (c.state !== "drive") return this.termina("nula", "Se suspendió", "Chocaron " + al(q.nombre), ctx);
     q.tope = clamp(this.ritmo + 0.3 * (yo.s - el.s), 5, 42);
     if (yo.s - el.s > 9) return this.termina("falsa", "Largada en falso", "Te adelantaste a la cuenta", ctx);
     if (yo.s - el.s < -16) return this.termina("nula", "Te quedaste", "No largaron a la par", ctx);
     const n = Math.min(3, Math.floor(this.t) + 1);
-    this.muestra({ texto: n < 3 ? String(3 - n + 1) : "¡Ya!", detalle: `${q.nombre} · ${this.D} m`, luces: [1, n > 1 ? 1 : 0, 0], distancia: this.D });
+    this.muestra({ texto: n < 3 ? String(3 - n + 1) : "¡Ya!", detalle: `${mayus(q.nombre)} · ${this.D} m`, luces: [1, n > 1 ? 1 : 0, 0], distancia: this.D });
     if (this.t < 2) return;
     // El largo se vuelve a sacar desde acá: se siguió andando.
     const { D, corta } = this.largo(this.via, Math.max(yo.s, el.s), c.v, p, c);
@@ -986,24 +1063,24 @@ export class Picadas {
       this.visto = police.seen && Math.max(v, c.v) > 55 / 3.6 ? this.visto + dt : 0;
       if (this.visto > 0.6) {
         police.offence("picada", 1);
-        for (const o of police.cops) if (police.sees(o, p)) police.engage(o);
+        for (const o of police.cops) if (police.sees(o, p) || police.sees(o, c)) police.engage(o);
         return this.huir(ctx);
       }
     }
     // Ya cruzaste la meta: lo que pase después (un choque frenando, la banquina) no cambia el resultado.
     const llegue = this.yo.t !== null;
     if (llegue && (c.state !== "drive" || (p.wreckT || 0) > 19.5 || v < 1.5)) return this.resultado(ctx);
-    if (c.state !== "drive") return this.termina("nula", "Se terminó", "El " + q.nombre + " chocó", ctx);
-    if ((p.wreckT || 0) > 19.5) return this.termina("perdio", "Chocaste", "Sigue el " + q.nombre, ctx);
+    if (c.state !== "drive") return this.termina("nula", "Se terminó", mayus(q.nombre) + " chocó", ctx);
+    if ((p.wreckT || 0) > 19.5) return this.termina("perdio", "Chocaste", "Sigue " + q.nombre, ctx);
     if (llegue) this.quieto = 0;
-    else if (yo.d > yo.e.w / 2 + 8 || Math.cos(p.h - Math.atan2(yo.e.ux * yo.dir, -yo.e.uz * yo.dir)) < 0) return this.termina("perdio", "Abandonaste", "Sigue el " + q.nombre, ctx);
+    else if (yo.d > yo.e.w / 2 + 8 || Math.cos(p.h - Math.atan2(yo.e.ux * yo.dir, -yo.e.uz * yo.dir)) < 0) return this.termina("perdio", "Abandonaste", "Sigue " + q.nombre, ctx);
     this.quieto = v < 1.5 ? this.quieto + dt : 0;
-    if (this.quieto > 4) return this.termina("perdio", "Te quedaste", "Gana el " + q.nombre, ctx);
+    if (this.quieto > 4) return this.termina("perdio", "Te quedaste", "Gana " + q.nombre, ctx);
     // De contramano y viene uno: afloja para que vuelvas a tu mano, y no vale.
     if (this.sola) {
       const donde = ubicar(ctx.city.graph, p.x, p.z, p.h, p.lift || 0),
         m = donde?.contramano ? this.deFrente(ctx, donde, 420) : 0;
-      if (m && m < 6 * (v + 25)) return this.termina("nula", "¡Viene uno de frente!", "El " + q.nombre + " afloja: volvé a tu mano", ctx);
+      if (m && m < 6 * (v + 25)) return this.termina("nula", "¡Viene uno de frente!", mayus(q.nombre) + " afloja: volvé a tu mano", ctx);
     }
     for (const [quien, s, vel] of [[this.yo, yo.s, v], [this.el, el.s, c.v]])
       if (quien.t === null && s >= this.meta) {
@@ -1017,7 +1094,7 @@ export class Picadas {
       primero = Math.min(this.yo.t ?? Infinity, this.el.t ?? Infinity);
     if ((this.yo.t !== null && this.el.t !== null) || this.t > primero + 5 || this.t > 75) return this.resultado(ctx);
     this.muestra({
-      texto: this.yo.t !== null ? "¡Frená!" : this.t < 1.2 && !this.lanzada ? "¡Verde!" : ventaja >= 0 ? "Vas adelante" : "Va adelante el " + q.nombre,
+      texto: this.yo.t !== null ? "¡Frená!" : this.t < 1.2 && !this.lanzada ? "¡Verde!" : ventaja >= 0 ? "Vas adelante" : "Va adelante " + q.nombre,
       detalle: this.yo.t !== null && this.corta?.tipo === "luz" ? "Semáforo en rojo adelante" : "",
       luces: this.t < 1.2 ? [0, 0, 1] : null,
       distancia: falta,
@@ -1032,8 +1109,8 @@ export class Picadas {
     const gano = yo.t !== null && (el.t === null || yo.t < el.t),
       dif = yo.t !== null && el.t !== null ? Math.abs(yo.t - el.t) : null;
     if (!gano) this.rival.horn = [0.15, 0.12, 0.15];
-    this.termina(gano ? "gano" : "perdio", (gano ? "Ganaste" : "Ganó el " + q.nombre) + (dif === null ? " por lejos" : dif < 0.02 ? " por nada" : " por " + segundos(dif)), "", ctx, {
-      D: this.D, yo: yo.t, el: el.t, reaccion: this.lanzada ? null : yo.reaccion, v: Math.round((yo.v || 0) * 3.6), rival: q.nombre, c100: this.c100, m400: this.m400,
+    this.termina(gano ? "gano" : "perdio", (gano ? "Ganaste" : "Ganó " + q.nombre) + (dif === null ? " por lejos" : dif < 0.02 ? " por nada" : " por " + segundos(dif)), "", ctx, {
+      D: this.D, yo: yo.t, el: el.t, reaccion: this.lanzada ? null : yo.reaccion, v: Math.round((yo.v || 0) * 3.6), rival: mayus(q.nombre), c100: this.c100, m400: this.m400,
     });
   }
   termina(resultado, texto, detalle, ctx, tiempos = null) {
@@ -1047,14 +1124,32 @@ export class Picadas {
     this.visto = 0;
     const modelo = ctx.p.spec?.name;
     this.muestra({ resultado, texto, detalle, tiempos: tiempos && { ...tiempos, marcas: modelo ? this.marcas(modelo) : null } });
+    this.cobrar(c, resultado, ctx, tiempos);
     if (tiempos) this.panel.detalle = [`${tiempos.D} m` + (tiempos.yo === null ? "" : ` en ${segundos(tiempos.yo)}`), tiempos.reaccion === null ? "" : "reacción " + segundos(tiempos.reaccion), tiempos.v ? tiempos.v + " km/h" : ""].filter(Boolean).join(" · ");
+  }
+  // Lo que se jugaba: queda anotado, y el cartel dice cuánto respeto va y qué dice el rival. Si cayó la policía o se suspendió, nadie pierde nada.
+  cobrar(c, resultado, ctx, tiempos) {
+    const q = c?.picada;
+    if (!q?.vale) return;
+    const res = resultado === "policia" ? "nula" : resultado,
+      A = this.ambiente,
+      calle = this.via?.tramos[0]?.e.seg?.name || "",
+      r = A.anota({ id: q.id, res, vale: q.vale, D: this.D || 0, yo: tiempos?.yo ?? null, el: tiempos?.el ?? null, donde: [calle, ctx.lugar].filter(Boolean).join(", "), auto: ctx.p.spec?.name || "" });
+    q.vale = 0;
+    q.cartel = null; // la próxima se presenta de nuevo: revancha
+    if (res === "nula") return;
+    const R = A.rango();
+    this.panel.linea = `${r.pts > 0 ? "+" : r.pts < 0 ? "−" : ""}${Math.abs(r.pts)} de respeto · ${R.nombre} (${A.respeto})`;
+    this.panel.pie = `«${A.dice(q.id, res === "gano" ? "pierde" : "gana", this.r())}»`;
+    if (r.subio) ctx.say?.(`${R.nombre} · ${r.aparecen.length ? "Ahora también te buscan " + lista(r.aparecen.map((x) => x.nombre)) : "Ya no te queda nadie por conocer"}`, 5200);
   }
   // Cayó la policía: cada uno por su lado. A vos te persigue police.js; el rival dobla donde puede.
   huir(ctx) {
     const c = this.rival;
-    this.termina("policia", "¡La policía!", "Se terminó la picada: el " + c.picada.nombre + " se borra", ctx);
+    this.termina("policia", "¡La policía!", "Se terminó la picada: " + c.picada.nombre + " se borra", ctx);
     c.picada.modo = "huye";
     c.picada.quemado = true;
+    ctx.police?.tras?.(c); // a él también lo corren
     c.route.length = 1;
     c.route[0].t1 = c.route[0].e.len;
     c.end = false;
@@ -1066,7 +1161,8 @@ export class Picadas {
     this.via = null;
     const c = this.rival;
     if (c?.picada?.modo === "huye") {
-      if (this.t < 15) return;
+      // Mientras lo corran sigue escapando; si cayó, los móviles se lo quedan (caza.js).
+      if (this.t < 15 || this.ctx.police?.caza?.rival === c) return;
       this.soltar(c);
       this.rival = null;
     }

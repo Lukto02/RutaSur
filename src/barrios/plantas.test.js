@@ -18,9 +18,22 @@ test("una planta que cruza la calle con todas las esquinas afuera se corta o se 
   const calle = [road(0, -100, 0, 100)];
   // 5 m de un lado y 10,6 del otro (la torre de Bolívar, en Córdoba): en la calle no queda nada.
   assert.equal(onRoad(clipToRoads([house(-5, 0, 10.6, 19)], calle), 0, 10), false);
-  // Con casi todo de un lado queda ese pedazo, a 1 m del cordón.
-  const [h] = clipToRoads([house(-5, 0, 30, 19)], calle);
-  assert.ok(Math.abs(Math.min(...h.vertices.map((p) => p[0])) - 4.5) < 1e-6);
+  // Con casi todo de un lado queda ese pedazo, con la vereda libre: 2,4 m si es una mancha del satélite, 1 si es de OSM.
+  const borde = (l) => Math.min(...l[0].vertices.map((p) => p[0]));
+  assert.ok(Math.abs(borde(clipToRoads([house(-5, 0, 30, 19)], calle)) - 5.9) < 1e-6);
+  assert.ok(Math.abs(borde(clipToRoads([{ ...house(-5, 0, 30, 19), osm: true }], calle)) - 4.5) < 1e-6);
+});
+test("la vereda no pasa por adentro de una casa, y una casa angosta no se pierde por eso", () => {
+  const calle = [road(0, -100, 0, 100)], borde = (l) => Math.min(...l[0].vertices.map((p) => p[0]));
+  assert.ok(borde(clipToRoads([house(4.8, 0, 16, 9)], calle)) > 5.89); // estaba a 1,3 m del cordón
+  const [corrida] = clipToRoads([house(4.2, 0, 8.2, 14)], calle); // de 4 m de fondo: recortada quedaba en nada, se corre entera
+  assert.ok(borde([corrida]) > 5.89 && Math.abs(Math.max(...corrida.vertices.map((p) => p[0])) - borde([corrida]) - 4) < 1e-6);
+  assert.ok(Math.abs(borde(clipToRoads([house(3, 0, 7, 9)], calle)) - 4.5) < 1e-6); // habría que correrla 2,9 m: el recorte de siempre
+  // Entre dos calles no se corre arriba de la otra.
+  const otra = clipToRoads([house(4.2, 0, 8.2, 14)], [...calle, road(14, -100, 14, 100)]);
+  assert.ok(otra.every((h) => h.vertices.every((p) => p[0] >= 4.49 && p[0] <= 9.51)), JSON.stringify(otra));
+  const lejos = house(6, 0, 20, 10);
+  assert.equal(clipToRoads([lejos], calle)[0], lejos);
 });
 test("un edificio grande con la calle por el medio, lejos de sus esquinas, también", () => {
   assert.equal(onRoad(clipToRoads([house(-60, -60, 90, 60)], [road(0, -200, 0, 200)]), 0, 0), false);
